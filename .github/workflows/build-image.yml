@@ -911,7 +911,18 @@ env:
   # app does not call it. The environment settings and the runtime
   # dependencies are unchanged since 0.43.5, and the capability probes in
   # server/engine.js answer as for 0.45.1.
-  BEIGNET_VERSION: "0.46.0"
+  # 0.46.1 (coreyphillips/beignet#2152) changes only the regtest-only
+  # asset splice recovery profile, which no wallet of this app enrolls in:
+  # a close that spends a pending splice candidate's output is recorded, and
+  # the host is no longer asked about that candidate. 0.46.2
+  # (coreyphillips/beignet#2162) finds a splice-out quote's maximum with
+  # balance arithmetic and two commitment checks where it bisected with
+  # about twenty, so the manager's splice-out and channelize quotes answer
+  # sooner with the same amounts and fees. No schema change: it stays 21.
+  # The routes, the environment settings and the runtime dependencies are
+  # unchanged since 0.43.5, and the library's engine range (0.45.1 to below
+  # 0.47.0) takes it.
+  BEIGNET_VERSION: "0.46.2"
 
 jobs:
   build:
