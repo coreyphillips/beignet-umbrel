@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.44.1"
+version: "0.44.2"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -30,7 +30,16 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/2.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/3.png
 releaseNotes: >-
-  Bundles beignet 0.46.0, as 0.44.0 did. An asset channel a peer
+  Bundles beignet 0.46.2. Sending to a bitcoin address from your
+  Lightning balance is priced faster: the engine finds the same
+  maximum and fee from far fewer checks of the channel. Beignet
+  0.46.1, also included, changes
+  only a channel profile used on regtest, which a wallet of this app
+  does not join. Going back to app 0.44.1 keeps your wallets and
+  channels.
+
+
+  From app 0.44.1: Bundles beignet 0.46.0, as 0.44.0 did. An asset channel a peer
   funded with units of several issuances of one asset group now shows
   each issuance on its row: under the two sides, a folded "Units of N
   issuances" lists each one by its asset ID, with its units on your
