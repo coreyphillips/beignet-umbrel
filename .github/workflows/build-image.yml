@@ -917,8 +917,10 @@ env:
   # the host is no longer asked about that candidate. 0.46.2
   # (coreyphillips/beignet#2162) finds a splice-out quote's maximum with
   # balance arithmetic and two commitment checks where it bisected with
-  # about twenty, so the manager's splice-out and channelize quotes answer
-  # sooner with the same amounts and fees. No schema change: it stays 21.
+  # about twenty, so the Send tab's quote for paying a bitcoin address
+  # from the channel answers sooner with the same amounts and fees.
+  # Splice-in quotes, channelize's among them, are unchanged. No schema
+  # change: it stays 21.
   # The routes, the environment settings and the runtime dependencies are
   # unchanged since 0.43.5, and the library's engine range (0.45.1 to below
   # 0.47.0) takes it.
