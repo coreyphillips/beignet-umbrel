@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { usePoll } from '../../hooks/usePoll.js';
 import { useAssetActivity } from '../../hooks/useAssets.js';
 import { useToast } from '../../components/Toast.jsx';
+import { MobileTableSort, SortableHeaders, useTableSort } from '../../components/TableSort.jsx';
 import {
 	Badge,
 	Button,
@@ -15,6 +16,7 @@ import {
 } from '../../components/ui.jsx';
 import { fmtDate, fmtSats, shortId } from '../../lib/format.js';
 import { bitcoinPayments } from '../../lib/channels.js';
+import { ACTIVITY_COLUMNS, ACTIVITY_PAGE_SIZE, activityRows } from '../../lib/activity-history.js';
 import { addressUrl, txUrl } from '../../lib/explorer.js';
 import { describeFallback, persistFallback } from '../../lib/direct-funding.js';
 import { manager } from '../../api.js';
@@ -30,7 +32,7 @@ import {
 	bumpVerdict
 } from '../../lib/wallet-assets.js';
 
-const STATUS_TONE = { COMPLETED: 'green', PENDING: 'yellow', FAILED: 'red' };
+const STATUS_TONE = { COMPLETED: 'green', CONFIRMED: 'green', PENDING: 'yellow', FAILED: 'red' };
 
 // As many asset rows as the wallet hands over in one answer. The ones that
 // matter most here, the unconfirmed, are the newest and come first.
@@ -39,14 +41,18 @@ const ASSET_ROWS = { limit: 200 };
 const confirmations = (tx, tipHeight) =>
 	tx.confirmed && tx.height ? Math.max(1, tipHeight - tx.height + 1) : 0;
 
+const HISTORY = {
+	all: { title: 'All activity', empty: 'No activity yet.' },
+	onchain: { title: 'On-chain transactions', empty: 'No on-chain transactions yet.', headings: { type: 'Type', status: 'Confirmations', id: 'Txid' } },
+	lightning: { title: 'Lightning payments', empty: 'No Lightning payments yet.', headings: { id: 'Hash' } }
+};
+
 export default function ActivityTab({ id, api, info, rec, tick, bump, config, go, assets }) {
-	const [tab, setTab] = useState('onchain');
-	// The edit dialog can flip the wallet to on-chain only without this tab
-	// unmounting, so the pill row loses Lightning while local state still says
-	// lightning: the view has to follow the record, not outlive it.
-	useEffect(() => {
-		if (rec?.onchainOnly && tab === 'lightning') setTab('onchain');
-	}, [rec?.onchainOnly, tab]);
+	const [selectedTab, setTab] = useState('all');
+	const [allLimit, setAllLimit] = useState(ACTIVITY_PAGE_SIZE);
+	const [sort, selectSort] = useTableSort(ACTIVITY_COLUMNS, 'when');
+	const onchainOnly = !!rec?.onchainOnly;
+	const tab = onchainOnly && selectedTab !== 'utxos' ? 'onchain' : selectedTab;
 	const [bumping, setBumping] = useState(null);
 	// The row the user opened, if any. Every list here is a summary of something
 	// with more to it than the columns can hold.
@@ -60,7 +66,7 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 				api.get('/transactions').catch(() => []),
 				// Without the payments an asset channel carried: those are told in
 				// units of the asset, under Assets.
-				api.get('/payments').then(bitcoinPayments).catch(() => []),
+				onchainOnly ? [] : api.get('/payments').then(bitcoinPayments).catch(() => []),
 				api.get('/utxos').catch(() => []),
 				// Payments that were meant to be direct fundings and are not. The
 				// daemon has no idea: it was asked for an ordinary send and made
@@ -70,8 +76,10 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 			return { txs, payments, utxos, fallbacks };
 		},
 		8000,
-		[id, tick]
+		[id, tick, onchainOnly]
 	);
+	const rows = useMemo(() => activityRows(data, tab, sort), [data, tab, sort]);
+	const visibleRows = tab === 'all' ? rows.slice(0, allLimit) : rows;
 	// txid -> the fallback recorded against it, newest wins. One transaction is
 	// one payment, so a second entry for a txid is a re-record rather than a
 	// second story.
@@ -120,12 +128,13 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 				value={tab}
 				onChange={setTab}
 				options={
-					rec?.onchainOnly
+					onchainOnly
 						? [
 								['onchain', 'On-chain'],
 								['utxos', 'Coins']
 						  ]
 						: [
+								['all', 'All'],
 								['onchain', 'On-chain'],
 								['lightning', 'Lightning'],
 								['utxos', 'Coins']
@@ -133,132 +142,53 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 				}
 			/>
 
-			{tab === 'onchain' && (
-				<Card title="On-chain transactions">
-					{bumpsHeld && (
+			{tab !== 'utxos' && (
+				<Card title={HISTORY[tab].title}>
+					{tab !== 'lightning' && bumpsHeld && (
 						<div className="info-note" style={{ marginBottom: 12 }} data-testid="bump-held">
 							Bump fee is held back for now. This wallet&apos;s asset activity could not be read, and a transaction
 							that carries an asset must not be replaced.
 						</div>
 					)}
-					{!data?.txs || data.txs.length === 0 ? (
-						<div className="empty">No on-chain transactions yet.</div>
+					{rows.length === 0 ? (
+						<div className="empty">{data ? HISTORY[tab].empty : 'Loading activity…'}</div>
 					) : (
-						<div className="table-wrap">
-							<table>
-								<thead>
-									<tr>
-										<th>Type</th>
-										<th>Amount</th>
-										<th>Fee</th>
-										<th>Confirmations</th>
-										<th>Txid</th>
-										<th>When</th>
-										<th></th>
-									</tr>
-								</thead>
-								<tbody>
-									{data.txs.map((t) => (
-										<tr
-											key={t.txid}
-											className="row-clickable"
-											onClick={() => setDetail({ kind: 'tx', item: t })}
-										>
-											<td>
-												<Badge tone={t.type === 'received' ? 'green' : 'blue'}>{t.type}</Badge>
-												{anchors.has(t.txid) && <Badge tone="asset">{anchorLabel(anchors.get(t.txid))}</Badge>}
-												{/* Otherwise this row is an ordinary send in every
-												    respect, which is exactly what made a degraded
-												    direct funding impossible to find afterwards. */}
-												{fellBack[t.txid] && (
-													<Badge tone="yellow">direct funding not taken</Badge>
-												)}
-											</td>
-											<td>{fmtSats(Math.abs(t.valueSats))}</td>
-											<td>{t.feeSats != null ? fmtSats(t.feeSats) : '-'}</td>
-											<td>
-												{t.confirmed ? (
-													<Badge tone="green">{Math.max(1, tipHeight - t.height + 1)}</Badge>
-												) : t.dropped ? (
-													<Badge tone="muted">dropped</Badge>
-												) : (
-													<Badge tone="yellow">pending</Badge>
-												)}
-											</td>
-											<td className="mono" title={t.txid}>{shortId(t.txid)}</td>
-											<td className="wallet-meta">{fmtDate(t.confirmTimestamp || t.timestamp)}</td>
-											<td>
-												{/* In place of the button, for a transaction that
-												    carries an asset: a replacement would have a new
-												    id, and the asset's proof is waiting on this one. */}
-												{!t.confirmed && !t.dropped && anchors.has(t.txid) && (
-													<span className="wallet-meta tx-no-bump" data-testid="tx-no-bump">
-														{NO_ASSET_BUMP}
-													</span>
-												)}
-												{!t.confirmed && !t.dropped && boostMethod[t.txid] && bumpVerdict(t.txid, bumpContext) === 'yes' && (
-													<button
-														type="button"
-														className="btn sm"
-														// The row opens the details; this button does its own job.
-														onClick={(e) => {
-															e.stopPropagation();
-															setBumping({ tx: t, method: boostMethod[t.txid] });
-														}}
-													>
-														Bump fee
-													</button>
-												)}
-											</td>
+						<div className={tab === 'all' ? 'activity-list' : undefined}>
+							{tab === 'all' && <MobileTableSort columns={ACTIVITY_COLUMNS} sort={sort} onSort={selectSort} />}
+							<div className="table-wrap">
+								<table aria-label={HISTORY[tab].title}>
+									<thead>
+										<tr>
+											{tab === 'all' ? (
+												<SortableHeaders columns={ACTIVITY_COLUMNS} sort={sort} onSort={selectSort} />
+											) : ACTIVITY_COLUMNS.filter(([key]) => key !== 'rail').map(([key, label]) => (
+												<th key={key} scope="col">{HISTORY[tab].headings[key] || label}</th>
+											))}
+											{tab !== 'lightning' && <th aria-label="Actions" />}
 										</tr>
-									))}
-								</tbody>
-							</table>
+									</thead>
+									<tbody>
+										{visibleRows.map((row) => (
+											<ActivityRow
+												key={row.key}
+												row={row}
+												tab={tab}
+												tipHeight={tipHeight}
+												fallbacks={fellBack}
+												boostMethods={boostMethod}
+												bumpContext={bumpContext}
+												onOpen={setDetail}
+												onBump={setBumping}
+											/>
+										))}
+									</tbody>
+								</table>
+							</div>
 						</div>
 					)}
-				</Card>
-			)}
-
-			{tab === 'lightning' && !rec?.onchainOnly && (
-				<Card title="Lightning payments">
-					{!data?.payments || data.payments.length === 0 ? (
-						<div className="empty">No Lightning payments yet.</div>
-					) : (
-						<div className="table-wrap">
-							<table>
-								<thead>
-									<tr>
-										<th>Direction</th>
-										<th>Amount</th>
-										<th>Fee</th>
-										<th>Status</th>
-										<th>Hash</th>
-										<th>When</th>
-									</tr>
-								</thead>
-								<tbody>
-									{data.payments.slice(0, 50).map((p) => (
-										<tr
-											key={p.paymentHash + p.createdAt}
-											className="row-clickable"
-											onClick={() => setDetail({ kind: 'payment', item: p })}
-										>
-											<td>
-												<Badge tone={p.direction === 'INCOMING' ? 'green' : 'blue'}>
-													{p.direction === 'INCOMING' ? 'received' : 'sent'}
-												</Badge>
-											</td>
-											<td>{fmtSats(p.amountSats)}</td>
-											<td>{p.feeSats != null ? fmtSats(p.feeSats) : '-'}</td>
-											<td>
-												<Badge tone={STATUS_TONE[p.status] || 'muted'}>{p.status}</Badge>
-											</td>
-											<td className="mono" title={p.paymentHash}>{shortId(p.paymentHash)}</td>
-											<td className="wallet-meta">{fmtDate(p.completedAt || p.createdAt)}</td>
-										</tr>
-									))}
-								</tbody>
-							</table>
+					{visibleRows.length < rows.length && (
+						<div className="center-actions">
+							<Button onClick={() => setAllLimit((limit) => limit + ACTIVITY_PAGE_SIZE)}>Show more</Button>
 						</div>
 					)}
 				</Card>
@@ -342,6 +272,84 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 				/>
 			)}
 		</div>
+	);
+}
+
+function RailIcon({ rail }) {
+	return (
+		<svg
+			width="16" height="16" viewBox="0 0 24 24"
+			fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+			role="img" aria-label={rail} focusable="false"
+		>
+			<title>{rail}</title>
+			{rail === 'Lightning' ? (
+				<path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z" />
+			) : (
+				<>
+					<path d="m10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+					<path d="m14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+				</>
+			)}
+		</svg>
+	);
+}
+
+function ActivityRow({ row, tab, tipHeight, fallbacks, boostMethods, bumpContext, onOpen, onBump }) {
+	const { kind, item, rail, type: direction, id, amount, fee, status, when } = row;
+	const isTx = kind === 'tx';
+	const pendingTx = isTx && !item.confirmed && !item.dropped;
+	const anchor = isTx && bumpContext.anchors.get(id);
+	const boostMethod = pendingTx && boostMethods[id];
+	const open = () => onOpen({ kind, item });
+	return (
+		<tr className="row-clickable" onClick={open}>
+			{tab === 'all' && <td className="activity-rail"><RailIcon rail={rail} /></td>}
+			<td className="activity-direction">
+				<button
+					type="button"
+					className={`badge ${direction === 'received' ? 'green' : 'blue'}`}
+					aria-haspopup="dialog"
+					aria-label={`View ${direction} ${isTx ? 'on-chain transaction' : 'Lightning payment'} ${shortId(id)}`}
+					onClick={(event) => {
+						event.stopPropagation();
+						open();
+					}}
+				>
+					{direction}
+				</button>
+				{anchor && <Badge tone="asset">{anchorLabel(anchor)}</Badge>}
+				{isTx && fallbacks[id] && <Badge tone="yellow">direct funding not taken</Badge>}
+			</td>
+			<td className="activity-amount">{fmtSats(amount)}</td>
+			<td className="activity-fee">{fmtSats(fee)}</td>
+			<td className="activity-status">
+				<Badge tone={STATUS_TONE[status?.toUpperCase()] || 'muted'}>
+					{tab === 'onchain' && item.confirmed ? confirmations(item, tipHeight) || status : status}
+				</Badge>
+			</td>
+			<td className="activity-id mono" title={id}>{shortId(id)}</td>
+			<td className="activity-when wallet-meta">{fmtDate(when)}</td>
+			{tab !== 'lightning' && (
+				<td className="activity-actions">
+					{pendingTx && anchor && (
+						<span className="wallet-meta tx-no-bump" data-testid="tx-no-bump">{NO_ASSET_BUMP}</span>
+					)}
+					{boostMethod && bumpVerdict(id, bumpContext) === 'yes' && (
+						<button
+							type="button"
+							className="btn sm"
+							onClick={(e) => {
+								e.stopPropagation();
+								onBump({ tx: item, method: boostMethod });
+							}}
+						>
+							Bump fee
+						</button>
+					)}
+				</td>
+			)}
+		</tr>
 	);
 }
 

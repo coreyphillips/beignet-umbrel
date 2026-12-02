@@ -160,8 +160,9 @@ test('the Backup row states the tier: seed only, quorum, fenced', async () => {
 		await settle(50);
 		const row = backupRow(off);
 		assert.ok(row, 'a Lightning wallet has a Backup row');
-		assert.match(row.textContent, /Seed only \(channels close on restore\)/);
-		assert.ok(row.querySelector('.badge.yellow'), 'seed only on a Lightning wallet is a yellow');
+		assert.equal(row.querySelector('.backup-tier .badge.yellow').textContent, 'Seed only');
+		assert.ok(row.querySelector('.backup-tier [aria-label="About channel backup"]'));
+		assert.equal(row.querySelector('.backup-tier + .wallet-meta').textContent, 'Channels close on restore.');
 	} finally {
 		await off.unmount();
 	}

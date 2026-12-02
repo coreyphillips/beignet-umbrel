@@ -1,0 +1,87 @@
+.activity-list {
+	container: activity-list / inline-size;
+}
+
+.activity-list th,
+.activity-list td {
+	padding-inline: 6px;
+}
+
+.activity-rail {
+	width: 1%;
+	text-align: center;
+	color: var(--muted);
+}
+
+.activity-rail svg {
+	vertical-align: middle;
+}
+
+.activity-list .activity-direction .badge {
+	white-space: normal;
+}
+
+.activity-list .activity-direction .badge + .badge {
+	margin: 2px;
+}
+
+.activity-list .activity-status .badge {
+	text-transform: lowercase;
+}
+
+.activity-list .activity-amount,
+.activity-list .activity-fee,
+.activity-list .activity-id,
+.activity-list .activity-actions button {
+	white-space: nowrap;
+}
+
+@container activity-list (max-width: 650px) {
+	.activity-list thead {
+		display: none;
+	}
+	.activity-list table,
+	.activity-list tbody {
+		display: block;
+	}
+	.activity-list tr {
+		display: grid;
+		grid-template-columns: 16px minmax(0, 1fr) auto;
+		grid-template-areas:
+			"rail direction amount"
+			"when when status"
+			"id id fee";
+		align-items: center;
+		gap: 5px 8px;
+		padding: 12px 2px;
+		border-top: 1px solid var(--glass-border);
+	}
+	.activity-list td {
+		padding: 0;
+		border: 0;
+	}
+	.activity-list tr:hover td {
+		background: transparent;
+	}
+	.activity-rail { grid-area: rail; }
+	.activity-direction { grid-area: direction; }
+	.activity-amount { grid-area: amount; font-weight: 600; }
+	.activity-status { grid-area: status; }
+	.activity-when { grid-area: when; }
+	.activity-id { grid-area: id; }
+	.activity-fee { grid-area: fee; }
+	.activity-amount,
+	.activity-status,
+	.activity-fee {
+		text-align: right;
+	}
+	.activity-id,
+	.activity-fee {
+		color: var(--muted);
+		font-size: 11px;
+	}
+	.activity-fee::before { content: "Fee "; }
+	.activity-id::before { content: "ID "; }
+	.activity-actions { grid-column: 1 / -1; }
+	.activity-actions:empty { display: none; }
+}

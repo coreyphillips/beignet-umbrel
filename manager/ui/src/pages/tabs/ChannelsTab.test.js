@@ -15,7 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { assetsBackend } from '../../../test/assets-backend.mjs';
-import { click, render, settle, type } from '../../../test/render.mjs';
+import { click, render, select, settle, type } from '../../../test/render.mjs';
 import { ToastProvider } from '../../components/Toast.jsx';
 import ChannelsTab from './ChannelsTab.jsx';
 
@@ -106,7 +106,7 @@ function stubApi({ channels, diagnostics } = {}) {
  * The manager answers /api/wallets/:id/channel-events with recorded history,
  * or fails every request when `fail` is set.
  */
-function stubManagerFetch({ fail } = {}) {
+function stubManagerFetch({ fail, history = HISTORY } = {}) {
 	const original = globalThis.fetch;
 	globalThis.fetch = async (url) => {
 		const path = String(url);
@@ -120,7 +120,7 @@ function stubManagerFetch({ fail } = {}) {
 			ok: true,
 			json: async () => ({
 				ok: true,
-				result: HISTORY.filter((e) => e.channelId === channelId)
+				result: channelId ? history.filter((e) => e.channelId === channelId) : history
 			})
 		};
 	};
@@ -135,9 +135,6 @@ function tabProps(apiOverrides) {
 
 const wrapped = (props) => createElement(ToastProvider, null, createElement(ChannelsTab, props));
 
-// Assertions about the modal must read the MODAL, not the whole page: the
-// channel list behind it legitimately keeps its own Reconnect and action
-// buttons on open-view rows.
 const modalText = (r) => {
 	const detail = r.$('.detail');
 	assert.ok(detail, 'detail modal is open');
@@ -301,48 +298,82 @@ test('an open channel still shows the live apparatus, with history alongside', a
 	}
 });
 
-test('splice controls are hidden only when the daemon says the peer cannot', async () => {
-	// beignet 0.8.2+ reads option_splice + option_quiesce off the peer's init
-	// and reports it per channel. An LND peer gets an explicit false; an old
-	// daemon or a disconnected peer says nothing, and unknown keeps the
-	// buttons, because hiding on ignorance would strip them from every channel
-	// whose peer blinked.
-	const channel = (id, extra) => ({
-		channelId: id.repeat(64),
-		peerPubkey: '02' + id.repeat(64),
-		capacitySats: 1_000_000,
-		localBalanceSats: 500_000,
-		remoteBalanceSats: 500_000,
-		state: 'NORMAL',
-		...extra
-	});
+test('channel details keep close and offer splices unless the peer explicitly lacks support', async () => {
+	const channels = [true, false, undefined].map((peerSupportsSplicing, i) => ({
+		channelId: String(i).repeat(64), peerPubkey: '02' + String(i).repeat(64),
+		capacitySats: 50_000, localBalanceSats: 30_000, remoteBalanceSats: 20_000,
+		state: 'NORMAL', peerSupportsSplicing
+	}));
 	const restore = stubManagerFetch({ fail: true });
 	const view = await render(wrapped, tabProps({
-		channels: [
-			channel('a', { peerSupportsSplicing: true }),
-			channel('b', { peerSupportsSplicing: false }),
-			channel('d', {})
-		]
+		channels, diagnostics: { state: 'NORMAL', isPeerConnected: true, issues: [] }
 	}));
-	await settle(50);
+	try {
+		for (const [index, c] of channels.entries()) {
+			await click(view.$$('.channel-details button')[index]);
+			await settle(10);
+			assert.equal(/Splice in/.test(modalText(view)), c.peerSupportsSplicing !== false);
+			assert.match(modalText(view), /Close channel/);
+			await click(view.$('.modal-head button'));
+			await settle(250);
+		}
+	} finally {
+		await view.unmount();
+		restore();
+	}
+});
 
-	const rows = view.$$('tbody tr');
-	assert.equal(rows.length, 3, 'all three channels are listed');
-	const spliceable = rows.map((row) =>
-		[...row.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Splice in')
-	);
-	assert.deepEqual(
-		spliceable,
-		[true, false, true],
-		'an explicit no hides the buttons; yes and unknown keep them'
-	);
-	// The rest of the actions survive: the LND channel can still be closed.
-	assert.ok(
-		[...rows[1].querySelectorAll('button')].some((b) => b.textContent.trim() === 'Close'),
-		'Close stays'
-	);
-	await view.unmount();
-	restore();
+test('channel columns sort by their displayed data, with missing ages last in both directions', async () => {
+	const day = 86400000;
+	const now = Date.now();
+	const rows = [
+		{ channelId: 'b', peerPubkey: '02b', capacitySats: 12000, localBalanceSats: 1000, remoteBalanceSats: 11000, state: 'NORMAL' },
+		{ channelId: 'a', peerPubkey: '02a', capacitySats: 900, localBalanceSats: 100, remoteBalanceSats: 800, state: 'SPLICING' },
+		{ channelId: 'c', peerPubkey: '02c', capacitySats: 11000, localBalanceSats: 10500, remoteBalanceSats: 500, state: 'AWAITING_FUNDING_CONFIRMED' }
+	];
+	const aliases = { '02a': 'Zephyr', '02b': 'Lumen', '02c': 'Atlas' };
+	const restore = stubManagerFetch({ history: [
+		{ event: 'channel:opening', channelId: 'b', timestamp: now - day * 14 },
+		{ event: 'channel:opening', channelId: 'a', timestamp: now - day * 3 },
+		{ event: 'node:error', channelId: 'c', timestamp: now - day * 60 }
+	] });
+	const props = tabProps({ channels: rows });
+	const base = props.api;
+	props.api = { ...base, get: (path) => path.startsWith('/graph/node?pubkey=')
+		? Promise.resolve({ alias: aliases[path.split('=')[1]] })
+		: base.get(path) };
+	const view = await render(wrapped, props);
+	const peers = () => view.$$('.channel-peer .peer-alias').map((el) => el.textContent);
+	const header = (label) => view.$$('th button').find((btn) => btn.firstChild.textContent === label);
+	try {
+		await settle(30);
+		assert.deepEqual(peers(), ['Atlas', 'Lumen', 'Zephyr']);
+		await click(header('Peer'));
+		assert.deepEqual(peers(), ['Zephyr', 'Lumen', 'Atlas']);
+		for (const [label, expected] of [
+			['Capacity', ['Lumen', 'Atlas', 'Zephyr']],
+			['Local', ['Atlas', 'Lumen', 'Zephyr']],
+			['Remote', ['Lumen', 'Zephyr', 'Atlas']],
+			['State', ['Atlas', 'Lumen', 'Zephyr']],
+			['Age', ['Lumen', 'Zephyr', 'Atlas']]
+		]) {
+			await click(header(label));
+			assert.deepEqual(peers(), expected, label);
+		}
+		assert.equal(header('Age').parentElement.getAttribute('aria-sort'), 'descending');
+		assert.deepEqual(view.$$('.channel-age').map((el) => el.textContent), ['14 days', '3 days', 'Unknown']);
+		await click(header('Age'));
+		assert.equal(header('Age').parentElement.getAttribute('aria-sort'), 'ascending');
+		assert.deepEqual(peers(), ['Zephyr', 'Lumen', 'Atlas']);
+		const sortBy = view.$$('label').find((label) => label.textContent.includes('Sort by')).control;
+		await select(sortBy, 'remoteBalanceSats');
+		assert.deepEqual(peers(), ['Lumen', 'Zephyr', 'Atlas']);
+		await click(view.$$('button').find((button) => button.textContent.startsWith('Descending')));
+		assert.deepEqual(peers(), ['Atlas', 'Zephyr', 'Lumen']);
+	} finally {
+		await view.unmount();
+		restore();
+	}
 });
 
 test('the routing policy is edited where it is read', async () => {

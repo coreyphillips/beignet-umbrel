@@ -1,0 +1,80 @@
+.channel-list {
+	container-type: inline-size;
+}
+
+.channel-list th,
+.channel-list td {
+	padding-left: 6px;
+	padding-right: 6px;
+}
+
+.channel-list .peer-alias {
+	overflow-wrap: anywhere;
+}
+
+.channel-capacity,
+.channel-local,
+.channel-remote,
+.channel-age {
+	white-space: nowrap;
+}
+
+.channel-capacity .balbar {
+	margin-top: 6px;
+}
+
+.channel-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.channel-badges .badge {
+	white-space: normal;
+}
+
+.channel-details {
+	text-align: right;
+}
+
+@container (max-width: 650px) {
+	.channel-list thead {
+		display: none;
+	}
+	.channel-list table,
+	.channel-list tbody {
+		display: block;
+	}
+	.channel-list tr {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-areas:
+			"peer peer details"
+			"state state age"
+			"capacity local remote";
+		align-items: start;
+		gap: 10px 8px;
+		padding: 14px 2px;
+		border-top: 1px solid var(--glass-border);
+	}
+	.channel-list td {
+		padding: 0;
+		border: 0;
+		white-space: normal;
+	}
+	.channel-list td[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		margin-bottom: 2px;
+		font-size: 11px;
+		color: var(--muted);
+	}
+	.channel-peer { grid-area: peer; }
+	.channel-capacity { grid-area: capacity; }
+	.channel-capacity .balbar { min-width: 0; }
+	.channel-local { grid-area: local; }
+	.channel-remote { grid-area: remote; }
+	.channel-state { grid-area: state; align-self: center; }
+	.channel-age { grid-area: age; }
+	.channel-details { grid-area: details; }
+}

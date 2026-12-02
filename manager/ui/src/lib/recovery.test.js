@@ -32,7 +32,8 @@ test('no status at all (a 404 from an older engine) is seed only, and not an ala
 
 test('disabled reads as seed only with the consequence named', () => {
 	const d = describeRecovery({ mode: 'off', state: 'disabled', node: null, guardians: [] }, {});
-	assert.equal(d.tier, 'Seed only (channels close on restore)');
+	assert.equal(d.tier, 'Seed only');
+	assert.equal(d.detail, 'Channels close on restore.');
 	assert.equal(d.degraded, false);
 });
 

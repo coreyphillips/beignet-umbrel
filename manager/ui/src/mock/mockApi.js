@@ -1025,6 +1025,7 @@ function recordChannelEvent(walletId, entry) {
 		{ timestamp: now - 30 * day + 2400000, event: 'channel:ready', channelId: endurance.channelId },
 		{ timestamp: now - 25 * day, event: 'channel:opening', channelId: acinq.channelId, fundingTxid: hex(64) },
 		{ timestamp: now - 25 * day + 1200000, event: 'channel:ready', channelId: acinq.channelId },
+		{ timestamp: now - 8 * day, event: 'channel:opening', channelId: chans[1].channelId },
 		{ timestamp: now - 6 * day, event: 'channel:pending-close', channelId: sparky.channelId, initiator: 'local' },
 		{ timestamp: now - 6 * day + 1800000, event: 'channel:closed', channelId: sparky.channelId },
 		{
@@ -1034,7 +1035,8 @@ function recordChannelEvent(walletId, entry) {
 			code: 'REESTABLISH_TIMEOUT_FORCE_CLOSED',
 			message: 'Channel stuck in AWAITING_REESTABLISH for > 2016 blocks, force-closing'
 		},
-		{ timestamp: now - 2 * day + 1000, event: 'channel:force-closing', channelId: endurance.channelId, initiator: 'local' }
+		{ timestamp: now - 2 * day + 1000, event: 'channel:force-closing', channelId: endurance.channelId, initiator: 'local' },
+		{ timestamp: now - 3 * 3600000, event: 'channel:opening', channelId: chans[2].channelId }
 	];
 }
 

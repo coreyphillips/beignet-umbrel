@@ -190,18 +190,17 @@
 	grid-column: 1 / -1;
 }
 
-/* Cards two abreast while both fit, one above the other when they do not.
-   A grid of two 1fr columns cannot be narrower than its two cards' contents,
-   so beside the wallet sidebar it ran past the right edge and took every
-   full-width card below it along. */
+/* Reserve half a row for each overview card and stack the pair when the
+   wallet sidebar leaves too little room for either card. */
 .card-flow {
+	--card-gap: 14px;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 14px;
+	gap: var(--card-gap);
 }
 
 .card-flow > * {
-	flex: 1 1 0;
+	flex: 1 1 max(20rem, calc((100% - var(--card-gap)) / 2));
 }
 
 .card-flow > .grid-full {
@@ -591,11 +590,72 @@ tr:last-child td {
 	border-bottom: none;
 }
 
+.table-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.table-sort:hover,
+th[aria-sort] .table-sort {
+	color: var(--text);
+}
+
+.table-sort span {
+	color: var(--faint);
+}
+
+th[aria-sort] .table-sort span {
+	color: var(--accent);
+}
+
+.mobile-table-sort {
+	display: none;
+}
+
+@container (max-width: 650px) {
+	.mobile-table-sort,
+	.mobile-table-sort label {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.mobile-table-sort {
+		flex-wrap: wrap;
+		margin-bottom: 8px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.mobile-table-sort select {
+		width: auto;
+		padding: 6px 8px;
+	}
+}
+
 /* A key and value table, such as Node status. A long value badge (the
    backup tier) wraps inside its cell instead of widening the card past a
    phone's screen. */
 .kv .badge {
 	white-space: normal;
+}
+
+.node-status td:first-child {
+	width: 1%;
+	white-space: nowrap;
+}
+
+.backup-tier {
+	display: inline-flex;
+	align-items: center;
 }
 
 tbody tr {
