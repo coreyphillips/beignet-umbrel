@@ -229,8 +229,8 @@ export function describeRecovery(status, rec = {}) {
 	}
 	if (status.state === 'disabled' || status.mode === 'off') {
 		return {
-			tier: 'Seed only (channels close on restore)',
-			detail: '',
+			tier: 'Seed only',
+			detail: 'Channels close on restore.',
 			about: SEED_ONLY_DETAIL,
 			tone: lightning ? 'yellow' : 'muted',
 			degraded: false

@@ -235,9 +235,8 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 			</StatRow>
 
 			<div className="card-flow">
-				{assetStatus?.holdsAssets && <HoldingsCard api={api} tick={tick} go={go} />}
 				<Card title="Node status">
-					<table className="kv">
+					<table className="kv node-status">
 						<tbody>
 							<Row k="Sync" v={<Badge tone={health?.status === 'ready' ? 'green' : 'yellow'}>{health?.status || '-'}</Badge>} />
 							<Row k="Block height" v={info?.blockHeight ?? '-'} />
@@ -307,6 +306,7 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 				</Card>
 				)}
 
+				{assetStatus?.holdsAssets && <HoldingsCard api={api} tick={tick} go={go} />}
 				{provider && <ProviderCard jit={jit} rec={rec} />}
 				{swapping && <SwapsCard swaps={swaps} rec={rec} />}
 				{serving && <GuardianCard guardian={guardian} rec={rec} info={info} />}
@@ -871,8 +871,10 @@ function BackupRow({ recovery, rec }) {
 			k="Backup"
 			v={
 				<>
-					<Badge tone={d.tone}>{d.tier}</Badge>
-					{d.about && <Help>{d.about}</Help>}
+					<span className="backup-tier">
+						<Badge tone={d.tone}>{d.tier}</Badge>
+						{d.about && <Help label="About channel backup">{d.about}</Help>}
+					</span>
 					{d.detail && (
 						<div className="wallet-meta" style={{ marginTop: 4 }}>
 							{d.detail}
@@ -1116,7 +1118,7 @@ function HoldingsCard({ api, tick, go }) {
 function Row({ k, v }) {
 	return (
 		<tr>
-			<td className="wallet-meta" style={{ width: 130 }}>
+			<td className="wallet-meta">
 				{k}
 			</td>
 			<td>{v}</td>

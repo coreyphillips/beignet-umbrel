@@ -10,22 +10,11 @@ import { bitcoinChannels, isClosedChannel, isClosedChannelState } from '../../li
 import { closeStory, rebroadcastAlreadyDone } from '../../lib/close-story.js';
 import { watchChannelOpen } from '../../lib/channel-open.js';
 import { nodeNames } from '../../lib/node-names.js';
-import PeerName from '../../components/PeerName.jsx';
+import ChannelList, { channelStateTone } from './ChannelList.jsx';
+import { readChannelDates } from '../../lib/channel-age.js';
 import { manager, walletApi } from '../../api.js';
 import { assetChannelsOffered } from '../../lib/asset-lightning.js';
 import AssetChannelsCard from './assets/lightning/AssetChannelsCard.jsx';
-
-const STATE_TONE = {
-	NORMAL: 'green',
-	SPLICING: 'yellow',
-	AWAITING_CHANNEL_READY: 'yellow',
-	AWAITING_FUNDING_CONFIRMED: 'yellow',
-	AWAITING_REESTABLISH: 'yellow',
-	SHUTTING_DOWN: 'yellow',
-	NEGOTIATING_CLOSING: 'yellow',
-	FORCE_CLOSED: 'red',
-	CLOSED: 'muted'
-};
 
 // beignet splice/open feerates are per-kiloweight. Users think in sat/vB.
 const SATVB_TO_PERKW = 250;
@@ -51,11 +40,20 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 			const names = await nodeNames.lookup(api, id, list.map((c) => c.peerPubkey));
 			return list.map((c) => {
 				const name = names[c.peerPubkey] || null;
-				return { ...c, alias: name?.alias || null, peerName: name };
+				return { ...c, peerName: name };
 			});
 		},
 		8000,
 		[id, tick]
+	);
+
+	// A channel can change IDs during its open. Refresh dates when the list
+	// changes, without re-reading transaction history on every balance poll.
+	const channelStates = (channels || []).map((c) => c.channelId + ':' + c.state).join(',');
+	const { data: dates } = usePoll(
+		() => readChannelDates(channels || [], () => manager.channelEvents(id), () => api.get('/transactions')),
+		60000,
+		[id, channelStates]
 	);
 
 	// A channel whose peer session has dropped cannot route, and nothing on the
@@ -88,99 +86,12 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 		}
 	};
 
-	// The daemon resolves the peer's address itself (stored announced addresses,
-	// then the gossip graph) when none is given, so one click is enough. If it
-	// knows no address, the error says so and that IS the diagnosis.
-	const reconnectPeer = (pubkey) =>
-		doAction(async () => {
-			await api.post('/peer/connect', { pubkey });
-			refreshPeers();
-		}, 'Reconnected to the peer.');
-
 	// A closed channel is history, not workload: it has no actions, cannot
 	// route, and every one that lingers pushes a live channel further down the
 	// list. Split the views like the Activity tab does.
 	const openChannels = (channels || []).filter((c) => !isClosedChannel(c));
 	const closedChannels = (channels || []).filter(isClosedChannel);
 	const shown = view === 'closed' ? closedChannels : openChannels;
-
-	const renderRows = (list, { withActions }) => (
-		<div className="table-wrap">
-			<table>
-				<thead>
-					<tr>
-						<th>Peer</th>
-						<th>Capacity</th>
-						<th style={{ width: 180 }}>Local / Remote</th>
-						<th>State</th>
-						<th />
-					</tr>
-				</thead>
-				<tbody>
-					{list.map((c) => (
-						<tr
-							key={c.channelId}
-							className="row-clickable"
-							onClick={(e) => setModal({ type: 'detail', channel: c, origin: clickOrigin(e) })}
-						>
-							<td>
-								<div className="peer-id">
-									<PeerName name={c.peerName} />
-									<span className="mono" title={c.peerPubkey}>{shortId(c.peerPubkey)}</span>
-								</div>
-							</td>
-							<td>{fmtSats(c.capacitySats)}</td>
-							<td>
-								<BalanceBar local={c.localBalanceSats} remote={c.remoteBalanceSats} />
-								<div className="wallet-meta" style={{ marginTop: 4 }}>
-									{fmtSats(c.localBalanceSats)} / {fmtSats(c.remoteBalanceSats)}
-								</div>
-							</td>
-							<td>
-								<Badge tone={STATE_TONE[c.state] || 'muted'}>{c.state}</Badge>
-								{c.isPrivate && <Badge tone="muted">private</Badge>}
-								{peerOffline(c) && <Badge tone="red">peer offline</Badge>}
-							</td>
-							{/* The buttons act on the channel; only the rest of the row opens
-							    it. Closed channels have nothing left to act on. */}
-							<td onClick={(e) => e.stopPropagation()}>
-								{withActions && (
-									<div className="wallet-actions">
-										{peerOffline(c) && (
-											<Button className="sm" onClick={() => reconnectPeer(c.peerPubkey)}>
-												Reconnect
-											</Button>
-										)}
-										{/* Only an explicit no hides these. The daemon reads
-										    option_splice + option_quiesce off the peer's init and
-										    says so on the listing (beignet 0.8.2+): offering a
-										    splice to an LND peer is offering an action the daemon
-										    refuses every time. Absent means unknown, an old
-										    daemon or a disconnected peer, and unknown keeps the
-										    buttons: hiding on ignorance would strip them from
-										    every channel whose peer blinked. */}
-										{c.peerSupportsSplicing !== false && (
-											<>
-												<Button className="sm" onClick={(e) => setModal({ type: 'splice', dir: 'in', channel: c, origin: clickOrigin(e) })}>
-													Splice in
-												</Button>
-												<Button className="sm" onClick={(e) => setModal({ type: 'splice', dir: 'out', channel: c, origin: clickOrigin(e) })}>
-													Splice out
-												</Button>
-											</>
-										)}
-										<Button className="sm" onClick={(e) => setModal({ type: 'close', channel: c, origin: clickOrigin(e) })}>
-											Close
-										</Button>
-									</div>
-								)}
-							</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
-	);
 
 	return (
 		<div>
@@ -215,7 +126,13 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 							: 'No channels. Open one to start using Lightning.'}
 					</div>
 				) : (
-					renderRows(shown, { withActions: view === 'open' })
+					<ChannelList
+						channels={shown}
+						dates={dates}
+						closed={view === 'closed'}
+						peerOffline={peerOffline}
+						onDetails={(channel, e) => setModal({ type: 'detail', channel, origin: clickOrigin(e) })}
+					/>
 				)}
 			</Card>
 
@@ -231,6 +148,9 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 					id={id}
 					api={api}
 					channel={modal.channel}
+					offline={peerOffline(modal.channel)}
+					onReconnect={refreshPeers}
+					onAction={(type, e, dir) => setModal({ type, dir, channel: modal.channel, origin: clickOrigin(e) })}
 					origin={modal.origin}
 					onClose={() => setModal(null)}
 				/>
@@ -1066,7 +986,7 @@ function PolicyRow({ api, channelId, policy, onSaved }) {
 	);
 }
 
-function ChannelDetailModal({ id, api, channel, origin, onClose }) {
+function ChannelDetailModal({ id, api, channel, offline, onReconnect, onAction, origin, onClose }) {
 	const toast = useToast();
 	const [diag, setDiag] = useState(null);
 	const [health, setHealth] = useState(null);
@@ -1123,6 +1043,7 @@ function ChannelDetailModal({ id, api, channel, origin, onClose }) {
 			// says so, and that IS the diagnosis.
 			await api.post('/peer/connect', { pubkey: channel.peerPubkey });
 			toast('Reconnected to the peer.', 'success');
+			onReconnect();
 			setDiagTick((t) => t + 1);
 		} catch (e) {
 			toast(e.message, 'error');
@@ -1182,18 +1103,31 @@ function ChannelDetailModal({ id, api, channel, origin, onClose }) {
 		<Modal title="Channel" onClose={onClose} origin={origin} wide>
 			<div className="detail">
 				<DetailRow label="State">
-					<Badge tone={STATE_TONE[state] || 'muted'}>{state}</Badge>
+					<Badge tone={channelStateTone(state)}>{state}</Badge>
 					{!closed && diag && (
 						<Badge tone={diag.isPeerConnected ? 'green' : 'red'}>
 							{diag.isPeerConnected ? 'peer connected' : 'peer offline'}
 						</Badge>
 					)}
-					{!closed && diag && !diag.isPeerConnected && (
+					{!closed && (diag ? !diag.isPeerConnected : offline) && (
 						<Button className="sm" onClick={reconnect} disabled={reconnecting}>
 							{reconnecting ? 'Reconnecting…' : 'Reconnect'}
 						</Button>
 					)}
 				</DetailRow>
+				{!closed && (
+					<DetailRow label="Actions">
+						<div className="wallet-actions">
+							{channel.peerSupportsSplicing !== false && (
+								<>
+									<Button className="sm" onClick={(e) => onAction('splice', e, 'in')}>Splice in</Button>
+									<Button className="sm" onClick={(e) => onAction('splice', e, 'out')}>Splice out</Button>
+								</>
+							)}
+							<Button className="sm" onClick={(e) => onAction('close', e)}>Close channel</Button>
+						</div>
+					</DetailRow>
+				)}
 				<DetailRow label="Peer">
 					<CopyText value={channel.peerPubkey} truncate />
 				</DetailRow>

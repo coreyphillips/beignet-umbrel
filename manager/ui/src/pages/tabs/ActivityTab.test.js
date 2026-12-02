@@ -150,7 +150,7 @@ test('bumping the fee by RBF carries the reason to the replacement', async () =>
 	};
 	const view = await mount(boostApi);
 	try {
-		await click(view.$$('tbody tr')[0].querySelector('button'));
+		await click(view.$$('tbody tr button').find((button) => button.textContent.trim() === 'Bump fee'));
 		await settle(20);
 		await click(view.$$('button').filter((b) => b.textContent.trim() === 'Bump fee').pop());
 		await settle(20);
@@ -172,6 +172,73 @@ test('a transaction with no fallback against it is shown as it always was', asyn
 		await click(view.$$('tbody tr')[1]);
 		await settle(20);
 		assert.doesNotMatch(view.text(), /meant to be a direct funding/);
+	} finally {
+		await view.unmount();
+	}
+});
+
+test('All interleaves both rails by the displayed date and keeps their detail views and filters', async () => {
+	const hash = 'f'.repeat(64);
+	const txs = [
+		{ ...TXS[0], timestamp: 5000 },
+		{ ...TXS[1], timestamp: 1000, confirmTimestamp: 9000 }
+	];
+	const payment = { paymentHash: hash, direction: 'INCOMING', status: 'COMPLETED', amountSats: 1200, createdAt: 2000, completedAt: 8000 };
+	const api = {
+		get: async (path) => {
+			if (path === '/transactions') return txs;
+			if (path === '/payments') return [payment, { ...payment, paymentHash: 'asset-payment', auxiliary: true }];
+			if (path === '/utxos') return [{ txid: 'unspent', vout: 1, valueSats: 50 }];
+			return [];
+		}
+	};
+	const view = await mount(api);
+	const ids = () => view.$$('tbody td.mono[title]').map((cell) => cell.title);
+	const pick = (label) => click(view.$$('.pill').find((pill) => pill.textContent.trim() === label));
+	try {
+		assert.equal(view.$('.pill[aria-pressed="true"]').textContent, 'All');
+		assert.deepEqual(ids(), [ORDINARY, hash, FELL_BACK]);
+		assert.deepEqual(view.$$('tbody td:first-child .wallet-meta').map((rail) => rail.textContent), ['On-chain', 'Lightning', 'On-chain']);
+		await pick('On-chain');
+		assert.deepEqual(ids(), [FELL_BACK, ORDINARY]);
+		await pick('Lightning');
+		assert.deepEqual(ids(), [hash]);
+		await pick('Coins');
+		assert.match(view.text(), /Unspent outputs/);
+		await pick('All');
+		assert.deepEqual(ids(), [ORDINARY, hash, FELL_BACK]);
+		await click(view.$$('tbody button[aria-haspopup="dialog"]')[1]);
+		assert.match(view.$('[role="dialog"]').textContent, /Lightning payment/);
+	} finally {
+		await view.unmount();
+	}
+});
+
+test('All initially shows the newest 50 entries and can reveal the remaining history', async () => {
+	const payments = Array.from({ length: 51 }, (_, i) => ({
+		paymentHash: `payment-${i}`,
+		direction: 'INCOMING',
+		status: 'PENDING',
+		amountSats: 100,
+		createdAt: 2000 + i
+	}));
+	const view = await mount({
+		get: async (path) => {
+			if (path === '/payments') return payments;
+			if (path === '/transactions') return [{ ...TXS[0], timestamp: 1000 }];
+			return [];
+		}
+	});
+	const ids = () => view.$$('tbody td.mono[title]').map((cell) => cell.title);
+	const more = () => view.$$('button').find((button) => button.textContent.trim() === 'Show more');
+	try {
+		const newest = payments.map((p) => p.paymentHash).reverse();
+		assert.deepEqual(ids(), newest.slice(0, 50));
+		await click(more());
+		assert.deepEqual(ids(), [...newest, FELL_BACK]);
+		assert.equal(more(), undefined);
+		await click(view.$$('tbody button[aria-haspopup="dialog"]').at(-1));
+		assert.match(view.$('[role="dialog"]').textContent, /receiver declined the offer/);
 	} finally {
 		await view.unmount();
 	}

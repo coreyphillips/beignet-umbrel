@@ -190,18 +190,17 @@
 	grid-column: 1 / -1;
 }
 
-/* Cards two abreast while both fit, one above the other when they do not.
-   A grid of two 1fr columns cannot be narrower than its two cards' contents,
-   so beside the wallet sidebar it ran past the right edge and took every
-   full-width card below it along. */
+/* Reserve half a row for each overview card and stack the pair when the
+   wallet sidebar leaves too little room for either card. */
 .card-flow {
+	--card-gap: 14px;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 14px;
+	gap: var(--card-gap);
 }
 
 .card-flow > * {
-	flex: 1 1 0;
+	flex: 1 1 max(20rem, calc((100% - var(--card-gap)) / 2));
 }
 
 .card-flow > .grid-full {
@@ -596,6 +595,16 @@ tr:last-child td {
    phone's screen. */
 .kv .badge {
 	white-space: normal;
+}
+
+.node-status td:first-child {
+	width: 1%;
+	white-space: nowrap;
+}
+
+.backup-tier {
+	display: inline-flex;
+	align-items: center;
 }
 
 tbody tr {
