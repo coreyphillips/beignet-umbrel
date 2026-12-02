@@ -135,6 +135,9 @@ function tabProps(apiOverrides) {
 
 const wrapped = (props) => createElement(ToastProvider, null, createElement(ChannelsTab, props));
 
+const buttonNamed = (within, label) =>
+	[...within.querySelectorAll('button')].find((button) => button.textContent.trim() === label);
+
 const modalText = (r) => {
 	const detail = r.$('.detail');
 	assert.ok(detail, 'detail modal is open');
@@ -180,6 +183,9 @@ test('a force-closed channel tells its story and drops the live apparatus', asyn
 		await click(closedPill);
 		const row = r.$('tr.row-clickable');
 		assert.ok(row, 'closed channel row exists');
+		for (const action of ['Splice in', 'Splice out', 'Close', 'Reconnect']) {
+			assert.equal(buttonNamed(row, action), undefined, `a closed channel has no ${action} action`);
+		}
 		await click(row);
 		await settle(50);
 
@@ -298,7 +304,7 @@ test('an open channel still shows the live apparatus, with history alongside', a
 	}
 });
 
-test('channel details keep close and offer splices unless the peer explicitly lacks support', async () => {
+test('channel rows and details keep close and offer splices unless the peer explicitly lacks support', async () => {
 	const channels = [true, false, undefined].map((peerSupportsSplicing, i) => ({
 		channelId: String(i).repeat(64), peerPubkey: '02' + String(i).repeat(64),
 		capacitySats: 50_000, localBalanceSats: 30_000, remoteBalanceSats: 20_000,
@@ -310,12 +316,75 @@ test('channel details keep close and offer splices unless the peer explicitly la
 	}));
 	try {
 		for (const [index, c] of channels.entries()) {
-			await click(view.$$('.channel-details button')[index]);
+			const row = view.$$('tr.row-clickable')[index];
+			assert.ok(buttonNamed(row, 'Close'));
+			for (const label of ['Splice in', 'Splice out']) {
+				assert.equal(!!buttonNamed(row, label), c.peerSupportsSplicing !== false, label);
+			}
+			await click(row.querySelector('button[aria-label^="Details for "]'));
 			await settle(10);
 			assert.equal(/Splice in/.test(modalText(view)), c.peerSupportsSplicing !== false);
 			assert.match(modalText(view), /Close channel/);
 			await click(view.$('.modal-head button'));
 			await settle(250);
+		}
+	} finally {
+		await view.unmount();
+		restore();
+	}
+});
+
+test('row controls open splice and close forms for the selected channel and reconnect an offline peer directly', async () => {
+	const restore = stubManagerFetch();
+	const props = tabProps();
+	const base = props.api;
+	const [connected, second] = await base.get('/channels');
+	const offline = { ...second, state: 'NORMAL', peerSupportsSplicing: true };
+	const closed = { ...second, channelId: 'd'.repeat(64), state: 'CLOSED' };
+	const posts = [];
+	const peers = [{ pubkey: connected.peerPubkey, state: 'connected' }];
+	props.api = {
+		get: async (path) => {
+			if (path === '/channels') return [connected, offline, closed];
+			if (path === '/peers') return [...peers];
+			return base.get(path);
+		},
+		post: async (path, body) => {
+			posts.push([path, body]);
+			if (path === '/peer/connect') peers.push({ pubkey: body.pubkey, state: 'connected' });
+			return {};
+		}
+	};
+	const view = await render(wrapped, props);
+	const row = (channel) => view.$(`.channel-peer [title="${channel.peerPubkey}"]`).closest('tr');
+	try {
+		assert.equal(buttonNamed(row(connected), 'Reconnect'), undefined);
+		for (const [action, title] of [
+			['Splice in', 'Splice in (add funds)'],
+			['Splice out', 'Splice out (remove funds)'],
+			['Close', 'Close channel']
+		]) {
+			await click(buttonNamed(row(offline), action));
+			const dialog = view.$('[role="dialog"]');
+			assert.equal(view.$$('[role="dialog"]').length, 1);
+			assert.equal(dialog.querySelector('h3').firstChild.textContent, title);
+			if (action === 'Close') {
+				assert.match(dialog.textContent, /02bbbb…bbbbbb/);
+				assert.ok(buttonNamed(dialog, 'Close cooperatively'));
+				assert.ok(buttonNamed(dialog, 'Force close'));
+			} else {
+				assert.match(dialog.textContent, /Channel cccccc…cccccc/);
+			}
+			await click(buttonNamed(dialog, 'Cancel'));
+			assert.deepEqual(posts, [], 'opening and cancelling a form did not submit the action');
+		}
+		await click(buttonNamed(row(offline), 'Reconnect'));
+		assert.deepEqual(posts, [['/peer/connect', { pubkey: offline.peerPubkey }]]);
+		assert.equal(view.$('[role="dialog"]'), null);
+		assert.equal(buttonNamed(row(offline), 'Reconnect'), undefined, 'the connected peer no longer needs a reconnect');
+		await click(buttonNamed(view.container, 'Closed (1)'));
+		for (const action of ['Splice in', 'Splice out', 'Close', 'Reconnect']) {
+			assert.equal(buttonNamed(row(closed), action), undefined);
 		}
 	} finally {
 		await view.unmount();
