@@ -10,7 +10,7 @@ import { bitcoinChannels, isClosedChannel, isClosedChannelState } from '../../li
 import { closeStory, rebroadcastAlreadyDone } from '../../lib/close-story.js';
 import { watchChannelOpen } from '../../lib/channel-open.js';
 import { nodeNames } from '../../lib/node-names.js';
-import ChannelList, { ChannelFundingActions, channelStateTone } from './ChannelList.jsx';
+import ChannelList, { channelStateTone } from './ChannelList.jsx';
 import { readChannelDates } from '../../lib/channel-age.js';
 import { manager, walletApi } from '../../api.js';
 import { assetChannelsOffered } from '../../lib/asset-lightning.js';
@@ -81,19 +81,10 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 			toast(ok, 'success');
 			bump();
 			refresh();
-			return true;
 		} catch (e) {
 			toast(e.message, 'error');
-			return false;
 		}
 	};
-
-	const reconnectPeer = (pubkey) => doAction(async () => {
-		await api.post('/peer/connect', { pubkey });
-		refreshPeers();
-	}, 'Reconnected to the peer.');
-
-	const openChannelDialog = (type, channel, e, dir) => setModal({ type, channel, origin: clickOrigin(e), dir });
 
 	// A closed channel is history, not workload: it has no actions, cannot
 	// route, and every one that lingers pushes a live channel further down the
@@ -140,8 +131,7 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 						dates={dates}
 						closed={view === 'closed'}
 						peerOffline={peerOffline}
-						onDialog={openChannelDialog}
-						onReconnect={reconnectPeer}
+						onDetails={(channel, e) => setModal({ type: 'detail', channel, origin: clickOrigin(e) })}
 					/>
 				)}
 			</Card>
@@ -159,8 +149,8 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 					api={api}
 					channel={modal.channel}
 					offline={peerOffline(modal.channel)}
-					onReconnect={reconnectPeer}
-					onDialog={openChannelDialog}
+					onReconnect={refreshPeers}
+					onAction={(type, e, dir) => setModal({ type, dir, channel: modal.channel, origin: clickOrigin(e) })}
 					origin={modal.origin}
 					onClose={() => setModal(null)}
 				/>
@@ -996,7 +986,7 @@ function PolicyRow({ api, channelId, policy, onSaved }) {
 	);
 }
 
-function ChannelDetailModal({ id, api, channel, offline, onReconnect, onDialog, origin, onClose }) {
+function ChannelDetailModal({ id, api, channel, offline, onReconnect, onAction, origin, onClose }) {
 	const toast = useToast();
 	const [diag, setDiag] = useState(null);
 	const [health, setHealth] = useState(null);
@@ -1047,10 +1037,19 @@ function ChannelDetailModal({ id, api, channel, offline, onReconnect, onDialog, 
 
 	const reconnect = async () => {
 		setReconnecting(true);
-		if (await onReconnect(channel.peerPubkey)) {
+		try {
+			// No address given: the daemon resolves it from stored announced
+			// addresses or the gossip graph. If it knows none, the error here
+			// says so, and that IS the diagnosis.
+			await api.post('/peer/connect', { pubkey: channel.peerPubkey });
+			toast('Reconnected to the peer.', 'success');
+			onReconnect();
 			setDiagTick((t) => t + 1);
+		} catch (e) {
+			toast(e.message, 'error');
+		} finally {
+			setReconnecting(false);
 		}
-		setReconnecting(false);
 	};
 
 	// Ask the daemon to put the close transaction out again. Only a channel id
@@ -1119,7 +1118,13 @@ function ChannelDetailModal({ id, api, channel, offline, onReconnect, onDialog, 
 				{!closed && (
 					<DetailRow label="Actions">
 						<div className="wallet-actions">
-							<ChannelFundingActions channel={channel} onDialog={onDialog} closeLabel="Close channel" />
+							{channel.peerSupportsSplicing !== false && (
+								<>
+									<Button className="sm" onClick={(e) => onAction('splice', e, 'in')}>Splice in</Button>
+									<Button className="sm" onClick={(e) => onAction('splice', e, 'out')}>Splice out</Button>
+								</>
+							)}
+							<Button className="sm" onClick={(e) => onAction('close', e)}>Close channel</Button>
 						</div>
 					</DetailRow>
 				)}

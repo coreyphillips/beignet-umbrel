@@ -46,21 +46,7 @@ function compare(a, b, key, direction) {
 	return direction === 'ascending' ? order : -order;
 }
 
-export function ChannelFundingActions({ channel, onDialog, closeLabel = 'Close' }) {
-	return (
-		<>
-			{channel.peerSupportsSplicing !== false && (
-				<>
-					<Button className="sm" onClick={(e) => onDialog('splice', channel, e, 'in')}>Splice in</Button>
-					<Button className="sm" onClick={(e) => onDialog('splice', channel, e, 'out')}>Splice out</Button>
-				</>
-			)}
-			<Button className="sm" onClick={(e) => onDialog('close', channel, e)}>{closeLabel}</Button>
-		</>
-	);
-}
-
-export default function ChannelList({ channels, dates, closed, peerOffline, onDialog, onReconnect }) {
+export default function ChannelList({ channels, dates, closed, peerOffline, onDetails }) {
 	const [sort, setSort] = useState({ key: 'peer', direction: 'ascending' });
 	const selectSort = (key) => setSort((prev) => ({
 		key, direction: key === prev.key ? opposite(prev.direction) : defaultDirection(key)
@@ -96,7 +82,7 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDi
 				</Button>
 			</div>
 			<div className="table-wrap">
-				<table className={closed ? undefined : 'channel-open-table'} aria-label={closed ? 'Closed channels' : 'Open channels'}>
+				<table aria-label={closed ? 'Closed channels' : 'Open channels'}>
 					<thead>
 						<tr>
 							{columns.map(([key, label]) => {
@@ -109,14 +95,12 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDi
 									</th>
 								);
 							})}
-							<th scope="col" className={closed ? undefined : 'visually-hidden'}>
-								{closed ? <span className="visually-hidden">Channel details</span> : 'Channel actions'}
-							</th>
+							<th scope="col"><span className="visually-hidden">Channel details</span></th>
 						</tr>
 					</thead>
 					<tbody>
 						{rows.map(({ channel: c, peer, state, ageDisplay }) => (
-							<tr key={c.channelId} className="row-clickable" onClick={(e) => onDialog('detail', c, e)}>
+							<tr key={c.channelId} className="row-clickable" onClick={(e) => onDetails(c, e)}>
 								<td className="channel-peer">
 									<div className="peer-id">
 										<PeerName name={c.peerName} />
@@ -139,20 +123,10 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDi
 										{peerOffline(c) && <Badge tone="red">peer offline</Badge>}
 									</div>
 								</td>
-								<td className={closed ? 'channel-details' : 'channel-actions'} onClick={(e) => e.stopPropagation()}>
-									<div className="channel-row-actions">
-										{!closed && peerOffline(c) && (
-											<Button className="sm" onClick={() => onReconnect(c.peerPubkey)}>Reconnect</Button>
-										)}
-										{!closed && <ChannelFundingActions channel={c} onDialog={onDialog} />}
-										<Button
-											className="sm channel-details-button"
-											aria-label={`Details for ${peer} channel ${shortId(c.channelId)}`}
-											onClick={(e) => onDialog('detail', c, e)}
-										>
-											Details
-										</Button>
-									</div>
+								<td className="channel-details">
+									<Button className="sm" aria-label={`Details for ${peer} channel ${shortId(c.channelId)}`}>
+										Details
+									</Button>
 								</td>
 							</tr>
 						))}

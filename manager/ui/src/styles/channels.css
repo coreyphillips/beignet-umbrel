@@ -60,52 +60,12 @@ th[aria-sort] .channel-sort span {
 	white-space: normal;
 }
 
-.channel-row-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-}
-
-.channel-details-button {
-	margin-left: auto;
+.channel-details {
+	text-align: right;
 }
 
 .channel-mobile-sort {
 	display: none;
-}
-
-@container (width > 650px) {
-	/* Keep the six data columns aligned while giving each row's controls
-	   the whole width directly beneath them. */
-	.channel-open-table,
-	.channel-open-table thead,
-	.channel-open-table tbody {
-		display: block;
-	}
-	.channel-open-table tr {
-		display: grid;
-		grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) minmax(0, .85fr) minmax(0, 1.3fr);
-	}
-	.channel-open-table tbody tr + tr {
-		border-top: 1px solid var(--hairline);
-	}
-	.channel-open-table td {
-		align-content: center;
-		min-width: 0;
-		padding-bottom: 6px;
-		border: 0;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-	.channel-open-table .balbar {
-		min-width: 0;
-	}
-	.channel-open-table .channel-actions {
-		grid-column: 1 / -1;
-		padding-top: 2px;
-		padding-bottom: 12px;
-	}
 }
 
 @container (max-width: 650px) {
@@ -144,13 +104,6 @@ th[aria-sort] .channel-sort span {
 		padding: 14px 2px;
 		border-top: 1px solid var(--glass-border);
 	}
-	.channel-open-table tr {
-		grid-template-areas:
-			"peer peer age"
-			"state state state"
-			"capacity local remote"
-			"actions actions actions";
-	}
 	.channel-list td {
 		padding: 0;
 		border: 0;
@@ -171,5 +124,4 @@ th[aria-sort] .channel-sort span {
 	.channel-state { grid-area: state; align-self: center; }
 	.channel-age { grid-area: age; }
 	.channel-details { grid-area: details; }
-	.channel-actions { grid-area: actions; }
 }
