@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { usePoll } from '../../hooks/usePoll.js';
 import { useAssetActivity } from '../../hooks/useAssets.js';
 import { useToast } from '../../components/Toast.jsx';
+import { MobileTableSort, SortableHeaders, useTableSort } from '../../components/TableSort.jsx';
 import {
 	Badge,
 	Button,
@@ -15,6 +16,7 @@ import {
 } from '../../components/ui.jsx';
 import { fmtDate, fmtSats, shortId } from '../../lib/format.js';
 import { bitcoinPayments } from '../../lib/channels.js';
+import { ACTIVITY_COLUMNS, ACTIVITY_PAGE_SIZE, activityRows } from '../../lib/activity-history.js';
 import { addressUrl, txUrl } from '../../lib/explorer.js';
 import { describeFallback, persistFallback } from '../../lib/direct-funding.js';
 import { manager } from '../../api.js';
@@ -30,7 +32,7 @@ import {
 	bumpVerdict
 } from '../../lib/wallet-assets.js';
 
-const STATUS_TONE = { COMPLETED: 'green', PENDING: 'yellow', FAILED: 'red' };
+const STATUS_TONE = { COMPLETED: 'green', CONFIRMED: 'green', PENDING: 'yellow', FAILED: 'red' };
 
 // As many asset rows as the wallet hands over in one answer. The ones that
 // matter most here, the unconfirmed, are the newest and come first.
@@ -40,39 +42,15 @@ const confirmations = (tx, tipHeight) =>
 	tx.confirmed && tx.height ? Math.max(1, tipHeight - tx.height + 1) : 0;
 
 const HISTORY = {
-	all: { title: 'All activity', empty: 'No activity yet.', idLabel: 'ID' },
-	onchain: { title: 'On-chain transactions', empty: 'No on-chain transactions yet.', idLabel: 'Txid' },
-	lightning: { title: 'Lightning payments', empty: 'No Lightning payments yet.', idLabel: 'Hash' }
+	all: { title: 'All activity', empty: 'No activity yet.' },
+	onchain: { title: 'On-chain transactions', empty: 'No on-chain transactions yet.', headings: { type: 'Type', status: 'Confirmations', id: 'Txid' } },
+	lightning: { title: 'Lightning payments', empty: 'No Lightning payments yet.', headings: { id: 'Hash' } }
 };
-const PAGE_SIZE = 50;
-
-function activityRows(data, tab) {
-	if (!data || tab === 'utxos') return [];
-	const rows = [];
-	if (tab !== 'lightning') {
-		for (const item of data.txs || []) {
-			rows.push({ kind: 'tx', item, key: `tx:${item.txid}`, when: item.confirmTimestamp || item.timestamp });
-		}
-	}
-	if (tab !== 'onchain') {
-		const payments = data.payments || [];
-		const visible = tab === 'lightning' ? payments.slice(0, PAGE_SIZE) : payments;
-		for (const item of visible) {
-			rows.push({
-				kind: 'payment',
-				item,
-				key: `payment:${item.paymentHash}:${item.createdAt}`,
-				when: item.completedAt || item.createdAt
-			});
-		}
-	}
-	if (tab === 'all') rows.sort((a, b) => (Number(b.when) || 0) - (Number(a.when) || 0));
-	return rows;
-}
 
 export default function ActivityTab({ id, api, info, rec, tick, bump, config, go, assets }) {
 	const [selectedTab, setTab] = useState('all');
-	const [allLimit, setAllLimit] = useState(PAGE_SIZE);
+	const [allLimit, setAllLimit] = useState(ACTIVITY_PAGE_SIZE);
+	const [sort, selectSort] = useTableSort(ACTIVITY_COLUMNS, 'when');
 	const onchainOnly = !!rec?.onchainOnly;
 	const tab = onchainOnly && selectedTab !== 'utxos' ? 'onchain' : selectedTab;
 	const [bumping, setBumping] = useState(null);
@@ -100,7 +78,7 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 		8000,
 		[id, tick, onchainOnly]
 	);
-	const rows = useMemo(() => activityRows(data, tab), [data, tab]);
+	const rows = useMemo(() => activityRows(data, tab, sort), [data, tab, sort]);
 	const visibleRows = tab === 'all' ? rows.slice(0, allLimit) : rows;
 	// txid -> the fallback recorded against it, newest wins. One transaction is
 	// one payment, so a second entry for a txid is a re-record rather than a
@@ -175,40 +153,42 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 					{rows.length === 0 ? (
 						<div className="empty">{data ? HISTORY[tab].empty : 'Loading activity…'}</div>
 					) : (
-						<div className="table-wrap">
-							<table>
-								<thead>
-									<tr>
-										<th>{tab === 'lightning' ? 'Direction' : 'Type'}</th>
-										<th>Amount</th>
-										<th>Fee</th>
-										<th>{tab === 'onchain' ? 'Confirmations' : 'Status'}</th>
-										<th>{HISTORY[tab].idLabel}</th>
-										<th>When</th>
-										{tab !== 'lightning' && <th aria-label="Actions" />}
-									</tr>
-								</thead>
-								<tbody>
-									{visibleRows.map((row) => (
-										<ActivityRow
-											key={row.key}
-											row={row}
-											tab={tab}
-											tipHeight={tipHeight}
-											fallbacks={fellBack}
-											boostMethods={boostMethod}
-											bumpContext={bumpContext}
-											onOpen={setDetail}
-											onBump={setBumping}
-										/>
-									))}
-								</tbody>
-							</table>
+						<div className={tab === 'all' ? 'activity-list' : undefined}>
+							{tab === 'all' && <MobileTableSort columns={ACTIVITY_COLUMNS} sort={sort} onSort={selectSort} />}
+							<div className="table-wrap">
+								<table aria-label={HISTORY[tab].title}>
+									<thead>
+										<tr>
+											{tab === 'all' ? (
+												<SortableHeaders columns={ACTIVITY_COLUMNS} sort={sort} onSort={selectSort} />
+											) : ACTIVITY_COLUMNS.filter(([key]) => key !== 'rail').map(([key, label]) => (
+												<th key={key} scope="col">{HISTORY[tab].headings[key] || label}</th>
+											))}
+											{tab !== 'lightning' && <th aria-label="Actions" />}
+										</tr>
+									</thead>
+									<tbody>
+										{visibleRows.map((row) => (
+											<ActivityRow
+												key={row.key}
+												row={row}
+												tab={tab}
+												tipHeight={tipHeight}
+												fallbacks={fellBack}
+												boostMethods={boostMethod}
+												bumpContext={bumpContext}
+												onOpen={setDetail}
+												onBump={setBumping}
+											/>
+										))}
+									</tbody>
+								</table>
+							</div>
 						</div>
 					)}
 					{visibleRows.length < rows.length && (
 						<div className="center-actions">
-							<Button onClick={() => setAllLimit((limit) => limit + PAGE_SIZE)}>Show more</Button>
+							<Button onClick={() => setAllLimit((limit) => limit + ACTIVITY_PAGE_SIZE)}>Show more</Button>
 						</div>
 					)}
 				</Card>
@@ -295,18 +275,37 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 	);
 }
 
+function RailIcon({ rail }) {
+	return (
+		<svg
+			width="16" height="16" viewBox="0 0 24 24"
+			fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+			role="img" aria-label={rail} focusable="false"
+		>
+			<title>{rail}</title>
+			{rail === 'Lightning' ? (
+				<path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z" />
+			) : (
+				<>
+					<path d="m10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+					<path d="m14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+				</>
+			)}
+		</svg>
+	);
+}
+
 function ActivityRow({ row, tab, tipHeight, fallbacks, boostMethods, bumpContext, onOpen, onBump }) {
-	const { kind, item, when } = row;
+	const { kind, item, rail, type: direction, id, amount, fee, status, when } = row;
 	const isTx = kind === 'tx';
-	const id = isTx ? item.txid : item.paymentHash;
-	const direction = isTx ? item.type : (item.direction === 'INCOMING' ? 'received' : 'sent');
 	const pendingTx = isTx && !item.confirmed && !item.dropped;
 	const anchor = isTx && bumpContext.anchors.get(id);
 	const boostMethod = pendingTx && boostMethods[id];
 	const open = () => onOpen({ kind, item });
 	return (
 		<tr className="row-clickable" onClick={open}>
-			<td>
+			{tab === 'all' && <td className="activity-rail"><RailIcon rail={rail} /></td>}
+			<td className="activity-direction">
 				<button
 					type="button"
 					className={`badge ${direction === 'received' ? 'green' : 'blue'}`}
@@ -321,25 +320,18 @@ function ActivityRow({ row, tab, tipHeight, fallbacks, boostMethods, bumpContext
 				</button>
 				{anchor && <Badge tone="asset">{anchorLabel(anchor)}</Badge>}
 				{isTx && fallbacks[id] && <Badge tone="yellow">direct funding not taken</Badge>}
-				{tab === 'all' && <div className="wallet-meta">{isTx ? 'On-chain' : 'Lightning'}</div>}
 			</td>
-			<td>{fmtSats(isTx ? Math.abs(item.valueSats) : item.amountSats)}</td>
-			<td>{fmtSats(item.feeSats)}</td>
-			<td>
-				{!isTx ? (
-					<Badge tone={STATUS_TONE[item.status] || 'muted'}>{item.status}</Badge>
-				) : item.confirmed ? (
-					<Badge tone="green">{tab === 'all' ? 'confirmed' : confirmations(item, tipHeight) || 'confirmed'}</Badge>
-				) : item.dropped ? (
-					<Badge tone="muted">dropped</Badge>
-				) : (
-					<Badge tone="yellow">pending</Badge>
-				)}
+			<td className="activity-amount">{fmtSats(amount)}</td>
+			<td className="activity-fee">{fmtSats(fee)}</td>
+			<td className="activity-status">
+				<Badge tone={STATUS_TONE[status?.toUpperCase()] || 'muted'}>
+					{tab === 'onchain' && item.confirmed ? confirmations(item, tipHeight) || status : status}
+				</Badge>
 			</td>
-			<td className="mono" title={id}>{shortId(id)}</td>
-			<td className="wallet-meta">{fmtDate(when)}</td>
+			<td className="activity-id mono" title={id}>{shortId(id)}</td>
+			<td className="activity-when wallet-meta">{fmtDate(when)}</td>
 			{tab !== 'lightning' && (
-				<td>
+				<td className="activity-actions">
 					{pendingTx && anchor && (
 						<span className="wallet-meta tx-no-bump" data-testid="tx-no-bump">{NO_ASSET_BUMP}</span>
 					)}

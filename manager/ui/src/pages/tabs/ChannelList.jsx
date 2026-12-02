@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import PeerName from '../../components/PeerName.jsx';
+import { MobileTableSort, SortableHeaders, useTableSort } from '../../components/TableSort.jsx';
 import { Badge, BalanceBar, Button } from '../../components/ui.jsx';
 import { channelAge } from '../../lib/channel-age.js';
 import { fmtSats, shortId } from '../../lib/format.js';
@@ -25,17 +25,15 @@ function stateLabel(state) {
 }
 
 const COLUMNS = [
-	['peer', 'Peer'],
-	['capacitySats', 'Capacity'],
-	['localBalanceSats', 'Local'],
-	['remoteBalanceSats', 'Remote'],
-	['age', 'Age'],
-	['state', 'State']
+	['peer', 'Peer', 'ascending'],
+	['capacitySats', 'Capacity', 'descending'],
+	['localBalanceSats', 'Local', 'descending'],
+	['remoteBalanceSats', 'Remote', 'descending'],
+	['age', 'Age', 'descending'],
+	['state', 'State', 'ascending']
 ];
 
 const textOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const defaultDirection = (key) => key === 'peer' || key === 'state' ? 'ascending' : 'descending';
-const opposite = (direction) => direction === 'ascending' ? 'descending' : 'ascending';
 
 function compare(a, b, key, direction) {
 	const left = a[key];
@@ -47,10 +45,7 @@ function compare(a, b, key, direction) {
 }
 
 export default function ChannelList({ channels, dates, closed, peerOffline, onDetails }) {
-	const [sort, setSort] = useState({ key: 'peer', direction: 'ascending' });
-	const selectSort = (key) => setSort((prev) => ({
-		key, direction: key === prev.key ? opposite(prev.direction) : defaultDirection(key)
-	}));
+	const [sort, selectSort] = useTableSort(COLUMNS, 'peer');
 	const now = Date.now();
 	const rows = channels.map((c) => {
 		const age = channelAge(c, dates?.get(c.channelId), now);
@@ -71,30 +66,12 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDe
 	const columns = COLUMNS.map(([key, label]) => [key, closed && key === 'age' ? 'Age at close' : label]);
 	return (
 		<div className="channel-list">
-			<div className="channel-mobile-sort">
-				<label>Sort by
-					<select value={sort.key} onChange={(e) => selectSort(e.target.value)}>
-						{columns.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-					</select>
-				</label>
-				<Button className="sm" onClick={() => selectSort(sort.key)}>
-					{sort.direction === 'ascending' ? 'Ascending ↑' : 'Descending ↓'}
-				</Button>
-			</div>
+			<MobileTableSort columns={columns} sort={sort} onSort={selectSort} />
 			<div className="table-wrap">
 				<table aria-label={closed ? 'Closed channels' : 'Open channels'}>
 					<thead>
 						<tr>
-							{columns.map(([key, label]) => {
-								const active = sort.key === key;
-								return (
-									<th key={key} scope="col" aria-sort={active ? sort.direction : undefined}>
-										<button type="button" onClick={() => selectSort(key)} className="channel-sort">
-											{label}<span aria-hidden="true">{active ? (sort.direction === 'ascending' ? '↑' : '↓') : '↕'}</span>
-										</button>
-									</th>
-								);
-							})}
+							<SortableHeaders columns={columns} sort={sort} onSort={selectSort} />
 							<th scope="col"><span className="visually-hidden">Channel details</span></th>
 						</tr>
 					</thead>

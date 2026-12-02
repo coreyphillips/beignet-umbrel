@@ -344,7 +344,7 @@ test('channel columns sort by their displayed data, with missing ages last in bo
 		: base.get(path) };
 	const view = await render(wrapped, props);
 	const peers = () => view.$$('.channel-peer .peer-alias').map((el) => el.textContent);
-	const header = (label) => view.$$('.channel-sort').find((btn) => btn.firstChild.textContent === label);
+	const header = (label) => view.$$('th button').find((btn) => btn.firstChild.textContent === label);
 	try {
 		await settle(30);
 		assert.deepEqual(peers(), ['Atlas', 'Lumen', 'Zephyr']);
@@ -365,9 +365,10 @@ test('channel columns sort by their displayed data, with missing ages last in bo
 		await click(header('Age'));
 		assert.equal(header('Age').parentElement.getAttribute('aria-sort'), 'ascending');
 		assert.deepEqual(peers(), ['Zephyr', 'Lumen', 'Atlas']);
-		await select(view.$('.channel-mobile-sort select'), 'remoteBalanceSats');
+		const sortBy = view.$$('label').find((label) => label.textContent.includes('Sort by')).control;
+		await select(sortBy, 'remoteBalanceSats');
 		assert.deepEqual(peers(), ['Lumen', 'Zephyr', 'Atlas']);
-		await click(view.$('.channel-mobile-sort button'));
+		await click(view.$$('button').find((button) => button.textContent.startsWith('Descending')));
 		assert.deepEqual(peers(), ['Atlas', 'Zephyr', 'Lumen']);
 	} finally {
 		await view.unmount();

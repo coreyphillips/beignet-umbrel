@@ -590,6 +590,57 @@ tr:last-child td {
 	border-bottom: none;
 }
 
+.table-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.table-sort:hover,
+th[aria-sort] .table-sort {
+	color: var(--text);
+}
+
+.table-sort span {
+	color: var(--faint);
+}
+
+th[aria-sort] .table-sort span {
+	color: var(--accent);
+}
+
+.mobile-table-sort {
+	display: none;
+}
+
+@container (max-width: 650px) {
+	.mobile-table-sort,
+	.mobile-table-sort label {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.mobile-table-sort {
+		flex-wrap: wrap;
+		margin-bottom: 8px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.mobile-table-sort select {
+		width: auto;
+		padding: 6px 8px;
+	}
+}
+
 /* A key and value table, such as Node status. A long value badge (the
    backup tier) wraps inside its cell instead of widening the card past a
    phone's screen. */
