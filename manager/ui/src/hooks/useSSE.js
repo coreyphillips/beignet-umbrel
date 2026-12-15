@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { ASSET_EVENTS } from '../lib/assets-api.js';
 
+const RETRY_MIN_MS = 1000;
+const RETRY_MAX_MS = 15000;
+
 /**
  * Subscribes to a wallet's SSE event stream. Calls onEvent(name, data) for each
  * named beignet event (payment:*, invoice:settled, channel:*, peer:*,
- * node:ready). Reconnects
- * automatically via the browser's EventSource. The proxy injects the bearer
- * token, so no auth handling is needed here.
+ * node:ready). The proxy injects the bearer token.
  */
 export function useSSE(url, onEvent) {
 	const handler = useRef(onEvent);
@@ -91,28 +92,57 @@ export function useSSE(url, onEvent) {
 			// events. A daemon without the host never sends them.
 			...ASSET_EVENTS
 		];
-		let es;
-		try {
-			es = new EventSource(url);
-		} catch (_) {
-			return () => {};
+		let source;
+		let retryTimer;
+		let retryMs = RETRY_MIN_MS;
+
+		function onMessage(event) {
+			let data = null;
+			try {
+				data = event.data ? JSON.parse(event.data) : null;
+			} catch (_) {
+				/* ignore */
+			}
+			handler.current && handler.current(event.type, data);
 		}
-		const listeners = names.map((name) => {
-			const fn = (ev) => {
-				let data = null;
-				try {
-					data = ev.data ? JSON.parse(ev.data) : null;
-				} catch (_) {
-					/* ignore */
-				}
-				handler.current && handler.current(name, data);
-			};
-			es.addEventListener(name, fn);
-			return [name, fn];
-		});
+
+		function onOpen() {
+			retryMs = RETRY_MIN_MS;
+		}
+
+		function onError() {
+			// The browser retries while CONNECTING. A refusal such as HTTP 429
+			// leaves the source CLOSED, so only then do we need a new one.
+			if (source.readyState !== EventSource.CLOSED) return;
+			disconnect();
+			retryTimer = setTimeout(connect, retryMs);
+			retryMs = Math.min(RETRY_MAX_MS, retryMs * 2);
+		}
+
+		function connect() {
+			try {
+				source = new EventSource(url);
+			} catch (_) {
+				return;
+			}
+			source.addEventListener('open', onOpen);
+			source.addEventListener('error', onError);
+			for (const name of names) source.addEventListener(name, onMessage);
+		}
+
+		function disconnect() {
+			if (!source) return;
+			source.removeEventListener('open', onOpen);
+			source.removeEventListener('error', onError);
+			for (const name of names) source.removeEventListener(name, onMessage);
+			source.close();
+			source = null;
+		}
+
+		connect();
 		return () => {
-			listeners.forEach(([name, fn]) => es.removeEventListener(name, fn));
-			es.close();
+			clearTimeout(retryTimer);
+			disconnect();
 		};
 	}, [url]);
 }
