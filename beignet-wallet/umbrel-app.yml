@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.44.2"
+version: "0.44.3"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -30,7 +30,19 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/2.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/3.png
 releaseNotes: >-
-  Bundles beignet 0.46.2. Sending to a bitcoin address from your
+  Bundles beignet 0.46.2. If the wallet reaches its limit for live
+  event streams, the dashboard now reconnects automatically when a
+  slot becomes available. You can leave the wallet open without
+  reloading the page.
+
+
+  Sort channels by age and see on-chain and Lightning activity
+  together. Activity starts with the newest entries and includes
+  sorting controls on phones. Overview shows Node status and
+  Liquidity before Assets.
+
+
+  From app 0.44.2: Bundles beignet 0.46.2. Sending to a bitcoin address from your
   Lightning balance is priced faster: the engine finds the same
   maximum and fee from far fewer checks of the channel. Beignet
   0.46.1, also included, changes
