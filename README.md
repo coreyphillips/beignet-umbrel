@@ -68,7 +68,7 @@ The optional [Iroh phone link](docs/IROH.md) pairs Chicory without port forwardi
 Every role is off until you switch it on for a wallet, except that a wallet picked as a lightning-first primary becomes a liquidity provider by itself. See [docs/SERVING.md](docs/SERVING.md).
 
 - **Liquidity provider**: fund channels just in time for lightning-first wallets, with your own fees and caps.
-- **Swaps**: serve reverse swaps (Lightning to on-chain) and submarine swaps (on-chain to Lightning) for other beignet wallets from this wallet's balance.
+- **Swaps** let this wallet provide reverse swaps (Lightning to on-chain) and submarine swaps (on-chain to Lightning). For a reverse swap, the provider can settle Lightning as soon as it verifies the claim in the mempool. If Electrum misses the notification, the next block scan can still find the claim. The funding confirmation requirement stays the same.
 - **Guardian**: hold encrypted channel-state journals for other beignet nodes.
 - **Offline receive**: settle, witness and issue invoices for wallets receiving while offline.
 
@@ -117,6 +117,7 @@ Repository layout:
 - `docker/`: Dockerfile and entrypoint for the app image.
 - `docs/`: feature documentation.
 - `scripts/lfbw-regtest/`: end-to-end scenarios against real daemons on regtest.
+- `scripts/swaps-regtest/` checks reverse swap settlement in a locally built app image.
 - `scripts/assets-regtest/`: end-to-end Taproot Assets scenarios against real daemons, a regtest chain and `tapd`.
 - `scripts/engine-prefix.sh`: installs an engine and the vendored packages side by side, the way the image does, for development and CI.
 - `.github/workflows/`: `build-image.yml` (multi-arch image to GHCR), `tests.yml`, `check-release.yml` (see Releasing).
@@ -163,6 +164,24 @@ daemon at all.
 
 For the lightning-first scenarios against real daemons, see
 [scripts/lfbw-regtest/README.md](scripts/lfbw-regtest/README.md).
+
+### Verify reverse swap settlement
+
+From the repository root, build the app with the engine selected for release and run the isolated test. Keep `vendor/beignet-local.tgz` absent to use the published version.
+
+```sh
+docker pull btcpayserver/bitcoin:31.0
+docker pull getumbrel/electrs:v0.10.10
+engine=$(sed -nE 's/^  BEIGNET_VERSION: "([^"]+)".*/\1/p' .github/workflows/build-image.yml)
+docker build -f docker/Dockerfile --build-arg BEIGNET_VERSION="$engine" -t beignet-app:swap-test .
+scripts/swaps-regtest/run.sh beignet-app:swap-test
+docker pull lightninglabs/lnd:v0.20.0-beta
+scripts/swaps-regtest/run.sh beignet-app:swap-test lnd
+```
+
+Each run creates a temporary internal Docker network with a new Bitcoin Core chain, Electrs and the app. It publishes no ports. The manager starts a wallet with reverse swaps enabled. The first run uses a Beignet client for both the swap and the Lightning payment. The second uses a separate LND wallet to pay the hold invoice over a funded channel while the client handles the Bitcoin claim.
+
+The test stops mining until the provider reports a verified claim with zero confirmations and the payer reports completion. It checks that the claim is still in the mempool, then mines one block to confirm the 19,534 sat payout. The script removes its containers and network on exit.
 
 ## Build the image
 

@@ -52,7 +52,7 @@ fi
 # better-sqlite3 needs its install script, approved by name as in the image.
 echo '{"private":true,"allowScripts":{"better-sqlite3":true}}' > "$PREFIX/package.json"
 rm -rf "$PREFIX/node_modules" "$PREFIX/package-lock.json"
-npm install --omit=dev --no-audit --no-fund --prefix "$PREFIX" "$ENGINE" ${TARBALLS[@]+"${TARBALLS[@]}"}
+npm install --prefer-dedupe --omit=dev --no-audit --no-fund --prefix "$PREFIX" "$ENGINE" ${TARBALLS[@]+"${TARBALLS[@]}"}
 node "$ROOT/scripts/check-engine-prefix.js" "$PREFIX"
 echo
 echo "BEIGNET_BIN=$PREFIX/node_modules/beignet/dist/cli/cli.js"

@@ -924,7 +924,11 @@ env:
   # The routes, the environment settings and the runtime dependencies are
   # unchanged since 0.43.5, and the library's engine range (0.45.1 to below
   # 0.47.0) takes it.
-  BEIGNET_VERSION: "0.46.2"
+  # 0.47.1 includes coreyphillips/beignet#2245. A reverse swap provider
+  # can now verify a claim on an Electrum notification and settle Lightning
+  # before the next block. Block scans remain the fallback. The vendored
+  # adapter accepts Beignet from 0.45.1 up to, but excluding, 0.48.0.
+  BEIGNET_VERSION: "0.47.1"
 
 jobs:
   build:
