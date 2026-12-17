@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.44.3"
+version: "0.45.0"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -30,7 +30,24 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/2.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/3.png
 releaseNotes: >-
-  Bundles beignet 0.46.2. If the wallet reaches its limit for live
+  Bundles beignet 0.47.1. If your wallet provides Lightning to on-chain
+  swaps, it can now settle the Lightning payment as soon as it verifies
+  the claim in the mempool. The sender can see the payment complete
+  before the claim confirms. The funding confirmation requirement stays
+  the same. If Electrum misses a notification, the wallet checks again
+  when the next block arrives.
+
+
+  Reverse swap quotes now account for the wallet's minimum funding
+  fee at low fee rates.
+
+
+  Before going back to an older version, wait for any zero-confirmation
+  channel splice to confirm. Older versions can discard information
+  needed to reconstruct the previous channel commitment.
+
+
+  From app 0.44.3: Bundles beignet 0.46.2. If the wallet reaches its limit for live
   event streams, the dashboard now reconnects automatically when a
   slot becomes available. You can leave the wallet open without
   reloading the page.
