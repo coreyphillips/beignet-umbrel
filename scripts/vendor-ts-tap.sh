@@ -59,7 +59,9 @@ echo "Building ts-tap at $SHA"
 git -C "$CHECKOUT" worktree add --detach "$WORK/src" "$SHA" >/dev/null
 SOURCE_DATE_EPOCH="$(git -C "$CHECKOUT" show -s --format=%ct "$SHA")"
 export SOURCE_DATE_EPOCH
-(cd "$WORK/src" && npm run pack:release -- "$WORK/out")
+# Match the image install. Prefer the version both packages pin over
+# additional copies selected for transitive dependencies with wider ranges.
+(cd "$WORK/src" && npm_config_prefer_dedupe=true npm run pack:release -- "$WORK/out")
 
 # Name each tarball after its commit, and describe the pair.
 node - "$WORK/out" "$WORK/named" "$SHA" "$SHORT" "$SOURCE_DATE_EPOCH" "$WORK/src" <<'NODE'
