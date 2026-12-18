@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.45.0"
+version: "0.45.1"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -30,7 +30,24 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/2.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/3.png
 releaseNotes: >-
-  Bundles beignet 0.47.1. If your wallet provides Lightning to on-chain
+  Bundles beignet 0.47.4. A channel whose zero-confirmation splice can
+  never confirm, because another transaction spent one of the splice's
+  inputs first, is now held: the wallet signs and publishes nothing on
+  that splice. When it is safe, closing the channel publishes it on the
+  funding from before the splice, and the funds return on chain.
+  Otherwise the channel stays held.
+
+
+  A channel that took such a splice before Beignet 0.47.1 can take the
+  same way out once its peer exports the signature it last sent, with
+  the import command `beignet channel import-earlier-signature`.
+
+
+  Do not go back to an older version while such a channel is held or
+  its close is unresolved.
+
+
+  From app 0.45.0: Bundles beignet 0.47.1. If your wallet provides Lightning to on-chain
   swaps, it can now settle the Lightning payment as soon as it verifies
   the claim in the mempool. The sender can see the payment complete
   before the claim confirms. The funding confirmation requirement stays
