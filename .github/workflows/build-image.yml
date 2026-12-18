@@ -928,7 +928,16 @@ env:
   # can now verify a claim on an Electrum notification and settle Lightning
   # before the next block. Block scans remain the fallback. The vendored
   # adapter accepts Beignet from 0.45.1 up to, but excluding, 0.48.0.
-  BEIGNET_VERSION: "0.47.1"
+  # 0.47.2 to 0.47.4 are coreyphillips/beignet#2248, a zero-conf channel
+  # whose adopted splice can never confirm because a competing spend of one
+  # of its inputs confirmed. 0.47.2 detects and holds such a channel, and
+  # refuses to sign or publish anything on the dead splice. 0.47.3 lets it
+  # force close on the funding before the splice when that is safe. 0.47.4
+  # lets a channel adopted before 0.47.1 import its peer's earlier signature
+  # (`channel export-earlier-signature` and `import-earlier-signature`, two
+  # admin-only daemon routes) to take that exit. No schema change, and the
+  # vendored adapter's range takes it.
+  BEIGNET_VERSION: "0.47.4"
 
 jobs:
   build:
