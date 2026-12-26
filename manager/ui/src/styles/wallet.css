@@ -719,3 +719,9 @@ thead + tbody .day-row:first-child th {
 		display: none;
 	}
 }
+
+@media (max-width: 350px) {
+	.hero-stats {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
