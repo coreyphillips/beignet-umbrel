@@ -101,7 +101,7 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDe
 									</div>
 								</td>
 								<td className="channel-details">
-									<Button className="sm" aria-label={`Details for ${peer} channel ${shortId(c.channelId)}`}>
+									<Button variant="quiet" className="sm" aria-label={`Details for ${peer} channel ${shortId(c.channelId)}`}>
 										Details
 									</Button>
 								</td>

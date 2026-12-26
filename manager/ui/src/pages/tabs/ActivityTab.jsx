@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { usePoll } from '../../hooks/usePoll.js';
 import { useAssetActivity } from '../../hooks/useAssets.js';
 import { useToast } from '../../components/Toast.jsx';
@@ -14,9 +14,10 @@ import {
 	Modal,
 	Segmented
 } from '../../components/ui.jsx';
-import { fmtDate, fmtSats, shortId } from '../../lib/format.js';
+import { fmtDate, fmtDay, fmtSats, fmtTime, shortId } from '../../lib/format.js';
 import { bitcoinPayments } from '../../lib/channels.js';
-import { ACTIVITY_COLUMNS, ACTIVITY_PAGE_SIZE, activityRows } from '../../lib/activity-history.js';
+import { ACTIVITY_COLUMNS, ACTIVITY_PAGE_SIZE, activityRows, signedSats } from '../../lib/activity-history.js';
+import RailDisc from '../../components/RailDisc.jsx';
 import { addressUrl, txUrl } from '../../lib/explorer.js';
 import { describeFallback, persistFallback } from '../../lib/direct-funding.js';
 import { manager } from '../../api.js';
@@ -80,6 +81,10 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 	);
 	const rows = useMemo(() => activityRows(data, tab, sort), [data, tab, sort]);
 	const visibleRows = tab === 'all' ? rows.slice(0, allLimit) : rows;
+	// Newest or oldest first, the list reads as a ledger under its days. Sorted
+	// by anything else, a day would head one row and say nothing.
+	const byDay = tab !== 'all' || sort.key === 'when';
+	const dayOf = (row) => (row && byDay ? (row.when ? fmtDay(row.when) : 'Waiting for a block') : null);
 	// txid -> the fallback recorded against it, newest wins. One transaction is
 	// one payment, so a second entry for a txid is a re-record rather than a
 	// second story.
@@ -153,7 +158,7 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 					{rows.length === 0 ? (
 						<div className="empty">{data ? HISTORY[tab].empty : 'Loading activity…'}</div>
 					) : (
-						<div className={tab === 'all' ? 'activity-list' : undefined}>
+						<div className="activity-list">
 							{tab === 'all' && <MobileTableSort columns={ACTIVITY_COLUMNS} sort={sort} onSort={selectSort} />}
 							<div className="table-wrap">
 								<table aria-label={HISTORY[tab].title}>
@@ -161,26 +166,36 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 										<tr>
 											{tab === 'all' ? (
 												<SortableHeaders columns={ACTIVITY_COLUMNS} sort={sort} onSort={selectSort} />
-											) : ACTIVITY_COLUMNS.filter(([key]) => key !== 'rail').map(([key, label]) => (
+											) : ACTIVITY_COLUMNS.map(([key, label]) => (
 												<th key={key} scope="col">{HISTORY[tab].headings[key] || label}</th>
 											))}
 											{tab !== 'lightning' && <th aria-label="Actions" />}
 										</tr>
 									</thead>
 									<tbody>
-										{visibleRows.map((row) => (
-											<ActivityRow
-												key={row.key}
-												row={row}
-												tab={tab}
-												tipHeight={tipHeight}
-												fallbacks={fellBack}
-												boostMethods={boostMethod}
-												bumpContext={bumpContext}
-												onOpen={setDetail}
-												onBump={setBumping}
-											/>
-										))}
+										{visibleRows.map((row, i) => {
+											const day = dayOf(row);
+											return (
+												<Fragment key={row.key}>
+													{day && day !== dayOf(visibleRows[i - 1]) && (
+														<tr className="day-row">
+															<th scope="rowgroup" colSpan={ACTIVITY_COLUMNS.length + 1}>{day}</th>
+														</tr>
+													)}
+													<ActivityRow
+														row={row}
+														tab={tab}
+														underDay={!!day}
+														tipHeight={tipHeight}
+														fallbacks={fellBack}
+														boostMethods={boostMethod}
+														bumpContext={bumpContext}
+														onOpen={setDetail}
+														onBump={setBumping}
+													/>
+												</Fragment>
+											);
+										})}
 									</tbody>
 								</table>
 							</div>
@@ -275,27 +290,7 @@ export default function ActivityTab({ id, api, info, rec, tick, bump, config, go
 	);
 }
 
-function RailIcon({ rail }) {
-	return (
-		<svg
-			width="16" height="16" viewBox="0 0 24 24"
-			fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-			role="img" aria-label={rail} focusable="false"
-		>
-			<title>{rail}</title>
-			{rail === 'Lightning' ? (
-				<path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z" />
-			) : (
-				<>
-					<path d="m10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
-					<path d="m14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
-				</>
-			)}
-		</svg>
-	);
-}
-
-function ActivityRow({ row, tab, tipHeight, fallbacks, boostMethods, bumpContext, onOpen, onBump }) {
+function ActivityRow({ row, tab, underDay, tipHeight, fallbacks, boostMethods, bumpContext, onOpen, onBump }) {
 	const { kind, item, rail, type: direction, id, amount, fee, status, when } = row;
 	const isTx = kind === 'tx';
 	const pendingTx = isTx && !item.confirmed && !item.dropped;
@@ -304,11 +299,11 @@ function ActivityRow({ row, tab, tipHeight, fallbacks, boostMethods, bumpContext
 	const open = () => onOpen({ kind, item });
 	return (
 		<tr className="row-clickable" onClick={open}>
-			{tab === 'all' && <td className="activity-rail"><RailIcon rail={rail} /></td>}
+			<td className="activity-rail"><RailDisc rail={rail} type={direction} /></td>
 			<td className="activity-direction">
 				<button
 					type="button"
-					className={`badge ${direction === 'received' ? 'green' : 'blue'}`}
+					className="activity-open"
 					aria-haspopup="dialog"
 					aria-label={`View ${direction} ${isTx ? 'on-chain transaction' : 'Lightning payment'} ${shortId(id)}`}
 					onClick={(event) => {
@@ -321,15 +316,15 @@ function ActivityRow({ row, tab, tipHeight, fallbacks, boostMethods, bumpContext
 				{anchor && <Badge tone="asset">{anchorLabel(anchor)}</Badge>}
 				{isTx && fallbacks[id] && <Badge tone="yellow">direct funding not taken</Badge>}
 			</td>
-			<td className="activity-amount">{fmtSats(amount)}</td>
-			<td className="activity-fee">{fmtSats(fee)}</td>
+			<td className="activity-when" title={fmtDate(when)}>{underDay ? (when ? fmtTime(when) : '') : fmtDate(when)}</td>
 			<td className="activity-status">
 				<Badge tone={STATUS_TONE[status?.toUpperCase()] || 'muted'}>
 					{tab === 'onchain' && item.confirmed ? confirmations(item, tipHeight) || status : status}
 				</Badge>
 			</td>
 			<td className="activity-id mono" title={id}>{shortId(id)}</td>
-			<td className="activity-when wallet-meta">{fmtDate(when)}</td>
+			<td className="activity-fee">{fmtSats(fee)}</td>
+			<td className={`activity-amount${direction === 'received' ? ' in' : ''}`}>{signedSats(amount, direction)}</td>
 			{tab !== 'lightning' && (
 				<td className="activity-actions">
 					{pendingTx && anchor && (

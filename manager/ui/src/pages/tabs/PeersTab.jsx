@@ -78,7 +78,69 @@ export default function PeersTab({ id, api, info, rec, tick, bump, config }) {
 
 	return (
 		<div>
-			<Card title="Your node">
+			<Card title="Connected peers" actions={<Button className="sm" onClick={refresh}>Refresh</Button>}>
+				{!peers || peers.length === 0 ? (
+					<div className="empty">No peers connected.</div>
+				) : (
+					<div className="table-wrap peer-list">
+						<table>
+							<thead>
+								<tr>
+									<th>Peer</th>
+									<th>Address</th>
+									<th>Transport</th>
+									<th>State</th>
+									<th />
+								</tr>
+							</thead>
+							<tbody>
+								{peers.map((p) => (
+									<tr key={p.pubkey}>
+										<td>
+											<div className="peer-id">
+												<PeerName name={p.peerName} />
+												<CopyText value={p.pubkey} label={shortId(p.pubkey)} truncate />
+											</div>
+										</td>
+										<td className="mono">{p.transport === 'iroh' ? p.iroh?.endpointId || p.host : `${p.host}:${p.port}`}</td>
+										<td>{p.transport === 'iroh' ? `Iroh (${p.iroh?.path || 'unknown'})` : p.transport || 'tcp'}{Number.isFinite(p.iroh?.rttMs) ? `, ${Math.round(p.iroh.rttMs)} ms` : ''}</td>
+										<td>
+											<Badge tone={p.state === 'connected' ? 'green' : 'yellow'}>{p.state}</Badge>
+										</td>
+										<td>
+											<Button variant="quiet" className="sm" onClick={() => disconnect(p.pubkey)}>
+												Disconnect
+											</Button>
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				)}
+			</Card>
+
+			<Card title="Connect to a peer">
+				<Field label="Peer URI (pubkey@host:port)">
+					<input value={uri} onChange={(e) => applyUri(e.target.value)} placeholder="02abc…@1.2.3.4:9735" />
+				</Field>
+				<div className="row">
+					<Field label="Pubkey">
+						<input value={pubkey} onChange={(e) => setPubkey(e.target.value)} placeholder="02…" />
+					</Field>
+					<Field label="Host">
+						<input value={host} onChange={(e) => setHost(e.target.value)} />
+					</Field>
+					<Field label="Port">
+						<input value={port} onChange={(e) => setPort(e.target.value)} style={{ maxWidth: 110 }} />
+					</Field>
+				</div>
+				<Button variant="primary" busy={busy} onClick={connect} disabled={!pubkey || !host}>
+					Connect
+				</Button>
+			</Card>
+
+			<Card title="How others reach you">
 				<div className="field">
 					<span className="field-label">Node ID (pubkey)</span>
 					{info?.nodeId ? <CopyText value={info.nodeId} /> : <span className="wallet-meta">-</span>}
@@ -110,68 +172,6 @@ export default function PeersTab({ id, api, info, rec, tick, bump, config }) {
 						))}
 					</div>
 				))}
-			</Card>
-
-			<Card title="Connected peers" actions={<Button className="sm" onClick={refresh}>Refresh</Button>}>
-				{!peers || peers.length === 0 ? (
-					<div className="empty">No peers connected.</div>
-				) : (
-					<div className="table-wrap">
-						<table>
-							<thead>
-								<tr>
-									<th>Peer</th>
-									<th>Address</th>
-									<th>Transport</th>
-									<th>State</th>
-									<th />
-								</tr>
-							</thead>
-							<tbody>
-								{peers.map((p) => (
-									<tr key={p.pubkey}>
-										<td>
-											<div className="peer-id">
-												<PeerName name={p.peerName} />
-												<CopyText value={p.pubkey} label={shortId(p.pubkey)} truncate />
-											</div>
-										</td>
-										<td className="mono">{p.transport === 'iroh' ? p.iroh?.endpointId || p.host : `${p.host}:${p.port}`}</td>
-										<td>{p.transport === 'iroh' ? `Iroh (${p.iroh?.path || 'unknown'})` : p.transport || 'tcp'}{Number.isFinite(p.iroh?.rttMs) ? `, ${Math.round(p.iroh.rttMs)} ms` : ''}</td>
-										<td>
-											<Badge tone={p.state === 'connected' ? 'green' : 'yellow'}>{p.state}</Badge>
-										</td>
-										<td>
-											<Button className="sm" onClick={() => disconnect(p.pubkey)}>
-												Disconnect
-											</Button>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				)}
-			</Card>
-
-			<Card title="Connect to a peer">
-				<Field label="Peer URI (pubkey@host:port)">
-					<input value={uri} onChange={(e) => applyUri(e.target.value)} placeholder="02abc…@1.2.3.4:9735" />
-				</Field>
-				<div className="row">
-					<Field label="Pubkey">
-						<input value={pubkey} onChange={(e) => setPubkey(e.target.value)} placeholder="02…" />
-					</Field>
-					<Field label="Host">
-						<input value={host} onChange={(e) => setHost(e.target.value)} />
-					</Field>
-					<Field label="Port">
-						<input value={port} onChange={(e) => setPort(e.target.value)} style={{ maxWidth: 110 }} />
-					</Field>
-				</div>
-				<Button variant="primary" busy={busy} onClick={connect} disabled={!pubkey || !host}>
-					Connect
-				</Button>
 			</Card>
 		</div>
 	);

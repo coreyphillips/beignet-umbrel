@@ -133,6 +133,14 @@ function AssetsTabBody({ id, api, info, health, rec, tick, bump, config, route, 
 	useEffect(() => {
 		writeDraft(id, create);
 	}, [id, create]);
+	// An asset address pasted into the command palette, handed over with the
+	// Send view it opens. Taken once, so coming back to the view finds it empty.
+	const handed = route?.state?.pay || null;
+	useEffect(() => {
+		if (!handed) return;
+		patchSend({ ...EMPTY_SEND, input: handed });
+		go?.('assets', { query: { view: 'send' }, replace: true });
+	}, [handed, patchSend, go]);
 
 	// A place asked for with something in hand: Receive for this asset, Create
 	// more of that one.

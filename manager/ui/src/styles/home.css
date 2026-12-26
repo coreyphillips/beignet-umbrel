@@ -1,0 +1,513 @@
+/* The wallet list: a lobby, with a door for each wallet. */
+.home {
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: 20px 32px 80px;
+}
+
+.home-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.home-bar-end {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.home-bar .search-btn {
+	width: 250px;
+	margin-right: 8px;
+}
+
+.home-loading {
+	display: grid;
+	gap: 44px;
+	margin-top: 64px;
+}
+
+.home-hero {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 28px 40px;
+	margin: 64px 0 44px;
+}
+
+.home-total {
+	flex: 1 1 460px;
+	max-width: 660px;
+	min-width: 0;
+}
+
+.figure-label {
+	color: var(--ink-2);
+	font-family: var(--font-ui);
+	font-size: 16px;
+	font-weight: 500;
+	letter-spacing: 0;
+}
+
+/* The one number a page is about. */
+.figure {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 14px;
+	margin: 2px 0 20px;
+	font-family: var(--font-display);
+	font-size: clamp(44px, 7.2vw, 84px);
+	font-weight: 640;
+	letter-spacing: -0.035em;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+}
+
+.unit {
+	color: var(--ink-2);
+	font-family: var(--font-ui);
+	font-size: max(15px, 0.32em);
+	font-weight: 500;
+	letter-spacing: 0;
+}
+
+/* Digits as strips of ten that slide to the one they show. */
+.roll {
+	position: relative;
+	display: inline-flex;
+}
+
+.roll-cells {
+	display: inline-flex;
+}
+
+.roll-cell {
+	display: inline-block;
+	height: 1.1em;
+	overflow: hidden;
+	line-height: 1.1em;
+	/* Room for the overshoot of round digits, which the tight tracking and the
+	   clip would otherwise shave. */
+	padding: 0 0.02em;
+	margin: 0 -0.02em;
+}
+
+.roll-cell::before {
+	content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+	display: block;
+	white-space: pre;
+	transform: translateY(calc(var(--d) * -1.1em));
+	transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+	transition-delay: calc(var(--i) * 18ms);
+	animation: roll-in 1000ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+	animation-delay: calc(var(--i) * 32ms);
+}
+
+@keyframes roll-in {
+	from {
+		transform: translateY(0);
+		opacity: 0;
+	}
+}
+
+.roll-sep {
+	line-height: 1.1em;
+}
+
+.roll-sep::before {
+	content: attr(data-c);
+}
+
+/* ---------- The two rails ---------- */
+.rails {
+	display: flex;
+	gap: 4px;
+	height: 12px;
+}
+
+.rails > span {
+	flex-basis: 0;
+	min-width: 6px;
+	border-radius: var(--r-full);
+	transform-origin: left;
+	animation: grow-x var(--dur-fill) var(--ease-enter) backwards;
+	transition: flex-grow var(--dur-fill) var(--ease-enter);
+}
+
+.rails > span + span {
+	animation-delay: 160ms;
+}
+
+.rail-onchain {
+	background: var(--dough-solid);
+}
+
+.rail-lightning {
+	background: var(--bloom-solid);
+}
+
+.rails.thin {
+	gap: 3px;
+	height: 6px;
+}
+
+.rails.none {
+	border-radius: var(--r-full);
+	background: var(--fill-2);
+}
+
+.rail-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 24px;
+	margin-top: 14px;
+	color: var(--ink-2);
+	font-size: 14.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.rail-key b {
+	margin-left: 4px;
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.rail-key::before {
+	content: '';
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	margin-right: 8px;
+	border-radius: 4px;
+	background: var(--dough-solid);
+}
+
+.rail-key.lightning::before {
+	background: var(--bloom-solid);
+}
+
+.home-total-head {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0 20px;
+	color: var(--ink-2);
+	font-size: 14.5px;
+}
+
+/* ---------- Wallet cards ---------- */
+.home-section {
+	margin: 48px 0 18px;
+	font-size: 21px;
+}
+
+.wcards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+	gap: 18px;
+}
+
+.wcard {
+	position: relative;
+	z-index: 0;
+	display: flex;
+	flex-direction: column;
+	min-height: 214px;
+	padding: 20px 22px 18px;
+	border-radius: 28px;
+}
+
+.wcard-surface {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--surface);
+	box-shadow: inset 0 0 0 1px var(--line-soft), var(--shadow-1);
+	transition: background var(--dur-fast) ease, box-shadow var(--dur-enter) ease;
+}
+
+.wcard:hover .wcard-surface {
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2);
+}
+
+:root[data-theme='light'] .wcard:hover .wcard-surface {
+	background: var(--surface);
+}
+
+.wcard.idle .wglyph {
+	filter: grayscale(0.75);
+	opacity: 0.6;
+}
+
+.wcard-head {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+	margin-left: -4px;
+}
+
+.wcard-id {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.wcard-name {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ink);
+	font-family: var(--font-display);
+	font-size: 19px;
+	font-weight: 660;
+	letter-spacing: -0.02em;
+	line-height: 1.3;
+}
+
+.wcard-name:hover {
+	color: var(--ink);
+}
+
+/* The whole card is the wallet's link; what else can be pressed sits above it. */
+.wcard-name::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 28px;
+}
+
+.wcard-name:focus-visible {
+	outline: none;
+}
+
+.wcard-name:focus-visible::after {
+	outline: 2px solid var(--dough);
+	outline-offset: 3px;
+}
+
+.wcard-menu,
+.wcard-foot .btn {
+	position: relative;
+	z-index: 1;
+}
+
+.wcard-menu {
+	margin-right: -8px;
+}
+
+.wcard-balance {
+	display: flex;
+	align-items: baseline;
+	gap: 7px;
+	min-height: 44px;
+	margin: auto 0 10px;
+	padding-top: 22px;
+	font-family: var(--font-display);
+	font-size: 32px;
+	font-weight: 640;
+	letter-spacing: -0.03em;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+}
+
+.wcard-balance .unit {
+	font-size: 15px;
+}
+
+.wcard-off {
+	color: var(--ink-3);
+	font-size: 22px;
+	font-weight: 550;
+	letter-spacing: -0.02em;
+}
+
+.wcard-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	min-height: 34px;
+	margin-top: 10px;
+	color: var(--ink-2);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+.wcard > .wallet-meta {
+	margin-top: 6px;
+	font-size: 13px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+/* ---------- Powdered sugar ---------- */
+.sugar {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.sugar > span {
+	position: absolute;
+	top: -8px;
+	left: var(--x);
+	width: var(--size);
+	height: var(--size);
+	border-radius: 50%;
+	background: #fffaf0;
+	opacity: 0;
+	animation: sugar-fall var(--fall) var(--wait) cubic-bezier(0.3, 0.1, 0.6, 1) forwards;
+}
+
+:root[data-theme='light'] .sugar > span {
+	background: var(--dough-solid);
+}
+
+@keyframes sugar-fall {
+	0% {
+		opacity: 0;
+		transform: translate(0, 0);
+	}
+	12% {
+		opacity: 0.95;
+	}
+	70% {
+		opacity: 0.8;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(var(--drift), 260px);
+	}
+}
+
+/* ---------- Nothing here yet ---------- */
+.first-run {
+	max-width: 860px;
+	margin: 0 auto;
+	padding: 11vh 0 0;
+	text-align: center;
+}
+
+.first-run img {
+	width: 104px;
+	height: 104px;
+	border-radius: 32px;
+	box-shadow: var(--shadow-2);
+}
+
+.first-run h1 {
+	margin-top: 26px;
+	font-size: clamp(34px, 5vw, 50px);
+	letter-spacing: -0.035em;
+}
+
+.first-run p {
+	margin: 10px 0 40px;
+	color: var(--ink-2);
+	font-size: 17px;
+}
+
+.first-run-ways {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 16px;
+}
+
+.choice {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 22px;
+	border: 0;
+	border-radius: var(--r-lg);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 1px var(--line-soft);
+	color: var(--ink);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.choice:hover {
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 1px var(--dough-edge);
+}
+
+.choice-icon {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	margin-bottom: 12px;
+	border-radius: 16px;
+	background: var(--dough-tint);
+	color: var(--dough);
+}
+
+.choice-title {
+	font-family: var(--font-display);
+	font-size: 18px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+}
+
+.choice-body {
+	color: var(--ink-2);
+	font-size: 14.5px;
+	line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+	.home {
+		padding: 14px 16px 60px;
+	}
+
+	.home-bar .search-btn {
+		width: 42px;
+		padding: 0;
+		margin: 0;
+		justify-content: center;
+		background: transparent;
+	}
+
+	.home-bar .search-btn span,
+	.home-bar .search-btn kbd {
+		display: none;
+	}
+
+	.home-hero {
+		margin: 34px 0 28px;
+	}
+
+	.home-hero .btn {
+		width: 100%;
+	}
+
+	.wcards {
+		gap: 14px;
+	}
+
+	.wcard {
+		min-height: 190px;
+	}
+
+	.first-run {
+		padding-top: 6vh;
+	}
+
+	.first-run-ways {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

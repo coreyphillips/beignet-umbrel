@@ -1,14 +1,5 @@
-/* Keyframes + reduced-motion kill switch. Framer Motion handles the morphs;
-   this file covers ambient drift, shimmer, and pulses driven by pure CSS. */
-
-@keyframes ambient-drift {
-	from {
-		transform: translate3d(0, 0, 0) scale(1);
-	}
-	to {
-		transform: translate3d(3%, -2%, 0) scale(1.06);
-	}
-}
+/* Keyframes, and the reduced-motion switch. Springs and shared elements are
+   Motion's (lib/motion.js); this is what plain CSS loops and pops. */
 
 @keyframes shimmer {
 	to {
@@ -16,15 +7,22 @@
 	}
 }
 
-@keyframes pulse-dot {
-	0%,
-	100% {
-		box-shadow: 0 0 4px currentColor;
-		opacity: 1;
+/* A live thing breathes: running, connecting, waiting. */
+@keyframes halo {
+	0% {
+		transform: scale(1);
+		opacity: 0.55;
 	}
-	50% {
-		box-shadow: 0 0 10px currentColor;
-		opacity: 0.75;
+	70%,
+	100% {
+		transform: scale(2.6);
+		opacity: 0;
+	}
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
 	}
 }
 
@@ -32,10 +30,10 @@
 @keyframes tl-pulse {
 	0%,
 	100% {
-		box-shadow: 0 0 0 0 rgba(240, 194, 63, 0.35);
+		box-shadow: 0 0 0 0 var(--honey-edge);
 	}
 	50% {
-		box-shadow: 0 0 0 5px rgba(240, 194, 63, 0);
+		box-shadow: 0 0 0 6px transparent;
 	}
 }
 
@@ -66,27 +64,46 @@
 /* A minted asset becoming usable: one glow on its face, then still. */
 @keyframes avatar-ready {
 	0% {
-		box-shadow: 0 0 0 1px var(--av-ring), 0 0 0 0 rgba(61, 220, 151, 0.55);
+		box-shadow: 0 0 0 1px var(--av-ring), 0 0 0 0 var(--sage-edge);
 	}
 	100% {
-		box-shadow: 0 0 0 1px var(--av-ring), 0 0 0 14px rgba(61, 220, 151, 0);
+		box-shadow: 0 0 0 1px var(--av-ring), 0 0 0 14px transparent;
+	}
+}
+
+@keyframes notice-breathe {
+	0%,
+	100% {
+		opacity: 0.5;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* A bar growing out of its left edge the first time it is drawn. */
+@keyframes grow-x {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+/* The tick on a receipt drawing itself. */
+@keyframes draw {
+	to {
+		stroke-dashoffset: 0;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.ambient::before,
-	.skeleton::after,
-	.badge.green .dot,
-	.tl-step.current .tl-mark,
-	.tl-step.done .tl-mark,
-	.conf-seg.on,
-	.asset-avatar.ready {
-		animation: none;
-	}
-
 	*,
 	*::before,
 	*::after {
+		animation-duration: 0.01ms !important;
+		animation-delay: 0s !important;
+		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
+		scroll-behavior: auto !important;
 	}
 }

@@ -95,7 +95,7 @@ async function mount({
 	return view;
 }
 
-const rowOf = (view, txid) => view.$$('tbody tr').find((tr) => tr.querySelector(`td[title="${txid}"]`));
+const rowOf = (view, txid) => view.$$('tbody tr.row-clickable').find((tr) => tr.querySelector(`td[title="${txid}"]`));
 const bumpIn = (tr) => [...tr.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Bump fee') || null;
 
 test('a transaction that carries an asset is named for what it did', async () => {

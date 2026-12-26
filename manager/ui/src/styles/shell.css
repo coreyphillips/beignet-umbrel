@@ -1,0 +1,700 @@
+/* The frame: a sidebar that stays, a page that scrolls, and on a narrow
+   screen a bar at the thumb. */
+
+.skip-link {
+	position: fixed;
+	top: 12px;
+	left: 12px;
+	z-index: 100;
+	padding: 10px 16px;
+	border-radius: var(--r-full);
+	background: var(--dough-solid);
+	color: var(--ink-on-fill);
+	font-weight: 600;
+	transform: translateY(-80px);
+}
+
+.skip-link:focus {
+	color: var(--ink-on-fill);
+	transform: none;
+}
+
+.shell {
+	min-height: 100%;
+}
+
+.shell > main:focus {
+	outline: none;
+}
+
+/* The page coming in and the one going out share a place, so one fades over
+   the other and a wallet's card can grow into its page. */
+.page-stack {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.page-root {
+	grid-area: 1 / 1;
+	min-width: 0;
+}
+
+/* ---------- Sidebar ---------- */
+.side {
+	position: fixed;
+	inset: 0 auto 0 0;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	width: var(--side);
+	background: var(--bg-side);
+	box-shadow: inset -1px 0 0 var(--line-soft);
+}
+
+.in-wallet > main {
+	padding-left: var(--side);
+}
+
+.side-head {
+	flex: none;
+	padding: 20px 20px 12px;
+}
+
+.side-slot {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 0 12px;
+	overflow-y: auto;
+}
+
+.side-foot {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px 14px;
+}
+
+.side-foot-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 11px;
+	border-radius: 12px;
+	color: var(--ink);
+	font-family: var(--font-display);
+	font-size: 20px;
+	font-weight: 700;
+	letter-spacing: -0.025em;
+}
+
+.brand:hover {
+	color: var(--ink);
+}
+
+.brand img {
+	width: 32px;
+	height: 32px;
+	border-radius: 10px;
+	transition: transform var(--dur-move) var(--ease-enter);
+}
+
+.brand:hover img {
+	transform: rotate(-8deg) scale(1.06);
+}
+
+.theme-face {
+	display: grid;
+}
+
+.search-btn {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 42px;
+	padding: 0 8px 0 14px;
+	border: 0;
+	border-radius: var(--r-full);
+	background: var(--fill);
+	color: var(--ink-2);
+	font-family: inherit;
+	font-size: 14px;
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.search-btn span {
+	flex: 1;
+	white-space: nowrap;
+}
+
+.search-btn:hover {
+	background: var(--fill-2);
+	color: var(--ink);
+}
+
+kbd {
+	padding: 2px 8px;
+	border-radius: var(--r-full);
+	background: var(--fill-2);
+	color: var(--ink-2);
+	font-family: var(--font-ui);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+/* ---------- A wallet's face ---------- */
+.wglyph {
+	flex: none;
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	width: var(--size);
+	height: var(--size);
+}
+
+.wglyph::before {
+	content: '';
+	position: absolute;
+	inset: 12%;
+	border-radius: 34%;
+	background: radial-gradient(circle at 25% 60%, rgba(255, 240, 210, 0.7), transparent 55%), var(--dough-fill);
+	box-shadow: inset 0 -3px 6px rgba(120, 60, 10, 0.22);
+	transform: rotate(45deg);
+}
+
+.wglyph.lightning::before {
+	background: radial-gradient(circle at 25% 60%, rgba(230, 236, 255, 0.6), transparent 55%),
+		linear-gradient(165deg, #b9c6f5, #8297e0 60%, #6d83d0);
+	box-shadow: inset 0 -3px 6px rgba(30, 44, 110, 0.25);
+}
+
+.wglyph.test::before {
+	background: radial-gradient(circle at 25% 60%, rgba(255, 255, 255, 0.4), transparent 55%),
+		linear-gradient(165deg, #c3c8d3, #9aa0ae 60%, #848b9b);
+	box-shadow: inset 0 -3px 6px rgba(30, 34, 48, 0.22);
+}
+
+.wglyph-letter {
+	position: relative;
+	color: var(--ink-on-fill);
+	font-family: var(--font-display);
+	font-size: calc(var(--size) * 0.4);
+	font-weight: 750;
+	line-height: 1;
+}
+
+/* ---------- Which wallet ---------- */
+.switcher {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	width: 100%;
+	padding: 9px 10px 9px 8px;
+	border: 0;
+	border-radius: 20px;
+	background: transparent;
+	color: var(--ink);
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--dur-fast) ease;
+}
+
+.switcher:hover,
+.switcher[aria-expanded='true'] {
+	background: var(--fill-2);
+}
+
+.switcher > .icon {
+	flex: none;
+	color: var(--ink-3);
+}
+
+.switcher-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.switcher-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--font-display);
+	font-size: 16.5px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+	line-height: 1.25;
+}
+
+.switcher-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--ink-2);
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+.switcher-state .dot {
+	color: var(--ink-3);
+}
+
+.switcher-state.green .dot {
+	color: var(--sage);
+}
+
+.switcher-state.yellow .dot {
+	color: var(--honey);
+}
+
+.switcher-state.red .dot {
+	color: var(--radish);
+}
+
+.switcher-state.yellow .dot::after,
+.switcher-state.red .dot::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background: currentColor;
+	animation: halo 2.2s var(--ease-std) infinite;
+}
+
+/* ---------- Receive and Send ---------- */
+.side-actions {
+	flex: none;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+	margin: 12px 2px 4px;
+}
+
+.side-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	min-height: 46px;
+	border-radius: var(--r-full);
+	background: var(--fill-2);
+	color: var(--ink);
+	font-weight: 650;
+	transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.side-action:hover {
+	background: var(--fill-3);
+	color: var(--ink);
+}
+
+.side-action:active {
+	transform: scale(0.96);
+}
+
+.side-action.active,
+.side-action.active:hover {
+	background: var(--dough-fill);
+	color: var(--ink-on-fill);
+}
+
+/* ---------- Places ---------- */
+.side-nav {
+	flex: 1 0 auto;
+	padding: 10px 0 14px;
+}
+
+.nav-group + .nav-group {
+	margin-top: 16px;
+}
+
+.nav-title {
+	padding: 0 12px 5px;
+	color: var(--ink-3);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.nav-link {
+	position: relative;
+	z-index: 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 40px;
+	padding: 7px 12px;
+	border: 0;
+	border-radius: 14px;
+	background: transparent;
+	color: var(--ink-2);
+	font-family: inherit;
+	font-size: 15px;
+	font-weight: 550;
+	text-align: left;
+	cursor: pointer;
+	transition: color var(--dur-fast) ease;
+}
+
+.nav-link:hover,
+.nav-link.active {
+	color: var(--ink);
+}
+
+.nav-link:hover:not(.active) {
+	background: var(--fill);
+}
+
+.nav-link.active > .icon {
+	color: var(--dough);
+}
+
+.nav-here {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: 14px;
+	background: var(--fill-2);
+}
+
+.nav-out {
+	margin-left: auto;
+	color: var(--ink-3);
+}
+
+/* How many things are in progress behind a place, beside its name. */
+.nav-count {
+	display: inline-grid;
+	place-items: center;
+	min-width: 21px;
+	height: 21px;
+	margin-left: auto;
+	padding: 0 6px;
+	border-radius: var(--r-full);
+	background: var(--dough-tint);
+	color: var(--dough);
+	font-size: 12.5px;
+	font-weight: 700;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.node-line {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 12px 6px;
+	border-top: 1px solid var(--line-soft);
+	font-variant-numeric: tabular-nums;
+}
+
+.node-line .copytext {
+	color: var(--ink-2);
+	font-size: 12px;
+}
+
+/* ---------- Menus ---------- */
+.menu {
+	position: fixed;
+	z-index: 70;
+	min-width: 190px;
+	max-width: calc(100vw - 20px);
+	padding: 7px;
+	border-radius: 22px;
+	background: var(--overlay);
+	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3);
+}
+
+.menu-scroll {
+	max-height: min(380px, 46vh);
+	overflow-y: auto;
+}
+
+.menu-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 42px;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: 15px;
+	background: transparent;
+	color: var(--ink);
+	font-family: inherit;
+	font-size: 15px;
+	font-weight: 550;
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--dur-tick) ease;
+}
+
+.menu-item > .icon {
+	color: var(--ink-2);
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+	outline: none;
+	background: var(--fill-2);
+}
+
+.menu-item.danger,
+.menu-item.danger > .icon {
+	color: var(--radish);
+}
+
+.menu-item.danger:hover,
+.menu-item.danger:focus-visible {
+	background: var(--radish-tint);
+}
+
+.menu-wallet {
+	padding: 7px 10px 7px 7px;
+}
+
+.menu-wallet .switcher-name {
+	font-family: var(--font-ui);
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.menu-rule {
+	height: 1px;
+	margin: 6px 10px;
+	background: var(--line-soft);
+}
+
+/* ---------- Command palette ---------- */
+.palette-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 65;
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+	padding: 12vh 20px 20px;
+	background: var(--scrim);
+	-webkit-backdrop-filter: blur(5px);
+	backdrop-filter: blur(5px);
+}
+
+.palette {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-width: 620px;
+	max-height: 70vh;
+	overflow: hidden;
+	border-radius: 28px;
+	background: var(--overlay);
+	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3);
+}
+
+.palette-box {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 8px 14px 8px 24px;
+	border-bottom: 1px solid var(--line-soft);
+	color: var(--ink-2);
+}
+
+.palette-box input,
+.palette-box input:focus,
+.palette-box input:hover:not(:disabled) {
+	min-height: 54px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	font-size: 18px;
+}
+
+.palette-list {
+	overflow-y: auto;
+	padding: 8px 10px 12px;
+}
+
+.palette-title {
+	padding: 12px 14px 5px;
+	color: var(--ink-3);
+	font-size: 13px;
+}
+
+.palette-title:empty {
+	display: none;
+}
+
+.palette-item {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+	min-height: 46px;
+	padding: 7px 14px;
+	border-radius: 16px;
+	cursor: pointer;
+	font-weight: 550;
+}
+
+.palette-item.active {
+	background: var(--fill-2);
+}
+
+.palette-icon {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	color: var(--ink-2);
+}
+
+.palette-item.active .palette-icon {
+	color: var(--dough);
+}
+
+.palette-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.palette-note {
+	color: var(--ink-3);
+	font-size: 13.5px;
+	font-weight: 450;
+}
+
+/* ---------- Narrow: a bar above, a bar below ---------- */
+.wallet-topbar,
+.tabbar {
+	display: none;
+}
+
+.more-nav {
+	padding-bottom: 4px;
+}
+
+.more-foot {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+	.side {
+		display: none;
+	}
+
+	.in-wallet > main {
+		padding-left: 0;
+	}
+
+	.wallet-topbar {
+		position: sticky;
+		top: 0;
+		z-index: 15;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 8px 10px 8px 12px;
+		background: var(--bg);
+		box-shadow: 0 1px 0 var(--line-soft);
+	}
+
+	.wallet-topbar .switcher {
+		flex: 0 1 auto;
+		width: auto;
+		min-width: 0;
+		padding: 6px 10px 6px 6px;
+	}
+
+	.wallet-topbar-end {
+		flex: none;
+		display: flex;
+	}
+
+	.tabbar {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 25;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+		background: var(--bg-side);
+		box-shadow: 0 -1px 0 var(--line-soft);
+	}
+
+	.tabbar-item {
+		position: relative;
+		z-index: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		padding: 7px 2px 5px;
+		border: 0;
+		border-radius: 18px;
+		background: transparent;
+		color: var(--ink-2);
+		font-family: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.tabbar-item:hover {
+		color: var(--ink-2);
+	}
+
+	.tabbar-item.active {
+		color: var(--ink);
+	}
+
+	.tabbar-item.active .icon {
+		color: var(--dough);
+	}
+
+	.tabbar-here {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: 18px;
+		background: var(--fill-2);
+	}
+}
+
+@media (max-width: 760px) {
+	.palette-scrim {
+		padding: 12px;
+	}
+
+	.palette {
+		max-height: 80dvh;
+	}
+
+	.palette-box input {
+		font-size: 17px;
+	}
+}

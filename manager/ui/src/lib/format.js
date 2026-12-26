@@ -23,6 +23,28 @@ export function fmtDate(ts) {
 	return d.toLocaleString();
 }
 
+const DAY_MS = 86_400_000;
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** The day a moment falls on, the way it is said: Today, Yesterday, Monday, March 3. */
+export function fmtDay(ts, now = Date.now()) {
+	const d = new Date(Number(ts));
+	if (!ts || Number.isNaN(d.getTime())) return 'No date yet';
+	const ago = Math.round((midnight(new Date(now)) - midnight(d)) / DAY_MS);
+	if (ago === 0) return 'Today';
+	if (ago === 1) return 'Yesterday';
+	if (ago > 1 && ago < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+	const sameYear = d.getFullYear() === new Date(now).getFullYear();
+	return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+/** The time of day alone, for a row already under its day. */
+export function fmtTime(ts) {
+	const d = new Date(Number(ts));
+	if (!ts || Number.isNaN(d.getTime())) return '-';
+	return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * A span of seconds in the largest unit that still reads as a number rather
  * than a measurement: "3 minutes" and "2 days", never "0.05 hours".

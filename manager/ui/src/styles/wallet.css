@@ -1,0 +1,709 @@
+/* Inside a wallet: the page beside the sidebar, and what its tabs are built
+   from that no other page has. */
+
+/* ---------- Page ---------- */
+.page {
+	max-width: calc(var(--page-max) + 80px);
+	margin: 0 auto;
+	padding: 28px 40px 90px;
+}
+
+.page-head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	min-height: 44px;
+	margin-bottom: 22px;
+}
+
+.page-head h1 {
+	font-size: 32px;
+	letter-spacing: -0.035em;
+	line-height: 1.2;
+}
+
+.page-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+/* Something being done: one column, in the middle, nothing beside it. */
+.page.flow {
+	max-width: calc(var(--flow-max) + 80px);
+}
+
+.not-running {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 12vh 0 0;
+	text-align: center;
+}
+
+.not-running .wglyph {
+	filter: grayscale(0.6);
+	opacity: 0.75;
+}
+
+.not-running h2 {
+	margin-top: 22px;
+	font-size: 28px;
+}
+
+.not-running p {
+	max-width: 440px;
+	margin: 8px 0 14px;
+	color: var(--ink-2);
+	font-size: 16px;
+}
+
+/* ---------- What the wallet holds ---------- */
+.hero {
+	position: relative;
+	z-index: 0;
+	margin-bottom: 16px;
+	padding: 28px 32px 30px;
+	border-radius: 32px;
+}
+
+.hero-surface {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--surface);
+	box-shadow: inset 0 0 0 1px var(--line-soft), var(--shadow-1);
+}
+
+.hero-stat {
+	gap: 0;
+	margin-bottom: 18px;
+}
+
+.hero-stat .stat-label {
+	font-size: 15px;
+}
+
+.hero-stat .stat-value {
+	flex-wrap: wrap;
+	gap: 0 12px;
+	font-size: clamp(40px, 5.6vw, 68px);
+	letter-spacing: -0.035em;
+	line-height: 1.12;
+}
+
+.hero-stat .stat-unit {
+	font-size: max(15px, 0.32em);
+}
+
+.hero-stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: 18px 28px;
+	margin-top: 22px;
+}
+
+/* ---------- Overview ---------- */
+.overview-cols {
+	display: grid;
+	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+
+.overview-main,
+.overview-side {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+}
+
+.overview-cols .card {
+	margin-bottom: 0;
+}
+
+/* Receive: the code is the thing, and what it asks for sits under it. */
+.request-code {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 20px;
+	text-align: center;
+}
+
+.request-made {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 16px;
+	margin-top: 22px;
+	text-align: center;
+}
+
+.request-made > .info-note {
+	margin: 0;
+}
+
+.receive .paid-receipt {
+	margin-top: 18px;
+}
+
+.receive .card {
+	margin-bottom: 0;
+}
+
+.receive > * + * {
+	margin-top: 16px;
+}
+
+.receive > .pills {
+	margin-bottom: 4px;
+}
+
+.recent {
+	margin: -4px 0 -8px;
+	padding: 0;
+	list-style: none;
+}
+
+.recent li {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 10px 0;
+}
+
+.recent-what {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.recent-type {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 2px 8px;
+	font-weight: 600;
+}
+
+.recent-when {
+	color: var(--ink-2);
+	font-size: 13.5px;
+}
+
+.recent-amount,
+.activity-amount {
+	font-weight: 620;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.recent-amount.in,
+.activity-amount.in {
+	color: var(--sage);
+}
+
+.recent li.failed .recent-amount {
+	color: var(--ink-3);
+	text-decoration: line-through;
+}
+
+.rail-disc {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	border-radius: 36%;
+	background: var(--dough-tint);
+	color: var(--dough);
+}
+
+.rail-disc.lightning {
+	background: var(--bloom-tint);
+	color: var(--bloom);
+}
+
+/* ---------- Activity ---------- */
+.activity-list {
+	container: activity-list / inline-size;
+}
+
+.day-row th {
+	padding: 22px 10px 8px;
+	color: var(--ink);
+	font-family: var(--font-display);
+	font-size: 15.5px;
+	font-weight: 640;
+	letter-spacing: -0.01em;
+}
+
+tbody:first-child .day-row:first-child th,
+thead + tbody .day-row:first-child th {
+	padding-top: 12px;
+}
+
+/* The days part the ledger, so its rows need no lines between them. */
+.activity-list tbody td {
+	border-top: 0;
+}
+
+.activity-list .row-clickable td:first-child {
+	border-radius: 16px 0 0 16px;
+}
+
+.activity-list .row-clickable td:last-child {
+	border-radius: 0 16px 16px 0;
+}
+
+.activity-rail {
+	width: 1%;
+}
+
+.activity-list td.activity-rail {
+	padding-block: 9px;
+	padding-right: 4px;
+}
+
+.activity-direction .badge {
+	margin: 2px 6px 2px 0;
+}
+
+.activity-open {
+	display: block;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 15px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+
+.activity-open::first-letter {
+	text-transform: uppercase;
+}
+
+.activity-list .activity-status .badge {
+	text-transform: lowercase;
+}
+
+/* Done is the ordinary end of a payment, so it is said and not lit up. */
+.activity-list .activity-status .badge.green {
+	padding-inline: 0;
+	background: transparent;
+	color: var(--ink-2);
+	font-weight: 500;
+}
+
+.activity-when,
+.activity-fee,
+.activity-id {
+	color: var(--ink-2);
+	white-space: nowrap;
+}
+
+.activity-list .activity-amount,
+.activity-list thead th:nth-child(7) {
+	text-align: right;
+}
+
+.activity-actions button {
+	white-space: nowrap;
+}
+
+.activity-actions {
+	width: 1%;
+	text-align: right;
+}
+
+@container activity-list (max-width: 740px) {
+	.activity-list thead {
+		display: none;
+	}
+
+	.activity-list table,
+	.activity-list tbody {
+		display: block;
+	}
+
+	.activity-list tr {
+		display: grid;
+		grid-template-columns: 38px minmax(0, 1fr) auto;
+		grid-template-areas:
+			'rail direction amount'
+			'rail when status'
+			'rail id fee';
+		align-items: center;
+		gap: 1px 12px;
+		padding: 12px 4px;
+		border-top: 1px solid var(--line-soft);
+	}
+
+	.activity-list tr.day-row {
+		display: block;
+		padding: 20px 4px 4px;
+		border-top: 0;
+	}
+
+	.activity-list tr.day-row:first-child {
+		padding-top: 0;
+	}
+
+	.activity-list tr.day-row th {
+		display: block;
+		padding: 0;
+	}
+
+	.activity-list .day-row + tr {
+		border-top: 0;
+	}
+
+	.activity-list td,
+	.activity-list td.activity-rail {
+		padding: 0;
+		border: 0;
+	}
+
+	.activity-list tr:hover td {
+		background: transparent;
+	}
+
+	.activity-rail { grid-area: rail; align-self: start; }
+	.activity-direction { grid-area: direction; }
+	.activity-amount { grid-area: amount; }
+	.activity-status { grid-area: status; }
+	.activity-when { grid-area: when; font-size: 13.5px; }
+	.activity-id { grid-area: id; }
+	.activity-fee { grid-area: fee; }
+
+	.activity-amount,
+	.activity-status,
+	.activity-fee {
+		text-align: right;
+	}
+
+	.activity-id,
+	.activity-fee {
+		font-size: 12.5px;
+	}
+
+	.activity-fee::before { content: 'Fee '; }
+
+	.activity-list .activity-actions {
+		grid-column: 2 / -1;
+		width: auto;
+		padding-top: 8px;
+		text-align: left;
+	}
+
+	.activity-list .activity-actions:empty { display: none; }
+}
+
+/* A narrow list sorts from a menu, since its headings are gone. */
+@container activity-list (max-width: 740px) {
+	.activity-list .mobile-table-sort {
+		display: flex;
+	}
+}
+
+/* ---------- Channels ---------- */
+/* Each channel as the thing it is: a pipe with some of it on your side and
+   some on theirs, and who is at the other end written over it. */
+.channel-list {
+	container: channel-list / inline-size;
+}
+
+.channel-list .mobile-table-sort {
+	display: flex;
+}
+
+.channel-list thead {
+	display: none;
+}
+
+.channel-list .table-wrap {
+	margin: 0;
+	padding: 0;
+	overflow: visible;
+}
+
+.channel-list table {
+	display: block;
+}
+
+.channel-list tbody {
+	display: grid;
+	gap: 10px;
+}
+
+.channel-list tr {
+	display: grid;
+	grid-template-columns: minmax(104px, max-content) minmax(0, 1fr) auto minmax(104px, max-content);
+	grid-template-areas:
+		'peer peer state details'
+		'age age state details'
+		'local capacity capacity remote';
+	align-items: center;
+	column-gap: 18px;
+	padding: 16px 18px 18px 20px;
+	border-radius: 20px;
+	background: var(--fill);
+	transition: background var(--dur-fast) ease;
+}
+
+.channel-list tr:hover {
+	background: var(--fill-2);
+}
+
+.channel-list td,
+.channel-list .row-clickable:hover td {
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.channel-peer { grid-area: peer; min-width: 0; }
+.channel-age { grid-area: age; }
+.channel-state { grid-area: state; }
+.channel-details { grid-area: details; justify-self: end; }
+.channel-local { grid-area: local; }
+.channel-capacity { grid-area: capacity; }
+.channel-remote { grid-area: remote; text-align: right; }
+
+.channel-peer .peer-id {
+	display: flex;
+	flex-direction: row;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0 10px;
+}
+
+.channel-list .peer-alias {
+	overflow-wrap: anywhere;
+	font-size: 16px;
+}
+
+.channel-age {
+	color: var(--ink-2);
+	font-size: 13.5px;
+}
+
+.channel-local,
+.channel-remote,
+.channel-capacity {
+	margin-top: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.channel-capacity {
+	display: flex;
+	flex-direction: column-reverse;
+	gap: 6px;
+	color: var(--ink-2);
+	font-size: 13px;
+	font-weight: 450;
+	text-align: center;
+}
+
+.channel-capacity .balbar {
+	min-width: 0;
+	height: 12px;
+}
+
+.channel-list td[data-label='Local']::before,
+.channel-list td[data-label='Remote']::before {
+	display: block;
+	color: var(--ink-2);
+	font-size: 13px;
+	font-weight: 450;
+}
+
+.channel-list td[data-label='Local']::before {
+	content: 'Yours';
+}
+
+.channel-list td[data-label='Remote']::before {
+	content: 'Theirs';
+}
+
+.channel-age::before {
+	content: attr(data-label) ': ';
+}
+
+.channel-badges {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 5px;
+}
+
+@container channel-list (max-width: 560px) {
+	.channel-list tr {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-areas:
+			'peer details'
+			'age age'
+			'state state'
+			'capacity capacity'
+			'local remote';
+		column-gap: 12px;
+		padding: 16px;
+	}
+
+	.channel-list tr {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.channel-badges {
+		justify-content: flex-start;
+		margin-top: 8px;
+	}
+
+	.channel-local,
+	.channel-remote {
+		margin-top: 6px;
+	}
+}
+
+/* Tables whose rows fold in two on a phone, rather than run off its edge. */
+@media (max-width: 620px) {
+	.invoice-list thead,
+	.peer-list thead {
+		display: none;
+	}
+
+	.invoice-list table,
+	.invoice-list tbody,
+	.peer-list table,
+	.peer-list tbody {
+		display: block;
+	}
+
+	.invoice-list tr,
+	.peer-list tr {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 4px 12px;
+		padding: 13px 0;
+		border-top: 1px solid var(--line-soft);
+	}
+
+	.invoice-list tr:first-child,
+	.peer-list tr:first-child {
+		border-top: 0;
+	}
+
+	.invoice-list td,
+	.peer-list td {
+		padding: 0;
+		border: 0;
+	}
+
+	.invoice-list td:nth-child(1) { font-weight: 600; }
+	.invoice-list td:nth-child(2) { grid-area: 2 / 1; color: var(--ink-2); font-size: 13.5px; }
+	.invoice-list td:nth-child(3) { grid-area: 2 / 2; }
+	.invoice-list td:nth-child(4) { grid-area: 1 / 2; justify-self: end; }
+
+	.peer-list td:nth-child(1) { grid-area: 1 / 1; }
+	.peer-list td:nth-child(2) { grid-area: 2 / 1; overflow-wrap: anywhere; color: var(--ink-2); }
+	.peer-list td:nth-child(3) { display: none; }
+	.peer-list td:nth-child(4) { grid-area: 1 / 2; justify-self: end; }
+	.peer-list td:nth-child(5) { grid-area: 2 / 2; justify-self: end; margin-right: -14px; }
+}
+
+/* ---------- Edit wallet, Settings: a long form in parts ---------- */
+.sections {
+	display: grid;
+	grid-template-columns: 176px minmax(0, 1fr);
+	gap: 32px;
+	align-items: start;
+}
+
+.sections-nav {
+	position: sticky;
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sections-nav .nav-link {
+	min-height: 38px;
+	font-size: 14.5px;
+	line-height: 1.25;
+}
+
+.section {
+	padding-bottom: 26px;
+	scroll-margin-top: 8px;
+}
+
+.section + .section {
+	padding-top: 26px;
+	border-top: 1px solid var(--line-soft);
+}
+
+.section > h4 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 16px;
+	font-family: var(--font-display);
+	font-size: 19px;
+	font-weight: 650;
+	letter-spacing: -0.02em;
+}
+
+@media (max-width: 1080px) {
+	.overview-cols {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@media (max-width: 900px) {
+	.page {
+		padding: 18px 20px 116px;
+	}
+}
+
+@media (max-width: 760px) {
+	.page {
+		padding: 14px 14px 112px;
+	}
+
+	.page-head {
+		min-height: 0;
+		margin: 4px 4px 14px;
+	}
+
+	.page-head h1 {
+		font-size: 27px;
+	}
+
+	.hero {
+		padding: 22px 20px 24px;
+		border-radius: 28px;
+	}
+
+	.hero-stats {
+		grid-template-columns: 1fr 1fr;
+		gap: 16px 20px;
+	}
+
+	.sections {
+		display: block;
+	}
+
+	.sections-nav {
+		display: none;
+	}
+}

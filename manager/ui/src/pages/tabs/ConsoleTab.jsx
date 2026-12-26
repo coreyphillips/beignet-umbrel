@@ -138,7 +138,7 @@ export default function ConsoleTab({ id, api }) {
 
 	return (
 		<Card
-			title="Console"
+			title="API session"
 			actions={
 				<Button className="sm" onClick={() => setEntries([])} disabled={entries.length === 0}>
 					Clear

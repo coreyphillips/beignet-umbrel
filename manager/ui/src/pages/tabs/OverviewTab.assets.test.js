@@ -80,7 +80,7 @@ test('sats locked with assets are said under the on-chain balance, with what the
 	}
 });
 
-test('a Lightning wallet with holdings and no channels shows node status and liquidity before assets', async () => {
+test('a Lightning wallet with holdings and no channels shows liquidity and what moved before assets', async () => {
 	const { props } = setup({
 		status: { lockedSats: 1000, holdsAssets: true },
 		holdings: [holding('Alpha', '10')],
@@ -89,8 +89,8 @@ test('a Lightning wallet with holdings and no channels shows node status and liq
 	const r = await render(wrapped, { ...props, recovery: { mode: 'off', state: 'disabled' } });
 	try {
 		assert.match(onchainTile(r).querySelector('.stat-sub').textContent, /^\+ 1,000 sats locked with assets/);
-		const titles = r.$$('.card-flow > .card h3').map((heading) => heading.firstChild.textContent);
-		assert.deepEqual(titles.slice(0, 3), ['Node status', 'Liquidity', 'Assets']);
+		const titles = r.$$('.overview-main > .card h3').map((heading) => heading.firstChild.textContent);
+		assert.deepEqual(titles.slice(0, 3), ['Liquidity', 'Recent activity', 'Assets']);
 		assert.match(r.text(), /No channels yet/);
 		assert.equal(r.$('.backup-tier .badge').textContent, 'Seed only');
 	} finally {

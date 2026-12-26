@@ -40,7 +40,10 @@ const usable = (c) => c.htlcUsable ?? c.state === 'NORMAL';
 
 const EMPTY_ONCHAIN = { input: '', request: null, amount: '', feeRate: '', maxMode: false };
 
-export default function SendTab({ id, api, info, rec, tick, bump, lastReceive }) {
+// What a pasted string is, in the words the hand-off line uses for the rail it goes to.
+const LIGHTNING_KINDS = new Set(['bolt11', 'bolt12', 'lnurl', 'pubky']);
+
+export default function SendTab({ id, api, info, rec, tick, bump, lastReceive, route, go }) {
 	// A lightning-first wallet's balance lives in its channel, so Lightning is
 	// the rail it opens on; "send to an address" is a splice-out of that channel.
 	const isLfbw = !!rec?.lfbw?.enabled;
@@ -134,6 +137,26 @@ export default function SendTab({ id, api, info, rec, tick, bump, lastReceive })
 		},
 		[patchOnchain]
 	);
+
+	// Something pasted into the command palette, to be paid from here. It lands
+	// in the box its rail reads, once the channels have said whether there is a
+	// Lightning rail at all; with none, the on-chain box takes it and says what
+	// it is. It is taken once: the address it came with is left clean behind it,
+	// so a look at another tab and back does not fill the form in again.
+	const handed = route?.state?.pay || null;
+	const taken = useRef(null);
+	useEffect(() => {
+		if (!handed) {
+			taken.current = null;
+			return;
+		}
+		if (taken.current === handed) return;
+		const lightning = !rec?.onchainOnly && LIGHTNING_KINDS.has(parsePayment(handed, { network: rec?.network }).kind);
+		if (lightning && !channels) return;
+		taken.current = handed;
+		if (!lightning || !toLightning(handed)) toOnchain(handed);
+		go?.('send', { replace: true });
+	}, [handed, channels, rec, toLightning, toOnchain, go]);
 
 	// An on-chain only wallet has one rail, so there is no rail to pick and no
 	// pill row to say so with. The on-chain card alone is the whole tab.

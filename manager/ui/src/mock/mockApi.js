@@ -1316,7 +1316,9 @@ function startAmbientEvents() {
 	eventTimer = setInterval(() => {
 		const running = store.wallets.filter((w) => w.status === 'running');
 		if (!running.length) return;
-		const w = pick(running);
+		// Mostly to the wallet that is open, so whoever is looking sees it land.
+		const watched = running.filter((r) => listeners.get(r.id)?.size > 0);
+		const w = pick(watched.length > 0 && rnd() < 0.7 ? watched : running);
 		const st = store.state[w.id];
 		const roll = rnd();
 		if (roll > 0.6) {
@@ -2184,7 +2186,7 @@ function managerRequest(path, method, body) {
 		return { record: publicRecord(w) };
 	}
 
-	const m = path.match(/^\/wallets\/([^/]+)(?:\/(.+))?$/);
+	const m = path.match(/^\/wallets\/([^/?]+)(?:\/(.+)|\?.*)?$/);
 	if (!m) throw err(`Unknown demo endpoint ${path}`, 'NOT_FOUND');
 	const w = store.wallets.find((x) => x.id === m[1]);
 	if (!w) throw err('Wallet not found', 'NOT_FOUND');

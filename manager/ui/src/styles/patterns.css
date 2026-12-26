@@ -1,0 +1,1112 @@
+/* Pieces with a job of their own: copyable values, QR codes, amount entry,
+   progress, receipts, logs, and the forms' special rows. */
+
+/* ---------- Copyable values ---------- */
+.copytext {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--ink);
+	font-family: inherit;
+	font-size: 14px;
+	text-align: left;
+	cursor: pointer;
+	transition: color var(--dur-fast) ease;
+}
+
+.copytext.mono {
+	font-family: var(--font-mono);
+	font-size: 13px;
+}
+
+.copytext:hover {
+	color: var(--dough);
+}
+
+.copytext-value {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.copytext.trunc {
+	max-width: 260px;
+}
+
+.copytext.trunc .copytext-value {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.copy-icon {
+	flex: none;
+	color: var(--ink-3);
+	transition: color var(--dur-fast) ease;
+}
+
+.copytext:hover .copy-icon,
+.copytext.copied .copy-icon {
+	color: currentColor;
+}
+
+.copytext.copied {
+	color: var(--sage);
+}
+
+.explorer-link {
+	font-size: 13.5px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+/* ---------- QR ---------- */
+.qr {
+	display: inline-block;
+	max-width: 100%;
+	padding: 14px;
+	border-radius: 28px;
+	background: #ffffff;
+	line-height: 0;
+	box-shadow: 0 0 0 1px var(--line), var(--shadow-2);
+}
+
+.qr svg {
+	max-width: 100%;
+	height: auto;
+	border-radius: 12px;
+}
+
+.qr.fluid svg {
+	width: min(248px, 100%);
+}
+
+.qr-zoom {
+	text-align: center;
+}
+
+.qr-zoom .qr svg {
+	width: min(440px, calc(100vw - 96px));
+}
+
+/* ---------- Bars ---------- */
+/* What is yours and what is theirs. Lightning is bloom; the peer's side is
+   the same colour, faint. */
+.balbar {
+	min-width: 90px;
+	height: 8px;
+	border-radius: var(--r-full);
+	background: var(--bloom-tint);
+	overflow: hidden;
+}
+
+.balbar-local {
+	height: 100%;
+	border-radius: var(--r-full);
+	background: var(--bloom-solid);
+	transition: width var(--dur-fill) var(--ease-enter);
+}
+
+.liq {
+	display: flex;
+	gap: 3px;
+	height: 16px;
+	border-radius: var(--r-full);
+	background: var(--fill);
+	overflow: hidden;
+}
+
+.liq > div {
+	transform-origin: left;
+	animation: grow-x var(--dur-fill) var(--ease-enter) backwards;
+	transition: width var(--dur-fill) var(--ease-enter);
+}
+
+.liq .out {
+	background: var(--bloom-solid);
+}
+
+.liq .in {
+	background: var(--bloom-edge);
+}
+
+/* The slice of your own balance held back as channel reserve: your side, and
+   hatched because it is not spendable. */
+.liq .reserve-seg {
+	background: repeating-linear-gradient(-45deg, var(--bloom-solid) 0 3px, var(--bloom-tint) 3px 7px);
+}
+
+.liq-legend {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 9px;
+	color: var(--ink-2);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.reserve-note {
+	margin-top: 18px;
+	padding: 14px 16px;
+	border-radius: var(--r-md);
+	background: var(--fill);
+}
+
+.reserve-head {
+	margin-bottom: 10px;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.reserve-bar {
+	height: 8px;
+	border-radius: var(--r-full);
+	background: var(--fill-2);
+	overflow: hidden;
+}
+
+.reserve-fill {
+	height: 100%;
+	border-radius: var(--r-full);
+	background: var(--honey);
+	transition: width var(--dur-fill) var(--ease-enter);
+}
+
+.reserve-legend {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 8px;
+	color: var(--ink-2);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Amount entry ---------- */
+.amount-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 10px 0 0;
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	background: var(--fill);
+	transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.amount-row:hover {
+	border-color: var(--line-strong);
+}
+
+.amount-row:focus-within {
+	border-color: var(--dough);
+	box-shadow: 0 0 0 3px var(--dough-tint);
+}
+
+.amount-row .amount-input,
+.amount-row .amount-input:focus {
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+}
+
+.amount-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.amount-row .amount-input {
+	min-height: 60px;
+	padding-inline: 18px 0;
+	font-family: var(--font-display);
+	font-size: 27px;
+	font-weight: 640;
+	letter-spacing: -0.02em;
+}
+
+.amount-unit {
+	flex: 0 0 auto;
+	max-width: 42%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ink-2);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.amount-slider,
+.amount-slider:focus {
+	appearance: none;
+	width: 100%;
+	height: 22px;
+	min-height: 0;
+	margin: 4px 0 -2px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.amount-slider:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.amount-slider::-webkit-slider-runnable-track {
+	height: 6px;
+	border-radius: var(--r-full);
+	background: var(--fill-3);
+}
+
+.amount-slider::-moz-range-track {
+	height: 6px;
+	border-radius: var(--r-full);
+	background: var(--fill-3);
+}
+
+.amount-slider::-webkit-slider-thumb {
+	appearance: none;
+	width: 20px;
+	height: 20px;
+	margin-top: -7px;
+	border: 0;
+	border-radius: 7px;
+	background: var(--dough-solid);
+	box-shadow: 0 0 0 4px var(--surface), 0 2px 8px rgba(0, 0, 0, 0.35);
+	transform: rotate(45deg);
+	transition: transform var(--dur-fast) var(--ease-enter);
+}
+
+.amount-slider::-moz-range-thumb {
+	width: 20px;
+	height: 20px;
+	border: 0;
+	border-radius: 7px;
+	background: var(--dough-solid);
+	box-shadow: 0 0 0 4px var(--surface);
+	transform: rotate(45deg);
+}
+
+.amount-slider:active::-webkit-slider-thumb {
+	transform: rotate(45deg) scale(1.15);
+}
+
+.amount-slider:focus-visible::-webkit-slider-thumb {
+	outline: 2px solid var(--dough);
+	outline-offset: 5px;
+}
+
+.amount-scale {
+	display: flex;
+	justify-content: space-between;
+	color: var(--ink-3);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Detail rows ---------- */
+.detail {
+	margin-bottom: 4px;
+}
+
+.detail-row {
+	display: flex;
+	align-items: baseline;
+	gap: 18px;
+	padding: 12px 0;
+	border-top: 1px solid var(--line-soft);
+}
+
+.detail-row:first-child {
+	border-top: 0;
+}
+
+.detail-label {
+	flex: 0 0 132px;
+	color: var(--ink-2);
+	font-size: 14px;
+}
+
+.detail-value {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	font-size: 14.5px;
+	overflow-wrap: anywhere;
+}
+
+.detail-value .field-hint {
+	flex-basis: 100%;
+}
+
+/* ---------- Peer identity ---------- */
+.peer-id {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 1px;
+	min-width: 0;
+}
+
+.peer-alias {
+	font-size: 15px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.peer-alias.muted {
+	color: var(--ink-2);
+	font-weight: 500;
+}
+
+.guardian-list {
+	margin: 10px 0 0;
+	padding-left: 18px;
+}
+
+.guardian-list li {
+	margin: 4px 0;
+	word-break: break-all;
+}
+
+.guardian-list code {
+	font-size: 12px;
+}
+
+/* ---------- Receipts ---------- */
+/* What takes the QR's place once an invoice is paid, on the same ground. */
+.paid-receipt {
+	margin-top: 16px;
+	padding: 34px 18px 30px;
+	border-radius: var(--r-lg);
+	background: radial-gradient(120% 90% at 50% 0%, var(--sage-tint), transparent 75%), var(--fill);
+	text-align: center;
+}
+
+.paid-check {
+	display: grid;
+	place-items: center;
+	width: 68px;
+	height: 68px;
+	margin: 0 auto 16px;
+	border-radius: 26px;
+	background: var(--sage);
+	color: var(--bg);
+	font-size: 34px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+:root[data-theme='light'] .paid-check {
+	color: #ffffff;
+}
+
+.paid-title {
+	margin-bottom: 4px;
+	font-family: var(--font-display);
+	font-size: 24px;
+	font-weight: 650;
+	letter-spacing: -0.02em;
+}
+
+/* How the payment ended is not known: something said, not something done. */
+.paid-receipt.noted {
+	background: var(--fill);
+}
+
+.paid-receipt.noted .paid-check {
+	background: var(--fill-3);
+	color: var(--ink);
+}
+
+.paid-receipt.noted .info-note {
+	margin: 14px 0 4px;
+	text-align: left;
+}
+
+/* ---------- Recovery phrase ---------- */
+.seed-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+	margin: 16px 0;
+}
+
+.seed-word {
+	padding: 10px 12px;
+	border-radius: var(--r-sm);
+	background: var(--fill-2);
+	font-family: var(--font-mono);
+	font-size: 14px;
+}
+
+.seed-word span {
+	display: inline-block;
+	min-width: 20px;
+	margin-right: 6px;
+	color: var(--ink-3);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Backup status (Settings) ---------- */
+.backup-list {
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+	font-size: 14px;
+}
+
+.backup-list li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 2px 12px;
+	padding: 9px 0;
+	border-top: 1px solid var(--line-soft);
+}
+
+.backup-list li:first-child {
+	border-top: 0;
+}
+
+.backup-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.backup-when {
+	flex: none;
+	color: var(--ink-2);
+}
+
+.backup-list li.stale .backup-when,
+.backup-assets {
+	color: var(--honey);
+}
+
+.backup-assets {
+	flex-basis: 100%;
+	font-size: 13px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+/* ---------- Electrum server presets ---------- */
+.preset-btn {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 1px;
+	min-width: 148px;
+	padding: 11px 16px;
+	border-radius: var(--r-md);
+	text-align: left;
+}
+
+.preset-btn .preset-host,
+.preset-btn .preset-status {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ink-2);
+	font-size: 12.5px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.preset-btn .preset-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.preset-status .dot {
+	color: var(--ink-3);
+}
+
+.preset-status[data-tone='green'] .dot {
+	color: var(--sage);
+}
+
+.preset-status[data-tone='yellow'] .dot {
+	color: var(--honey);
+}
+
+.preset-status[data-tone='red'] .dot {
+	color: var(--radish);
+}
+
+.preset-status[data-state='checking'] {
+	opacity: 0.7;
+}
+
+.preset-refresh {
+	align-self: center;
+}
+
+.electrum-test-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 14px;
+	margin: -4px 0 16px;
+}
+
+.electrum-test-row .btn {
+	flex: none;
+}
+
+.electrum-test-result {
+	flex: 1 1 240px;
+	color: var(--ink-2);
+	font-size: 13.5px;
+	line-height: 1.45;
+}
+
+.electrum-test-result[data-state='wrong-chain'],
+.electrum-test-result[data-state='tls-rejected'] {
+	color: var(--honey);
+}
+
+.electrum-test-result[data-state='unreachable'],
+.electrum-test-result[data-state='error'] {
+	color: var(--radish);
+}
+
+/* ---------- Guardian restore ---------- */
+.restore-lead {
+	margin: 0 0 16px;
+	font-size: 15px;
+	line-height: 1.55;
+}
+
+.restore-steps {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.restore-steps li {
+	display: grid;
+	grid-template-columns: 26px 1fr;
+	column-gap: 12px;
+	align-items: center;
+	color: var(--ink-3);
+	font-size: 15px;
+}
+
+.restore-steps li.done,
+.restore-steps li.current {
+	color: var(--ink);
+}
+
+.restore-steps li.current {
+	font-weight: 600;
+}
+
+.restore-step-mark {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 9px;
+	background: var(--fill-2);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.restore-steps li.done .restore-step-mark {
+	background: var(--sage-tint);
+	color: var(--sage);
+}
+
+.restore-steps li.current .restore-step-mark {
+	background: var(--honey-tint);
+	color: var(--honey);
+	animation: tl-pulse 1.8s ease-in-out infinite;
+}
+
+.restore-step-detail {
+	grid-column: 2;
+	color: var(--ink-2);
+	font-size: 13px;
+	font-weight: 400;
+}
+
+.restore-channels {
+	display: grid;
+	gap: 10px;
+	margin-top: 18px;
+}
+
+.restore-summary {
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.restore-channel-list {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.restore-channel-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	font-size: 14px;
+}
+
+/* ---------- Timeline ---------- */
+/* The steps something goes through, top to bottom, joined by a line that
+   fills as each one finishes. The marks are glyphs as well as colours. */
+.timeline {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tl-step {
+	position: relative;
+	display: grid;
+	grid-template-columns: 26px minmax(0, 1fr) auto;
+	column-gap: 14px;
+	align-items: start;
+	padding-bottom: 20px;
+}
+
+.tl-step:last-child {
+	padding-bottom: 0;
+}
+
+.tl-step::before,
+.tl-step::after {
+	content: '';
+	position: absolute;
+	top: 30px;
+	bottom: 4px;
+	left: 12px;
+	width: 2px;
+	border-radius: 2px;
+}
+
+.tl-step::before {
+	background: var(--fill-3);
+}
+
+.tl-step::after {
+	background: var(--sage);
+	transform: scaleY(0);
+	transform-origin: top;
+	transition: transform 600ms var(--ease-enter);
+}
+
+.tl-step.done::after {
+	transform: scaleY(1);
+}
+
+.tl-step:last-child::before,
+.tl-step:last-child::after {
+	display: none;
+}
+
+.tl-mark {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 9px;
+	background: var(--fill-2);
+	color: var(--ink-3);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.tl-step.done .tl-mark {
+	background: var(--sage-tint);
+	color: var(--sage);
+	animation: tl-pop 420ms var(--ease-enter) 1;
+}
+
+.tl-step.current .tl-mark {
+	background: var(--honey-tint);
+	color: var(--honey);
+	animation: tl-pulse 1.8s ease-in-out infinite;
+}
+
+.tl-step.failed .tl-mark {
+	background: var(--radish-tint);
+	color: var(--radish);
+}
+
+.tl-body {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+	padding-top: 2px;
+}
+
+.tl-label {
+	color: var(--ink-3);
+	font-size: 15px;
+}
+
+.tl-step.done .tl-label,
+.tl-step.failed .tl-label,
+.tl-step.current .tl-label {
+	color: var(--ink);
+}
+
+.tl-step.current .tl-label {
+	font-weight: 600;
+}
+
+.tl-detail {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	color: var(--ink-2);
+	font-size: 13.5px;
+	overflow-wrap: anywhere;
+}
+
+.tl-step.failed .tl-detail {
+	color: var(--radish);
+}
+
+.tl-time {
+	padding-top: 4px;
+	color: var(--ink-3);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+/* The same steps in one row, for a list of several things in progress. */
+.timeline.compact {
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+}
+
+.timeline.compact .tl-step {
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: center;
+	row-gap: 7px;
+	padding-bottom: 0;
+	text-align: center;
+}
+
+.timeline.compact .tl-step::before,
+.timeline.compact .tl-step::after {
+	top: 9px;
+	bottom: auto;
+	left: calc(50% + 15px);
+	width: calc(100% - 30px);
+	height: 2px;
+}
+
+.timeline.compact .tl-step::after {
+	transform: scaleX(0);
+	transform-origin: left;
+}
+
+.timeline.compact .tl-step.done::after {
+	transform: scaleX(1);
+}
+
+.timeline.compact .tl-mark {
+	width: 20px;
+	height: 20px;
+	border-radius: 7px;
+	font-size: 11px;
+}
+
+.timeline.compact .tl-body {
+	padding-top: 0;
+}
+
+.timeline.compact .tl-label {
+	font-size: 12px;
+	line-height: 1.3;
+}
+
+.timeline.compact .tl-detail,
+.timeline.compact .tl-time {
+	display: none;
+}
+
+/* ---------- Confirmations and countdowns ---------- */
+.conf-meter {
+	display: inline-flex;
+	gap: 3px;
+	vertical-align: middle;
+}
+
+.conf-seg {
+	width: 16px;
+	height: 7px;
+	border-radius: 3px;
+	background: var(--fill-3);
+}
+
+.conf-seg.on {
+	background: var(--dough-solid);
+	animation: conf-pop 320ms var(--ease-enter) 1;
+}
+
+.countdown {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+}
+
+.countdown-bar {
+	width: 80px;
+	height: 6px;
+	border-radius: var(--r-full);
+	background: var(--fill-3);
+	overflow: hidden;
+}
+
+.countdown-fill {
+	display: block;
+	height: 100%;
+	border-radius: var(--r-full);
+	background: var(--dough-solid);
+	transition: width 250ms linear;
+}
+
+.countdown.low .countdown-fill {
+	background: var(--radish);
+}
+
+.countdown-clock {
+	color: var(--ink-2);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Logs and console ---------- */
+.log-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 14px;
+}
+
+.log-toolbar .checkbox {
+	margin: 0;
+	display: inline-flex;
+}
+
+.log-filter {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+
+.log-body {
+	max-height: min(62vh, 640px);
+	overflow: auto;
+	padding: 16px 18px;
+	border-radius: var(--r-md);
+	background: var(--bg-side);
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+	line-height: 1.6;
+	/* Long daemon lines scroll rather than reflow, so the page never scrolls
+	   sideways. */
+	white-space: pre;
+}
+
+.log-line {
+	color: var(--ink-2);
+	user-select: text;
+}
+
+.log-line.warn {
+	color: var(--honey);
+}
+
+.log-line.error {
+	color: var(--radish);
+}
+
+.console-body {
+	min-height: 300px;
+	cursor: text;
+	/* Responses are JSON: wrap them rather than force sideways scrolling. */
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.console-cmd {
+	margin-top: 10px;
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.console-input-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.console-prompt {
+	color: var(--dough);
+	font-weight: 700;
+}
+
+.console-input {
+	flex: 1;
+	min-width: 0;
+	font-size: 14px;
+}
+
+/* ---------- Bits that ride in a list ---------- */
+.overview-assets {
+	margin: 0 -10px;
+	padding: 0;
+	list-style: none;
+}
+
+.overview-asset {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	padding: 10px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: none;
+	color: var(--ink);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--dur-fast) ease;
+}
+
+.overview-asset:hover {
+	background: var(--fill);
+}
+
+.overview-asset-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.overview-asset-amount {
+	flex: none;
+	font-weight: 600;
+}
+
+.overview-asset-kind {
+	flex: none;
+	color: var(--ink-2);
+	font-size: 13px;
+}
+
+.overview-assets + .wallet-meta {
+	margin-top: 8px;
+}
+
+/* Where Bump fee would be, for a transaction that cannot be bumped. */
+.tx-no-bump {
+	display: inline-block;
+	max-width: 170px;
+	font-size: 12.5px;
+	line-height: 1.35;
+	white-space: normal;
+}
+
+.tx-asset-link {
+	margin-left: 4px;
+}
+
+@media (max-width: 520px) {
+	.seed-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.detail-row {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 4px;
+	}
+
+	.detail-label {
+		flex: none;
+		font-size: 13px;
+	}
+
+	.tl-step {
+		grid-template-columns: 26px minmax(0, 1fr);
+	}
+
+	.tl-time {
+		grid-column: 2;
+		padding-top: 0;
+	}
+
+	.timeline.compact .tl-label {
+		font-size: 11px;
+	}
+}
+
+/* ---------- Small text buttons ---------- */
+/* Something that opens or leaves a part of the page: quiet, and still a button. */
+.wnav-toggle,
+.back-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--ink-2);
+	font-family: inherit;
+	font-size: 14.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: color var(--dur-fast) ease;
+}
+
+.wnav-toggle:hover,
+.back-link:hover {
+	color: var(--ink);
+}
+
+.faint {
+	color: var(--ink-3);
+}
+
+.wallet-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

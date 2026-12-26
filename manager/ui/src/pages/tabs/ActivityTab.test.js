@@ -103,7 +103,7 @@ const sortHeading = (view, label) => view.$$('thead th').find((th) => th.textCon
 test('the row of a payment that was meant to be a direct funding says so', async () => {
 	const view = await mount();
 	try {
-		const rows = view.$$('tbody tr');
+		const rows = view.$$('tbody tr.row-clickable');
 		assert.match(rows[0].textContent, /direct funding not taken/);
 		assert.doesNotMatch(rows[1].textContent, /direct funding not taken/, 'an ordinary send is left alone');
 	} finally {
@@ -114,7 +114,7 @@ test('the row of a payment that was meant to be a direct funding says so', async
 test('opening it gives the reason, and which request was being paid', async () => {
 	const view = await mount();
 	try {
-		await click(view.$$('tbody tr')[0]);
+		await click(view.$$('tbody tr.row-clickable')[0]);
 		await settle(20);
 		const text = view.text();
 		assert.match(text, /meant to be a direct funding/);
@@ -153,7 +153,7 @@ test('bumping the fee by RBF carries the reason to the replacement', async () =>
 	};
 	const view = await mount(boostApi);
 	try {
-		await click(view.$$('tbody tr button').find((button) => button.textContent.trim() === 'Bump fee'));
+		await click(view.$$('tbody tr.row-clickable button').find((button) => button.textContent.trim() === 'Bump fee'));
 		await settle(20);
 		await click(view.$$('button').filter((b) => b.textContent.trim() === 'Bump fee').pop());
 		await settle(20);
@@ -172,7 +172,7 @@ test('bumping the fee by RBF carries the reason to the replacement', async () =>
 test('a transaction with no fallback against it is shown as it always was', async () => {
 	const view = await mount();
 	try {
-		await click(view.$$('tbody tr')[1]);
+		await click(view.$$('tbody tr.row-clickable')[1]);
 		await settle(20);
 		assert.doesNotMatch(view.text(), /meant to be a direct funding/);
 	} finally {
@@ -201,9 +201,9 @@ test('All interleaves both rails by the displayed date and keeps their detail vi
 		assert.equal(view.$('.pill[aria-pressed="true"]').textContent, 'All');
 		assert.equal(sortHeading(view, 'When').getAttribute('aria-sort'), 'descending');
 		assert.deepEqual(activityIds(view), [ORDINARY, hash, FELL_BACK]);
-		const rails = view.$$('tbody tr').map((row) => row.cells[0].querySelector('svg[role="img"]'));
+		const rails = view.$$('tbody tr.row-clickable').map((row) => row.cells[0].querySelector('svg[role="img"]'));
 		assert.deepEqual(rails.map((icon) => icon?.getAttribute('aria-label')), ['On-chain', 'Lightning', 'On-chain']);
-		assert.deepEqual(view.$$('tbody tr').map((row) => row.cells[1].querySelector('button').textContent), ['sent', 'received', 'sent']);
+		assert.deepEqual(view.$$('tbody tr.row-clickable').map((row) => row.cells[1].querySelector('button').textContent), ['sent', 'received', 'sent']);
 		await pick('On-chain');
 		assert.deepEqual(activityIds(view), [FELL_BACK, ORDINARY]);
 		await pick('Lightning');
