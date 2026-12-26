@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.45.1"
+version: "0.46.0"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -30,7 +30,32 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/2.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/3.png
 releaseNotes: >-
-  Bundles beignet 0.47.4. A channel whose zero-confirmation splice can
+  A new dashboard, rebuilt from the ground up with an Umbrel look: a
+  wallpaper, frosted glass cards and a new font, in light and dark. Your
+  wallets, channels and settings are untouched, and everything the old
+  dashboard did is still here.
+
+
+  The wallet list opens on your total, split into on-chain and Lightning.
+  Inside a wallet, a sidebar takes you to every page and switches between
+  wallets. On a phone it becomes a bar along the bottom.
+
+
+  Search or pay (Cmd+K or Ctrl+K) jumps to any wallet, page or action.
+  Paste an address, invoice or offer there and Send opens already filled
+  in. Nothing is paid until you confirm it.
+
+
+  Overview leads with your balance, activity is grouped by day, channels
+  show as liquidity bars, and Receive puts the QR code first. Settings
+  and Edit wallet open as side panels.
+
+
+  The engine is the same as in 0.45.1, so the advice below about going
+  back to an older version still applies.
+
+
+  From app 0.45.1: Bundles beignet 0.47.4. A channel whose zero-confirmation splice can
   never confirm, because another transaction spent one of the splice's
   inputs first, is now held: the wallet signs and publishes nothing on
   that splice. When it is safe, closing the channel publishes it on the
