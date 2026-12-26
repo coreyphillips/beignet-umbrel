@@ -939,7 +939,7 @@ details[open] > summary {
 	padding: 13px 16px;
 	border-radius: var(--r-md);
 	background: var(--glass-float);
-	-webkit-backdrop-filter: var(--blur);
+	-webkit-backdrop-filter: blur(28px) saturate(1.6);
 	backdrop-filter: var(--blur);
 	color: var(--ink);
 	box-shadow: var(--rim), var(--shadow-2);
@@ -1071,7 +1071,7 @@ details[open] > summary {
 	padding: 13px 18px 13px 14px;
 	border-radius: 20px;
 	background: var(--glass-float);
-	-webkit-backdrop-filter: var(--blur);
+	-webkit-backdrop-filter: blur(28px) saturate(1.6);
 	backdrop-filter: var(--blur);
 	color: var(--ink);
 	box-shadow: var(--rim), var(--shadow-2);

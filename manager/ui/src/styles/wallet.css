@@ -135,6 +135,18 @@
 	text-align: center;
 }
 
+/* An address normally lands within a moment, so the line holds back for one. */
+.no-address {
+	padding: 28px 0;
+	animation: no-address-in 240ms 1s both;
+}
+
+@keyframes no-address-in {
+	from {
+		opacity: 0;
+	}
+}
+
 .request-made {
 	display: flex;
 	flex-direction: column;

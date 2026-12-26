@@ -529,8 +529,16 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 					</div>
 				) : (
 					<div className="request-code">
-						<QR value={request} size={220} />
-						<CopyText value={request} truncate={isRequest} />
+						{request ? (
+							<>
+								<QR value={request} size={220} />
+								<CopyText value={request} truncate={isRequest} />
+							</>
+						) : (
+							<div className="wallet-meta no-address" data-testid="no-address">
+								No address from the wallet yet.
+							</div>
+						)}
 					</div>
 				)}
 				<div className="row">
@@ -551,7 +559,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 				    "Coffee" placeholder read as though the placeholder were being
 				    handed out, and the hint is the only thing explaining what is being
 				    shared. */}
-				{!fundingPaidInfo && (
+				{request && !fundingPaidInfo && (
 					<div className="field-hint">
 						{!isRequest
 							? 'Nothing attached, so this is a plain address. Anyone can pay it any amount.'

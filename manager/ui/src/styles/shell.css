@@ -418,7 +418,7 @@ kbd {
 	padding: 7px;
 	border-radius: 20px;
 	background: var(--glass-float);
-	-webkit-backdrop-filter: var(--blur);
+	-webkit-backdrop-filter: blur(28px) saturate(1.6);
 	backdrop-filter: var(--blur);
 	box-shadow: var(--rim), var(--shadow-3);
 }
@@ -627,7 +627,7 @@ kbd {
 		padding: 5px 7px;
 		border-radius: 22px;
 		background: var(--glass-pane);
-		-webkit-backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: blur(28px) saturate(1.6);
 		backdrop-filter: var(--blur);
 		box-shadow: var(--rim), var(--shadow-1);
 	}
@@ -670,7 +670,7 @@ kbd {
 		padding: 6px;
 		border-radius: 26px;
 		background: var(--glass-pane);
-		-webkit-backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: blur(28px) saturate(1.6);
 		backdrop-filter: var(--blur);
 		box-shadow: var(--rim), var(--shadow-2);
 	}

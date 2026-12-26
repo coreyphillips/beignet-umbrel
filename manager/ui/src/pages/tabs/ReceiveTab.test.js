@@ -880,3 +880,20 @@ test('a pending offline request survives remount and amount retyping with its or
     assert.equal(new URLSearchParams(quote.split('?')[1]).get('requestId'), first.requestId);
   } finally { await view.unmount(); sessionStorage.clear(); }
 });
+
+test('a wallet that hands out no address says so, with nothing to copy', async () => {
+	const api = stubLfbwApi();
+	const post = api.post;
+	api.post = async (path, body) => {
+		if (path === '/address/new') throw new Error('Electrum is not connected');
+		return post(path, body);
+	};
+	const view = await mountLfbw(api, regularRec);
+	try {
+		await settle(50);
+		assert.match(view.$('[data-testid="no-address"]').textContent, /No address from the wallet yet/);
+		assert.equal(view.$$('.request-code button').length, 0);
+	} finally {
+		await view.unmount();
+	}
+});

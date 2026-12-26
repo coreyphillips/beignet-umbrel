@@ -29,6 +29,8 @@
 	--glass-float: rgba(33, 28, 48, 0.82);
 	--well: rgba(6, 4, 13, 0.42);
 	--scrim: rgba(8, 5, 16, 0.5);
+	/* Safari before 18 takes only the prefixed property, and no variable in it,
+	   so the -webkit- lines write this value out. */
 	--blur: blur(28px) saturate(1.6);
 
 	/* Light on the top edge of a pane, and a thread of it down the sides. */
