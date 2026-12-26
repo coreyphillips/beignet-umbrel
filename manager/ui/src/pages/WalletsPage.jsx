@@ -1,50 +1,54 @@
-import { irohBody } from '../lib/iroh.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { m } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, m } from 'motion/react';
 import { manager, walletApi } from '../api.js';
 import { usePoll } from '../hooks/usePoll.js';
 import { describeReceive, useReceiveWatch } from '../hooks/useReceiveWatch.js';
 import { useToast } from '../components/Toast.jsx';
 import {
+	AnimatedNumber,
 	Button,
-	Card,
-	Modal,
 	Field,
 	Help,
-	Badge,
-	Segmented,
+	Modal,
+	RollingNumber,
 	SeedWords,
+	Segmented,
 	Skeleton,
 	staggerContainer,
 	staggerItem
 } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import Menu, { MenuItem } from '../components/Menu.jsx';
+import RailSplit from '../components/RailSplit.jsx';
+import Sugar from '../components/Sugar.jsx';
+import WalletGlyph from '../components/WalletGlyph.jsx';
+import { Brand, SearchButton, SettingsButton, ThemeButton } from '../components/shell/Shell.jsx';
+import { statusTone, statusWord } from '../components/shell/WalletSwitcher.jsx';
 import ElectrumFields, { electrumBody } from '../components/ElectrumFields.jsx';
 import { ChainMismatchNote, chainKey } from '../components/ElectrumStatus.jsx';
 import LfbwFields, { EMPTY_LFBW, lfbwBody, lfbwComplete, primaryCandidates } from '../components/LfbwFields.jsx';
-
 import GuardianServeField from '../components/GuardianServeField.jsx';
 import NetworkModeField from '../components/NetworkModeField.jsx';
 import FforSettleField from '../components/FforSettleField.jsx';
 import RecoveryModeField from '../components/RecoveryModeField.jsx';
 import RecoveryAutoApplyField from '../components/RecoveryAutoApplyField.jsx';
-import { copy, fmtSats } from '../lib/format.js';
+import { clickOrigin, openNewWallet } from '../lib/app-events.js';
 import { assetChannelBitcoin } from '../lib/asset-lightning.js';
-
-import { openBitcoinChannelCount } from '../lib/channels.js';
-import { usesOnion, usesPublic } from '../lib/node-uris.js';
 import { openBackup } from '../lib/backup.js';
+import { openBitcoinChannelCount } from '../lib/channels.js';
+import { copy, fmtSats } from '../lib/format.js';
+import { irohBody } from '../lib/iroh.js';
+import { springs, viewMotion } from '../lib/motion.js';
+import { usesOnion, usesPublic } from '../lib/node-uris.js';
 import { assetsNotArchived, deleteAssetsNote } from '../lib/wallet-assets.js';
 
-function statusTone(s) {
-	if (s === 'running') return 'green';
-	if (s === 'starting' || s === 'restarting' || s === 'waiting-electrum' || s === 'restore-required') {
-		return 'yellow';
-	}
-	return 'muted';
-}
+const RESTORE_HOLD = 'restore-required';
+const isUp = (w) => w.status === 'running' || w.status === RESTORE_HOLD;
 
-const clickOrigin = (e) => ({ x: e.clientX, y: e.clientY });
+/** Tell the list its wallets have changed. The dialog that changed them is held above the page. */
+const WALLETS_EVENT = 'beignet:wallets';
+const announceWallets = () => window.dispatchEvent(new CustomEvent(WALLETS_EVENT));
 
 /**
  * Renders nothing; watches one running wallet for money arriving. The list
@@ -59,20 +63,181 @@ const clickOrigin = (e) => ({ x: e.clientX, y: e.clientY });
 // the transaction polls themselves) queued behind the streams and the page
 // read as stuck. The wallet page holds the one stream for the wallet it
 // shows; here the watcher's ten-second poll is the whole of it.
-function ReceiveWatcher({ wallet }) {
+function ReceiveWatcher({ wallet, onReceive }) {
 	const toast = useToast();
 	const api = useMemo(() => walletApi(wallet.id), [wallet.id]);
 	useReceiveWatch(api, true, (r) => {
 		toast(describeReceive(r, wallet.name), 'success', { duration: 8000 });
+		onReceive?.();
 	});
 	return null;
 }
 
+const balanceOf = (info) => (info ? (info.onchainBalanceSats || 0) + (info.lightningBalanceSats || 0) : null);
+
+/** What there is to say of a wallet besides its balance, shortest first. */
+function facts(w, info) {
+	const said = [];
+	if (w.network !== 'mainnet') said.push(w.network);
+	if (w.onchainOnly) said.push('on-chain only');
+	else if (info) {
+		const channels = info.openChannelCount ?? info.channelCount;
+		said.push(`${channels} channel${channels === 1 ? '' : 's'}`, `${info.peerCount} peer${info.peerCount === 1 ? '' : 's'}`);
+	}
+	if (w.lfbw?.enabled) said.push('lightning first');
+	if (w.lfbwDependents?.length > 0) said.push(`primary for ${w.lfbwDependents.length}`);
+	return said;
+}
+
+function WalletCard({ wallet: w, info, received, onOpen, onStart, onStop, onDelete }) {
+	const up = isUp(w);
+	const total = balanceOf(info);
+	const refused = w.lastStartError && (w.status === 'restarting' || w.status === 'stopped');
+	return (
+		<m.article
+			variants={staggerItem}
+			className={`wcard${up ? '' : ' idle'}`}
+			whileHover={{ y: -4 }}
+			transition={springs.snap}
+			data-testid={`wallet-card-${w.id}`}
+		>
+			{/* The surface alone is shared with the wallet's own page, so the card
+			    grows into it while the words on either side just change over. */}
+			<m.span layoutId={`wallet-surface-${w.id}`} className="wcard-surface" style={{ borderRadius: 28 }} transition={springs.pane} />
+			<Sugar burst={received} />
+			<div className="wcard-head">
+				<WalletGlyph wallet={w} size={44} />
+				<div className="wcard-id">
+					<Link
+						to={`/w/${w.id}`}
+						state={{ wallet: w, info: info || null }}
+						className="wcard-name"
+						onClick={(e) => {
+							if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+							e.preventDefault();
+							onOpen(w);
+						}}
+					>
+						{w.name}
+					</Link>
+					<span className={`switcher-state ${statusTone(w.status)}`}>
+						<span className="dot" />
+						{statusWord(w.status)}
+					</span>
+				</div>
+				<Menu
+					label={`${w.name}, actions`}
+					trigger={(props) => (
+						<button type="button" className="icon-btn wcard-menu" aria-label={`Actions for ${w.name}`} {...props}>
+							<Icon name="more" />
+						</button>
+					)}
+				>
+					{(close) => (
+						<>
+							<MenuItem icon="forward" onClick={() => { close(false); onOpen(w); }}>
+								Open
+							</MenuItem>
+							{!up && w.status === 'stopped' && (
+								<MenuItem icon="play" onClick={() => { close(); onStart(w); }}>
+									Start
+								</MenuItem>
+							)}
+							{w.status !== 'stopped' && (
+								<MenuItem icon="stop" onClick={() => { close(); onStop(w); }}>
+									Stop
+								</MenuItem>
+							)}
+							<div className="menu-rule" />
+							<MenuItem icon="trash" tone="danger" onClick={(e) => { const origin = clickOrigin(e); close(); onDelete(w, origin); }}>
+								Delete
+							</MenuItem>
+						</>
+					)}
+				</Menu>
+			</div>
+
+			<div className="wcard-balance">
+				{total !== null ? (
+					<>
+						<AnimatedNumber value={total} />
+						<span className="unit">sats</span>
+					</>
+				) : w.status === 'running' ? (
+					<Skeleton height={30} width={150} />
+				) : (
+					<span className="wcard-off">{w.status === 'stopped' ? 'Not running' : 'Not open yet'}</span>
+				)}
+			</div>
+			{info && <RailSplit thin onchain={info.onchainBalanceSats} lightning={info.lightningBalanceSats} />}
+			<div className="wcard-foot">
+				<span>{facts(w, info).join(' · ')}</span>
+				{w.status === 'stopped' && (
+					<Button className="sm" onClick={() => onStart(w)}>
+						Start
+					</Button>
+				)}
+			</div>
+
+			{w.lfbw?.enabled && w.lfbw.setup === 'failed' && (
+				<div className="wallet-meta">Primary node setup failed: {w.lfbw.setupError}</div>
+			)}
+			{w.status === RESTORE_HOLD && <div className="wallet-meta">Channels waiting to be restored from guardians</div>}
+			{/* Kept while the wallet is stopped too: a start that was refused leaves it stopped, and this is why. */}
+			{refused && (
+				<div className="wallet-meta" data-testid="wallet-start-error" data-code={w.lastStartError.code || undefined}>
+					{w.status === 'stopped' && w.lastStartError.code ? 'Not started: ' : 'Last start failed: '}
+					{w.lastStartError.message}
+				</div>
+			)}
+			<AssetsBackupLine wallet={w} />
+			<AssetChannelBitcoinLine wallet={w} balance={info?.assetChannelBalance} />
+		</m.article>
+	);
+}
+
+/** The box's first screen: nothing here yet, and the three ways something can be. */
+function FirstRun() {
+	const ways = [
+		{ icon: 'plus', title: 'Create a wallet', body: 'A new recovery phrase, made on this device.', go: (e) => openNewWallet('create', e) },
+		{ icon: 'receive', title: 'Import a wallet', body: 'You have 12 or 24 words from another wallet.', go: (e) => openNewWallet('import', e) },
+		{
+			icon: 'offers',
+			title: 'Restore from backup',
+			body: 'Put every wallet back from an archive made here before.',
+			testId: 'first-run-restore',
+			go: (e) => openBackup('restore', clickOrigin(e))
+		}
+	];
+	return (
+		<m.div className="first-run" variants={staggerContainer} initial="hidden" animate="show">
+			<m.img src="/icon.svg" alt="" variants={staggerItem} />
+			<m.h1 variants={staggerItem}>Start with a wallet</m.h1>
+			<m.p variants={staggerItem}>Bitcoin and Lightning, run from your own Umbrel. The keys never leave it.</m.p>
+			<div className="first-run-ways">
+				{ways.map((way) => (
+					<m.button key={way.title} type="button" className="choice" variants={staggerItem} data-testid={way.testId} onClick={way.go}>
+						<span className="choice-icon">
+							<Icon name={way.icon} />
+						</span>
+						<span className="choice-title">{way.title}</span>
+						<span className="choice-body">{way.body}</span>
+					</m.button>
+				))}
+			</div>
+		</m.div>
+	);
+}
+
+// The list as it was last seen, so coming back to it from a wallet lands on the
+// list and not on its loading state. The first poll replaces it.
+let lastSeen = { config: null, data: null };
+
 export default function WalletsPage() {
 	const toast = useToast();
 	const navigate = useNavigate();
-	const [config, setConfig] = useState(null);
-	const { data, refresh } = usePoll(
+	const [config, setConfig] = useState(lastSeen.config);
+	const { data: fresh, refresh } = usePoll(
 		async () => {
 			const list = await manager.listWallets();
 			const infos = {};
@@ -113,179 +278,152 @@ export default function WalletsPage() {
 		4000,
 		[]
 	);
+	const data = fresh || lastSeen.data;
+	useEffect(() => {
+		lastSeen = { config, data };
+	}, [config, data]);
 	const wallets = data?.list;
 	const infos = data?.infos || {};
-	const [modal, setModal] = useState(null); // {type, origin?, ...}
-	// Stagger the list entrance only once; later polls re-render silently.
-	const staggered = useRef(false);
-	useEffect(() => {
-		if (wallets) staggered.current = true;
-	}, [wallets]);
+	const [deleting, setDeleting] = useState(null); // { wallet, origin } | null
+	// When each wallet last received something, which is what dusts its card.
+	const [received, setReceived] = useState({});
 
 	useEffect(() => {
 		manager.config().then(setConfig).catch((e) => toast(e.message, 'error'));
-		// The header's Settings dialog broadcasts saved config so ours stays fresh.
+		// The Settings dialog broadcasts saved config so ours stays fresh.
 		const onCfg = (e) => setConfig(e.detail);
+		const onWallets = () => refresh();
 		window.addEventListener('beignet:config', onCfg);
-		return () => window.removeEventListener('beignet:config', onCfg);
-	}, [toast]);
+		window.addEventListener(WALLETS_EVENT, onWallets);
+		return () => {
+			window.removeEventListener('beignet:config', onCfg);
+			window.removeEventListener(WALLETS_EVENT, onWallets);
+		};
+	}, [toast, refresh]);
 
-	if (!config) {
-		return (
-			<div className="container">
-				<Skeleton height={180} style={{ marginBottom: 18 }} />
-				<Skeleton height={280} />
-			</div>
-		);
-	}
-
-	const act = async (fn, ok) => {
+	const act = async (fn) => {
 		try {
 			await fn();
 			await refresh();
-			if (ok) toast(ok, 'success');
 		} catch (e) {
 			toast(e.message, 'error');
 		}
 	};
 
-	const openWallet = (w) =>
-		navigate(`/w/${w.id}`, { state: { wallet: w, info: infos[w.id] || null } });
+	const openWallet = (w) => navigate(`/w/${w.id}`, { state: { wallet: w, info: infos[w.id] || null } });
 
-	const hasWallets = wallets && wallets.length > 0;
-	const walletsCard = (
-		<Card title="Wallets" actions={<Button className="sm" onClick={refresh}>Refresh</Button>}>
-			{!wallets ? (
-				<>
-					<Skeleton height={74} style={{ marginBottom: 10 }} />
-					<Skeleton height={74} />
-				</>
-			) : !hasWallets ? (
-				<div className="empty">
-					No wallets yet. Create or import one below, or put a box back as it was.
-					<div className="center-actions" style={{ justifyContent: 'center' }}>
-						<Button
-							data-testid="first-run-restore"
-							onClick={(e) => openBackup('restore', { x: e.clientX, y: e.clientY })}
-						>
-							Restore from backup
-						</Button>
-					</div>
-				</div>
-			) : (
-				<m.div
-					variants={staggerContainer}
-					initial={staggered.current ? false : 'hidden'}
-					animate="show"
-				>
-					{wallets.map((w) => {
-						const info = infos[w.id];
-						return (
-							<m.div
-								key={w.id}
-								layoutId={`wallet-card-${w.id}`}
-								variants={staggerItem}
-								className="wallet"
-								onClick={() => openWallet(w)}
-							>
-								<div className="wallet-main">
-									<m.div layoutId={`wallet-name-${w.id}`} className="wallet-name">
-										{w.name}
-									</m.div>
-									<div className="wallet-meta">
-										{w.network} · {w.electrum.host}:{w.electrum.port}
-										{w.onchainOnly ? ' · on-chain only' : ''}
-										{w.lfbw?.enabled ? ' · lightning first' : ''}
-										{w.lfbwDependents?.length > 0
-											? ` · primary for ${w.lfbwDependents.length}`
-											: ''}
-									</div>
-									{w.lfbw?.enabled && w.lfbw.setup === 'failed' && (
-										<div className="wallet-meta">Primary node setup failed: {w.lfbw.setupError}</div>
-									)}
-									{w.status === 'restore-required' && (
-										<div className="wallet-meta">Channels waiting to be restored from guardians</div>
-									)}
-									{/* Kept while the wallet is stopped too: a start that was refused leaves it stopped, and this is why. */}
-									{w.lastStartError && (w.status === 'restarting' || w.status === 'stopped') && (
-										<div className="wallet-meta" data-testid="wallet-start-error" data-code={w.lastStartError.code || undefined}>
-											{w.status === 'stopped' && w.lastStartError.code ? 'Not started: ' : 'Last start failed: '}
-											{w.lastStartError.message}
-										</div>
-									)}
-									<AssetsBackupLine wallet={w} />
-									{info && (
-										<div className="wallet-meta">
-											{w.onchainOnly ? (
-												fmtSats(info.onchainBalanceSats || 0)
-											) : (
-												<>
-													{fmtSats((info.onchainBalanceSats || 0) + (info.lightningBalanceSats || 0))} ·{' '}
-													{info.openChannelCount ?? info.channelCount} channels ·{' '}
-													{info.peerCount} peers
-												</>
-											)}
-										</div>
-									)}
-									<AssetChannelBitcoinLine wallet={w} balance={info?.assetChannelBalance} />
-								</div>
-								<div className="wallet-actions" onClick={(e) => e.stopPropagation()}>
-									<m.span layoutId={`wallet-status-${w.id}`}>
-										<Badge tone={statusTone(w.status)}>
-											<span className="dot" />
-											{w.status}
-										</Badge>
-									</m.span>
-									{w.status === 'running' || w.status === 'restore-required' ? (
-										<Button className="sm" onClick={() => openWallet(w)}>
-											Open
-										</Button>
-									) : (
-										<Button className="sm" onClick={() => act(() => manager.startWallet(w.id))}>
-											Start
-										</Button>
-									)}
-									{w.status !== 'stopped' && (
-										<Button className="sm" onClick={() => act(() => manager.stopWallet(w.id))}>
-											Stop
-										</Button>
-									)}
-									<Button
-										className="sm"
-										onClick={(e) => setModal({ type: 'delete', wallet: w, origin: clickOrigin(e) })}
-									>
-										Delete
-									</Button>
-								</div>
-							</m.div>
-						);
-					})}
-				</m.div>
-			)}
-		</Card>
+	const loading = !config || !wallets;
+	const real = (wallets || []).filter((w) => w.network === 'mainnet');
+	const tests = (wallets || []).filter((w) => w.network !== 'mainnet');
+	// Only what has answered is counted, and the line under the figure says how
+	// many that is: a stopped wallet's coins are there, and not known from here.
+	const counted = real.filter((w) => infos[w.id]);
+	const sum = (key) => counted.reduce((total, w) => total + (infos[w.id][key] || 0), 0);
+	const onchain = sum('onchainBalanceSats');
+	const lightning = sum('lightningBalanceSats');
+
+	const grid = (list) => (
+		<m.div className="wcards" variants={staggerContainer} initial="hidden" animate="show">
+			{list.map((w) => (
+				<WalletCard
+					key={w.id}
+					wallet={w}
+					info={infos[w.id]}
+					received={received[w.id]}
+					onOpen={openWallet}
+					onStart={(x) => act(() => manager.startWallet(x.id))}
+					onStop={(x) => act(() => manager.stopWallet(x.id))}
+					onDelete={(wallet, origin) => setDeleting({ wallet, origin })}
+				/>
+			))}
+		</m.div>
 	);
 
 	return (
-		<div className="container">
+		<div className="home">
+			<header className="home-bar">
+				<Brand />
+				<div className="home-bar-end">
+					<SearchButton wide />
+					<SettingsButton />
+					<ThemeButton />
+				</div>
+			</header>
+
 			{(wallets || [])
 				.filter((w) => w.status === 'running')
 				.map((w) => (
-					<ReceiveWatcher key={w.id} wallet={w} />
+					<ReceiveWatcher key={w.id} wallet={w} onReceive={() => setReceived((r) => ({ ...r, [w.id]: Date.now() }))} />
 				))}
-			{hasWallets && walletsCard}
-			<NewWallet config={config} wallets={wallets} onDone={refresh} onSeed={(s) => setModal(s)} onOpen={openWallet} />
-			{!hasWallets && walletsCard}
 
-			{modal?.type === 'seed' && (
-				<SeedModal name={modal.name} mnemonic={modal.mnemonic} onClose={() => setModal(null)} />
+			{loading ? (
+				<div className="home-loading">
+					<Skeleton height={120} width="60%" />
+					<div className="wcards">
+						<Skeleton height={210} />
+						<Skeleton height={210} />
+						<Skeleton height={210} />
+					</div>
+				</div>
+			) : wallets.length === 0 ? (
+				<FirstRun />
+			) : (
+				<>
+					<section className="home-hero" aria-label="Total balance">
+						<div className="home-total">
+							<div className="home-total-head">
+								<h1 className="figure-label">{real.length > 0 ? 'Total balance' : 'Your wallets'}</h1>
+								{real.length > 0 && (
+									<span>
+										{counted.length === real.length
+											? `${real.length} wallet${real.length === 1 ? '' : 's'}`
+											: counted.length === 0
+											? real.length === 1
+												? "Your wallet isn't running"
+												: 'None of your wallets are running'
+											: `${counted.length} of ${real.length} wallets, the rest aren't running`}
+									</span>
+								)}
+							</div>
+							{real.length > 0 && (
+								<>
+									<div className="figure">
+										<RollingNumber value={onchain + lightning} />
+										<span className="unit">sats</span>
+									</div>
+									<RailSplit onchain={onchain} lightning={lightning} />
+									<div className="rail-legend">
+										<span className="rail-key onchain">
+											On-chain <b>{fmtSats(onchain)}</b>
+										</span>
+										<span className="rail-key lightning">
+											Lightning <b>{fmtSats(lightning)}</b>
+										</span>
+									</div>
+								</>
+							)}
+						</div>
+						<Button variant="primary" className="lg" onClick={(e) => openNewWallet('create', e)}>
+							<Icon name="plus" stroke={2.2} /> New wallet
+						</Button>
+					</section>
+					{real.length > 0 && grid(real)}
+					{tests.length > 0 && (
+						<>
+							{real.length > 0 && <h2 className="home-section">Test networks</h2>}
+							{grid(tests)}
+						</>
+					)}
+				</>
 			)}
-			{modal?.type === 'delete' && (
+
+			{deleting && (
 				<DeleteModal
-					wallet={modal.wallet}
-					origin={modal.origin}
-					onClose={() => setModal(null)}
+					wallet={deleting.wallet}
+					origin={deleting.origin}
+					onClose={() => setDeleting(null)}
 					onDeleted={() => {
-						setModal(null);
+						setDeleting(null);
 						toast('Wallet deleted', 'success');
 						refresh();
 					}}
@@ -295,15 +433,49 @@ export default function WalletsPage() {
 	);
 }
 
+/**
+ * Creating or importing a wallet, start to finish in one dialog: the form,
+ * then the recovery phrase to write down, then the wallet itself.
+ */
+export function NewWalletFlow({ config, mode, origin, onClose, onOpen }) {
+	const [seed, setSeed] = useState(null); // { name, mnemonic, wallet } | null
+	const { data: wallets } = usePoll(() => manager.listWallets().catch(() => []), 0, []);
+	const finish = (wallet) => {
+		onClose();
+		if (wallet) onOpen(wallet);
+	};
+	return (
+		<Modal title={seed ? `Backup seed for "${seed.name}"` : 'New wallet'} onClose={onClose} origin={origin} wide>
+			<AnimatePresence mode="wait" initial={false}>
+				<m.div key={seed ? 'seed' : 'form'} {...viewMotion}>
+					{seed ? (
+						<SeedStep mnemonic={seed.mnemonic} onDone={() => finish(seed.wallet)} />
+					) : (
+						<NewWallet
+							config={config}
+							wallets={wallets}
+							initialTab={mode}
+							onDone={announceWallets}
+							onSeed={setSeed}
+							onOpen={finish}
+							onImported={finish}
+						/>
+					)}
+				</m.div>
+			</AnimatePresence>
+		</Modal>
+	);
+}
+
 function emptyElectrum(config) {
 	return config.defaultElectrum
 		? { ...config.defaultElectrum }
 		: { host: '', port: 50001, tls: false };
 }
 
-export function NewWallet({ config, onDone, onSeed, onOpen, wallets }) {
+export function NewWallet({ config, onDone, onSeed, onOpen, onImported, wallets, initialTab = 'create' }) {
 	const toast = useToast();
-	const [tab, setTab] = useState('create');
+	const [tab, setTab] = useState(initialTab);
 	const [lfbw, setLfbw] = useState({ ...EMPTY_LFBW });
 	const [name, setName] = useState('');
 	const [network, setNetwork] = useState(config.defaultNetwork);
@@ -383,7 +555,7 @@ export function NewWallet({ config, onDone, onSeed, onOpen, wallets }) {
 					...(asksFfor ? { ffor: fforBlock } : {}),
 					...(config.lfbwAvailable && !onchainOnly ? { lfbw: lfbwBody(lfbw) } : {})
 				});
-				onSeed({ type: 'seed', name: r.record.name, mnemonic: r.mnemonic });
+				onSeed({ name: r.record.name, mnemonic: r.mnemonic, wallet: r.record });
 			} else {
 				const r = await manager.importWallet({
 					name,
@@ -418,6 +590,7 @@ export function NewWallet({ config, onDone, onSeed, onOpen, wallets }) {
 			setMnemonic('');
 			setLfbw({ ...EMPTY_LFBW });
 			onDone();
+			if (tab === 'import') onImported?.();
 		} catch (e) {
 			if (e.code === 'ELECTRUM_WRONG_CHAIN') setChainError({ key: asked, error: e });
 			else toast(e.message, 'error');
@@ -427,7 +600,7 @@ export function NewWallet({ config, onDone, onSeed, onOpen, wallets }) {
 	};
 
 	return (
-		<Card>
+		<div className="new-wallet">
 			<Segmented
 				id="new-wallet"
 				value={tab}
@@ -555,28 +728,26 @@ export function NewWallet({ config, onDone, onSeed, onOpen, wallets }) {
 					{blocked}
 				</div>
 			)}
-			<Button
-				variant="primary"
-				busy={busy}
-				onClick={() => submit()}
-				disabled={!!blocked}
-			>
+			<Button variant="primary" className="lg" busy={busy} onClick={() => submit()} disabled={!!blocked}>
 				{tab === 'create' ? 'Create wallet' : 'Import wallet'}
 			</Button>
-		</Card>
+		</div>
 	);
 }
 
-function SeedModal({ name, mnemonic, onClose }) {
+function SeedStep({ mnemonic, onDone }) {
 	const toast = useToast();
 	return (
-		<Modal title={`Backup seed for "${name}"`} onClose={onClose}>
+		<>
 			<div className="error-note">
 				Write these words down in order and keep them offline. Anyone with this phrase can spend
 				your funds. You can show it again later from Edit on the wallet's page.
 			</div>
 			<SeedWords mnemonic={mnemonic} />
 			<div className="center-actions">
+				<Button variant="primary" onClick={onDone}>
+					I have saved it
+				</Button>
 				<Button
 					onClick={async () => {
 						const ok = await copy(mnemonic);
@@ -585,11 +756,8 @@ function SeedModal({ name, mnemonic, onClose }) {
 				>
 					Copy phrase
 				</Button>
-				<Button variant="primary" onClick={onClose}>
-					I have saved it
-				</Button>
 			</div>
-		</Modal>
+		</>
 	);
 }
 

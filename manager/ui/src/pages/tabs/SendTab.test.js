@@ -102,7 +102,7 @@ function stubApi({ channels = [], decodedOffer, offerDecodeError, sendError } = 
 	};
 }
 
-async function mountSend(api, { channelCount = 0 } = {}) {
+async function mountSend(api, { channelCount = 0, ...props } = {}) {
 	return render(ToastProvider, {
 		children: createElement(SendTab, {
 			id: 'w1',
@@ -110,7 +110,8 @@ async function mountSend(api, { channelCount = 0 } = {}) {
 			info: { onchainBalanceSats: BALANCE, channelCount },
 			rec: { network: 'mainnet' },
 			tick: 0,
-			bump: () => {}
+			bump: () => {},
+			...props
 		})
 	});
 }
@@ -1175,4 +1176,21 @@ test('a request with no Lightning half pasted into the Lightning box moves to th
 	} finally {
 		await view.unmount();
 	}
+});
+
+test('a payment pasted into the search box arrives on Send filled in, once', async () => {
+	const api = stubApi();
+	const went = [];
+	const view = await mountSend(api, {
+		route: { state: { pay: `bitcoin:${ADDR}?amount=0.00025` } },
+		go: (...args) => went.push(args)
+	});
+	await settle(50);
+	assert.equal(view.$('input[placeholder^="bc1"]').value, ADDR);
+	assert.equal(view.$('.amount-input').value.replace(/,/g, ''), '25000');
+	// The request is dropped from the address, so a reload does not fill the
+	// form again, and nothing is sent by arriving.
+	assert.deepEqual(went, [['send', { replace: true }]]);
+	assert.ok(!api.calls.some(([method, path]) => method === 'POST' && path === '/send'));
+	await view.unmount();
 });

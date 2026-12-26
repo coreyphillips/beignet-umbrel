@@ -23,7 +23,7 @@ import { channelSendableSats } from '../../lib/sendable.js';
  */
 export default function ToolsTab({ id, api, rec, bump, lastReceive }) {
 	return (
-		<div className="grid cols-2">
+		<div className="grid cols-2 tools">
 			<SignCard api={api} />
 			<VerifyCard api={api} />
 			<LnurlCard id={id} api={api} rec={rec} bump={bump} lastReceive={lastReceive} />

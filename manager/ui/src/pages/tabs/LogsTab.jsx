@@ -128,7 +128,7 @@ export default function LogsTab({ id, tick }) {
 			)}
 
 			<Card
-				title="Logs"
+				title="Daemon output"
 				actions={
 					<>
 						<Button className="sm" onClick={copyAll} disabled={shown.length === 0}>

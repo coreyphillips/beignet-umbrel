@@ -487,8 +487,38 @@ function OpenChannelModal({ id, api, rec, origin, onClose, onDone }) {
 		}
 	};
 
+	// The outcome sits with the buttons, below the part that scrolls: a refusal
+	// has to be seen by whoever pressed the button, wherever the form is.
+	const foot = (
+		<>
+			{status && (
+				<div className="info-note" role="status">
+					{status} This can take a minute. The channel is not open until the funding
+					transaction is broadcast.
+				</div>
+			)}
+			{error && (
+				<div className="error-note" role="alert">
+					{error}
+					<div style={{ marginTop: 6, opacity: 0.85 }}>
+						The full daemon output is in the <strong>Logs</strong> tab.
+					</div>
+				</div>
+			)}
+			<Button
+				variant="primary"
+				busy={busy}
+				onClick={open}
+				disabled={!pubkey || !host || amountNum <= 0 || overBalance || pushTooBig}
+			>
+				Connect &amp; open
+			</Button>
+			<Button onClick={onClose}>{error ? 'Close' : 'Cancel'}</Button>
+		</>
+	);
+
 	return (
-		<Modal title="Open channel" onClose={onClose} origin={origin}>
+		<Modal title="Open channel" onClose={onClose} origin={origin} foot={foot}>
 			<div className="wallet-meta" style={{ marginBottom: 12 }}>
 				On-chain available: {fmtSats(balance)}
 			</div>
@@ -611,31 +641,6 @@ function OpenChannelModal({ id, api, rec, origin, onClose, onDone }) {
 					Many nodes reject channels under {fmtSats(COMMON_MIN_CHANNEL_SATS)}.
 				</div>
 			)}
-			{status && (
-				<div className="info-note" style={{ marginBottom: 12 }}>
-					{status} This can take a minute. The channel is not open until the funding
-					transaction is broadcast.
-				</div>
-			)}
-			{error && (
-				<div className="error-note" style={{ marginBottom: 12 }}>
-					{error}
-					<div style={{ marginTop: 6, opacity: 0.85 }}>
-						The full daemon output is in the <strong>Logs</strong> tab.
-					</div>
-				</div>
-			)}
-			<div className="center-actions">
-				<Button
-					variant="primary"
-					busy={busy}
-					onClick={open}
-					disabled={!pubkey || !host || amountNum <= 0 || overBalance || pushTooBig}
-				>
-					Connect &amp; open
-				</Button>
-				<Button onClick={onClose}>{error ? 'Close' : 'Cancel'}</Button>
-			</div>
 		</Modal>
 	);
 }

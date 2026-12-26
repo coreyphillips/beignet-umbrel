@@ -52,14 +52,14 @@
 
 /* No ID yet, so no face: a mint still being written, or "another asset". */
 .asset-avatar.seedling {
-	background: var(--glass-inner);
+	background: var(--fill);
 	box-shadow: none;
-	border: 1.5px dashed var(--glass-border-bright);
+	border: 1.5px dashed var(--line-strong);
 }
 
 /* The moment a mint becomes an asset. */
 .asset-avatar.ready {
-	animation: avatar-ready 900ms var(--ease-out-expo) 1;
+	animation: avatar-ready 900ms var(--ease-enter) 1;
 }
 
 /* ---------- Amounts ---------- */
@@ -75,7 +75,7 @@
 	font-size: max(0.72em, 11px);
 	font-weight: 550;
 	letter-spacing: 0;
-	color: var(--muted);
+	color: var(--ink-2);
 }
 
 .asset-cell {
@@ -152,14 +152,14 @@
 
 .detail-hint {
 	margin-left: 10px;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 12.5px;
 }
 
 /* A disclosure inside a card: the summary reads as a quiet link. */
 .asset-details > summary {
 	cursor: pointer;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 13px;
 	list-style-position: inside;
 	transition: color var(--dur-fast) ease;
@@ -167,11 +167,11 @@
 
 .asset-details > summary:hover,
 .asset-details[open] > summary {
-	color: var(--text);
+	color: var(--ink);
 }
 
 .asset-details > summary:focus-visible {
-	outline: 2px solid var(--accent);
+	outline: 2px solid var(--dough);
 	outline-offset: 3px;
 	border-radius: 4px;
 }
@@ -187,11 +187,10 @@
 
 .asset-section {
 	margin: 20px 0 12px;
-	color: var(--faint);
+	color: var(--ink-3);
 	font-size: 11px;
 	font-weight: 550;
-	text-transform: uppercase;
-	letter-spacing: 0.09em;
+	letter-spacing: 0;
 }
 
 /* ---------- Holdings ---------- */
@@ -209,27 +208,27 @@
 	gap: 14px;
 	min-height: 64px;
 	padding: 12px 16px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 	color: inherit;
 	text-decoration: none;
 	transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease,
-		transform var(--dur-fast) ease, box-shadow var(--dur-med) ease;
+		transform var(--dur-fast) ease, box-shadow var(--dur-enter) ease;
 }
 
 .asset-row:hover {
-	border-color: rgba(247, 147, 26, 0.35);
-	background: var(--glass-inner-2);
+	border-color: var(--dough-edge);
+	background: var(--fill-2);
 	transform: translateY(-1px);
-	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+	box-shadow: var(--shadow-2);
 }
 
 .asset-row:focus-visible,
 .asset-tile:focus-visible,
 .choice:focus-visible,
 .asset-chip:focus-visible {
-	outline: 2px solid var(--accent);
+	outline: 2px solid var(--dough);
 	outline-offset: 2px;
 }
 
@@ -251,7 +250,7 @@
 }
 
 .asset-id {
-	color: var(--faint);
+	color: var(--ink-3);
 	font-size: 12px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -291,7 +290,7 @@
 }
 
 .asset-balance-sub {
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 12px;
 	font-weight: 400;
 	letter-spacing: 0;
@@ -312,8 +311,8 @@
 	padding: 16px 12px 14px;
 	min-width: 0;
 	text-align: center;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 	color: inherit;
 	text-decoration: none;
@@ -322,8 +321,8 @@
 }
 
 .asset-tile:hover {
-	border-color: rgba(247, 147, 26, 0.35);
-	background: var(--glass-inner-2);
+	border-color: var(--dough-edge);
+	background: var(--fill-2);
 	transform: translateY(-1px);
 }
 
@@ -347,7 +346,7 @@
 .asset-card-foot {
 	margin-top: 16px;
 	padding-top: 14px;
-	border-top: 1px solid var(--hairline);
+	border-top: 1px solid var(--line-soft);
 	display: grid;
 	gap: 8px;
 }
@@ -367,8 +366,8 @@
 
 .progress-item {
 	padding: 14px 16px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 }
 
@@ -415,7 +414,7 @@
 
 /* Three faces overlapping, the middle one forward. */
 .asset-empty-faces .asset-avatar {
-	box-shadow: 0 0 0 3px var(--bg-deep), 0 10px 26px rgba(0, 0, 0, 0.35);
+	box-shadow: 0 0 0 3px var(--bg), var(--shadow-2);
 }
 
 .asset-empty-faces .asset-avatar:first-child {
@@ -444,7 +443,7 @@
 	max-width: 520px;
 	margin: 8px auto 22px;
 	text-align: center;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 14px;
 	line-height: 1.55;
 }
@@ -465,16 +464,16 @@
 	font: inherit;
 	color: inherit;
 	cursor: pointer;
-	background: var(--glass-inner);
-	border: 1px solid var(--glass-border);
+	background: var(--fill);
+	border: 1px solid var(--line);
 	border-radius: var(--r-md);
 	transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease,
 		transform var(--dur-fast) ease;
 }
 
 .choice:hover {
-	border-color: rgba(247, 147, 26, 0.5);
-	background: var(--glass-inner-2);
+	border-color: var(--dough-edge);
+	background: var(--fill-2);
 	transform: translateY(-1px);
 }
 
@@ -486,22 +485,21 @@
 
 .choice-title::after {
 	content: ' →';
-	color: var(--accent);
+	color: var(--dough);
 }
 
 .choice-body {
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 13px;
 	line-height: 1.5;
 }
 
 .asset-empty-sub {
 	margin: 26px 0 0;
-	color: var(--faint);
+	color: var(--ink-3);
 	font-size: 11px;
 	font-weight: 550;
-	text-transform: uppercase;
-	letter-spacing: 0.09em;
+	letter-spacing: 0;
 }
 
 /* ---------- The host is not up ---------- */
@@ -530,7 +528,7 @@
 .asset-notice-body {
 	max-width: 520px;
 	margin: 8px 0 0;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 14px;
 	line-height: 1.55;
 }
@@ -541,18 +539,17 @@
 	margin: 18px 0 0;
 	padding: 12px 16px;
 	text-align: left;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 }
 
 .asset-notice-reason dt {
 	margin-bottom: 4px;
-	color: var(--faint);
+	color: var(--ink-3);
 	font-size: 11px;
 	font-weight: 550;
-	text-transform: uppercase;
-	letter-spacing: 0.09em;
+	letter-spacing: 0;
 }
 
 .asset-notice-reason dd {
@@ -565,7 +562,7 @@
 .asset-notice-foot {
 	max-width: 520px;
 	margin: 14px 0 0;
-	color: var(--faint);
+	color: var(--ink-3);
 	font-size: 12.5px;
 	line-height: 1.5;
 }
@@ -586,7 +583,7 @@
 	height: 4px;
 	margin-top: 18px;
 	border-radius: var(--r-full);
-	background: var(--glass-inner-2);
+	background: var(--fill-2);
 	overflow: hidden;
 }
 
@@ -594,8 +591,8 @@
 	display: block;
 	height: 100%;
 	border-radius: inherit;
-	background: var(--accent);
-	transition: width 600ms var(--ease-out-expo);
+	background: var(--dough);
+	transition: width 600ms var(--ease-enter);
 }
 
 @keyframes notice-breathe {
@@ -618,7 +615,21 @@
 .asset-head {
 	display: flex;
 	align-items: flex-start;
-	gap: 20px;
+	gap: 24px;
+	margin: 12px 0 28px;
+}
+
+.asset-head .wallet-title {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 6px;
+}
+
+.asset-head .wallet-title h2 {
+	margin: 0 6px 0 0;
+	font-size: 28px;
 }
 
 .asset-head-main {
@@ -631,7 +642,7 @@
 }
 
 .asset-head-id {
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 13px;
 }
 
@@ -657,11 +668,10 @@
 	margin-top: 16px;
 }
 
-/* On-chain is the neutral segment: it is not Lightning liquidity, so it does
-   not take either of the liquidity bar's colours. */
+/* The same two rails as everywhere else: on-chain in dough, Lightning in bloom. */
 .asset-where .where-onchain {
-	background: var(--glass-border-bright);
-	transition: width 600ms var(--ease-out-expo);
+	background: var(--dough-solid);
+	transition: width 600ms var(--ease-enter);
 }
 
 .where-legend {
@@ -669,7 +679,7 @@
 	flex-wrap: wrap;
 	gap: 6px 16px;
 	margin-top: 8px;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 12px;
 }
 
@@ -683,15 +693,15 @@
 }
 
 .swatch.onchain {
-	background: var(--glass-border-bright);
+	background: var(--dough-solid);
 }
 
 .swatch.out {
-	background: var(--accent);
+	background: var(--bloom-solid);
 }
 
 .swatch.in {
-	background: var(--blue);
+	background: var(--bloom-edge);
 }
 
 .where-stats {
@@ -747,8 +757,8 @@ pre.asset-meta {
 .asset-transfer-steps {
 	margin-bottom: 14px;
 	padding: 14px 16px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 }
 
@@ -789,23 +799,23 @@ pre.asset-meta {
 	font: inherit;
 	font-size: 13px;
 	font-weight: 550;
-	color: var(--muted);
+	color: var(--ink-2);
 	cursor: pointer;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-full);
 	transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .asset-chip:hover {
-	color: var(--text);
-	background: var(--glass-inner-2);
+	color: var(--ink);
+	background: var(--fill-2);
 }
 
 .asset-chip.active {
-	color: var(--text);
-	background: var(--accent-dim);
-	border-color: rgba(247, 147, 26, 0.55);
+	color: var(--ink);
+	background: var(--dough-tint);
+	border-color: var(--dough-edge);
 }
 
 .asset-chip-name {
@@ -840,8 +850,8 @@ pre.asset-meta {
 	align-items: center;
 	gap: 12px;
 	padding: 10px 12px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-sm);
 }
 
@@ -887,20 +897,20 @@ pre.asset-meta {
 	gap: 2px;
 	padding: 10px 12px;
 	font-size: 14px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-sm);
 	overflow: hidden;
 	white-space: nowrap;
 }
 
 .tap-address-gap {
-	color: var(--faint);
+	color: var(--ink-3);
 	padding: 0 4px;
 }
 
 .tap-address-tail {
-	color: var(--accent-2);
+	color: var(--dough);
 	font-weight: 650;
 }
 
@@ -928,8 +938,8 @@ pre.asset-meta {
 .asset-preview {
 	margin-bottom: 14px;
 	padding: 14px 16px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 }
 
@@ -957,7 +967,7 @@ pre.asset-meta {
 }
 
 .asset-preview .asset-name + .asset-preview-amount {
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 14px;
 	font-weight: 500;
 	letter-spacing: 0;
@@ -971,7 +981,7 @@ pre.asset-meta {
 .asset-preview .kv td:first-child,
 .mint-cost td:first-child {
 	padding-right: 12px;
-	color: var(--muted);
+	color: var(--ink-2);
 	white-space: nowrap;
 	vertical-align: top;
 }
@@ -979,7 +989,7 @@ pre.asset-meta {
 /* The small print of a figure, on a line of its own under it. */
 .kv-sub {
 	display: block;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 12px;
 }
 
@@ -1067,8 +1077,8 @@ pre.asset-meta {
 	align-items: center;
 	gap: 10px;
 	padding: 8px 8px 8px 12px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-sm);
 }
 
@@ -1135,7 +1145,7 @@ pre.asset-meta {
 .radio-sub {
 	display: block;
 	margin-top: 2px;
-	color: var(--muted);
+	color: var(--ink-2);
 	font-size: 12px;
 	line-height: 1.45;
 }
@@ -1158,11 +1168,11 @@ pre.asset-meta {
 
 /* ---------- Light theme ---------- */
 :root[data-theme='light'] .asset-row:hover {
-	box-shadow: 0 6px 24px rgba(35, 45, 80, 0.12);
+	box-shadow: var(--shadow-2);
 }
 
 :root[data-theme='light'] .asset-empty-faces .asset-avatar {
-	box-shadow: 0 0 0 3px #ffffff, 0 10px 26px rgba(35, 45, 80, 0.16);
+	box-shadow: 0 0 0 3px var(--bg), var(--shadow-2);
 }
 
 :root[data-theme='light'] .asset-avatar {
@@ -1174,7 +1184,7 @@ pre.asset-meta {
 }
 
 :root[data-theme='light'] .tap-address-tail {
-	color: #a85d00;
+	color: var(--dough);
 }
 
 /* ---------- Narrower ---------- */
@@ -1272,7 +1282,7 @@ pre.asset-meta {
 		align-items: center;
 		gap: 6px 12px;
 		padding: 12px 4px;
-		border-bottom: 1px solid var(--hairline);
+		border-bottom: 1px solid var(--line-soft);
 	}
 
 	.asset-table tr:last-child {
@@ -1292,7 +1302,7 @@ pre.asset-meta {
 	}
 
 	.asset-table td:nth-child(n + 3) {
-		color: var(--muted);
+		color: var(--ink-2);
 		font-size: 12px;
 	}
 
@@ -1315,8 +1325,8 @@ pre.asset-meta {
 
 .asset-channel {
 	padding: 14px 16px;
-	background: var(--glass-inner);
-	border: 1px solid var(--hairline);
+	background: var(--fill);
+	border: 1px solid var(--line-soft);
 	border-radius: var(--r-md);
 }
 
@@ -1364,7 +1374,7 @@ pre.asset-meta {
 }
 
 .asset-channel-sides .side-word {
-	color: var(--muted);
+	color: var(--ink-2);
 	font-weight: 500;
 }
 
@@ -1399,7 +1409,7 @@ pre.asset-meta {
 }
 
 .asset-channel-issuance .side-word {
-	color: var(--muted);
+	color: var(--ink-2);
 	font-weight: 500;
 }
 
@@ -1409,7 +1419,7 @@ pre.asset-meta {
 	gap: 12px 20px;
 	margin: 14px 0 0;
 	padding-top: 12px;
-	border-top: 1px solid var(--hairline);
+	border-top: 1px solid var(--line-soft);
 }
 
 .asset-channel-facts > div {
@@ -1417,11 +1427,10 @@ pre.asset-meta {
 }
 
 .asset-channel-facts dt {
-	color: var(--faint);
+	color: var(--ink-3);
 	font-size: 11px;
 	font-weight: 550;
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
+	letter-spacing: 0;
 }
 
 .asset-channel-facts dd {
@@ -1437,7 +1446,7 @@ pre.asset-meta {
 	margin-top: 2px;
 	font-size: 12px;
 	font-weight: 450;
-	color: var(--muted);
+	color: var(--ink-2);
 }
 
 .asset-channel > .field-hint {
@@ -1525,9 +1534,9 @@ pre.asset-meta {
 	flex: none;
 	width: 56px;
 	height: 56px;
-	color: var(--accent);
-	background: var(--accent-dim);
-	border: 1px solid var(--accent-glow);
+	color: var(--dough);
+	background: var(--dough-tint);
+	border: 1px solid var(--dough-edge);
 	border-radius: 50%;
 }
 
@@ -1571,7 +1580,7 @@ pre.asset-meta {
 
 .asset-pay-facts td:first-child {
 	padding-right: 18px;
-	color: var(--muted);
+	color: var(--ink-2);
 	white-space: nowrap;
 }
 
@@ -1584,7 +1593,7 @@ pre.asset-meta {
 }
 
 :root[data-theme='light'] .asset-channel {
-	background: rgba(255, 255, 255, 0.5);
+	background: var(--fill);
 }
 
 @media (max-width: 480px) {
@@ -1620,13 +1629,13 @@ pre.asset-meta {
    ended is not known. It takes the blue of something said, not the green
    of something done. */
 .paid-receipt.noted {
-	border-color: rgba(110, 168, 255, 0.3);
-	background: rgba(110, 168, 255, 0.06);
+	border-color: var(--bloom-edge);
+	background: var(--bloom-tint);
 }
 
 .paid-receipt.noted .paid-check,
 .paid-receipt.noted .paid-title {
-	color: #bcd4ff;
+	color: var(--bloom);
 }
 
 .paid-receipt.noted .paid-check {
@@ -1635,7 +1644,7 @@ pre.asset-meta {
 
 :root[data-theme='light'] .paid-receipt.noted .paid-check,
 :root[data-theme='light'] .paid-receipt.noted .paid-title {
-	color: #2b579a;
+	color: var(--bloom);
 }
 
 .paid-receipt.noted .info-note {

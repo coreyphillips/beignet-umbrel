@@ -1,6 +1,6 @@
 import { irohBody } from '../lib/iroh.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { manager, walletApi } from '../api.js';
 import { usePoll } from '../hooks/usePoll.js';
@@ -8,7 +8,12 @@ import { useSSE } from '../hooks/useSSE.js';
 import { useAssetSummary } from '../hooks/useAssets.js';
 import { describeReceive, useReceiveWatch } from '../hooks/useReceiveWatch.js';
 import { useToast } from '../components/Toast.jsx';
-import { AnimatedNumber, Badge, Button, CopyText, Field, Help, Modal, Skeleton } from '../components/ui.jsx';
+import { Badge, Button, CopyText, Field, Help, Modal, Skeleton } from '../components/ui.jsx';
+import Icon from '../components/Icon.jsx';
+import WalletGlyph from '../components/WalletGlyph.jsx';
+import { Side } from '../components/shell/Shell.jsx';
+import { WalletSide, WalletTabBar, WalletTopBar } from '../components/shell/WalletNav.jsx';
+import { viewMotion } from '../lib/motion.js';
 import ElectrumFields, { electrumBody } from '../components/ElectrumFields.jsx';
 import { ChainMismatchNote, chainKey } from '../components/ElectrumStatus.jsx';
 import RecoveryModeField from '../components/RecoveryModeField.jsx';
@@ -21,6 +26,7 @@ import RestorePanel, { readRestoreMarker } from '../components/RestorePanel.jsx'
 import CapsuleRestoreCard, { AutoApplySkipped } from '../components/CapsuleRestoreCard.jsx';
 import FforReturnPanel from '../components/FforReturnPanel.jsx';
 import FforSettleField from '../components/FforSettleField.jsx';
+import Sections, { Section } from '../components/Sections.jsx';
 import RecoveryPhraseModal from '../components/RecoveryPhraseModal.jsx';
 import { currentEpoch, describeEpoch } from '../lib/ffor.js';
 import { shortId } from '../lib/format.js';
@@ -94,6 +100,8 @@ export function tabsFor({ simple, onchainOnly, assetsOffered, assetsHeld }) {
 			: TABS
 	).filter(([key]) => key !== 'assets' || assetsOffered);
 }
+// Something being done rather than somewhere to look around: one narrow column.
+const FLOWS = ['send', 'receive'];
 const ADVANCED_KEY = 'beignet-lfbw-advanced';
 
 /** Whether the edit form points the wallet at a different primary than its record holds. */
@@ -224,7 +232,7 @@ export default function WalletPage() {
 	}, [leavingRestore, running, bump]);
 	const showRestore = restoreHold || (running && restoreMarker);
 	const [config, setConfig] = useState(null);
-	const [editing, setEditing] = useState(null); // click origin or null
+	const [editing, setEditing] = useState(false);
 	useEffect(() => {
 		manager.config().then(setConfig).catch(() => {});
 	}, []);
@@ -326,6 +334,11 @@ export default function WalletPage() {
 		? describeEpoch(liveEpoch, info?.blockHeight || 0, (fforChannels || []).find((c) => c.channelId === liveEpoch.channelId) || null)
 		: null;
 
+	// A checkpoint a peer returned, from the status or from what the wallet's own apply said of it.
+	const checkpoint = running
+		? capsuleOffer(recovery, info, autoHeard && autoHeard.wallet === rec?.id ? autoHeard.said : null)
+		: null;
+
 	const isLfbw = !!rec?.lfbw?.enabled;
 	const simple = isLfbw && !advanced;
 	const tabs = tabsFor({ simple, onchainOnly: !!rec?.onchainOnly, assetsOffered: assetsTabShown, assetsHeld });
@@ -360,178 +373,130 @@ export default function WalletPage() {
 		[id, navigate]
 	);
 
+	const label = tabs.find(([key]) => key === (tabs.some((t) => t[0] === tab) ? tab : 'overview'))?.[1];
+	const edit = () => setEditing(true);
+	const start = async () => {
+		try {
+			await manager.startWallet(id);
+			toast('Starting…', 'info');
+			refreshRec();
+		} catch (e) {
+			toast(e.message, 'error');
+		}
+	};
+	const nav = {
+		id,
+		tab: tabs.some((t) => t[0] === tab) ? tab : 'overview',
+		tabs,
+		assetsBusy,
+		rawApi: !simple,
+		view: isLfbw ? { advanced, toggle: toggleAdvanced } : null,
+		onEdit: rec ? edit : null
+	};
+	// The tabs are there once the wallet has a node to ask, and not while a
+	// restore has the page.
+	const live = running && !showRestore;
+
 	return (
-		<div className="container">
-			<Link to="/" className="back-link">
-				← All wallets
-			</Link>
+		<div className="wallet-page">
+			<Side>
+				<WalletSide {...nav} rec={rec} live={live} status={<NodeLine info={info} health={health} rec={rec} running={running} />} />
+			</Side>
+			<WalletTopBar rec={rec} />
 
-			<m.div layoutId={`wallet-card-${id}`} className="whead">
-				<div className="wallet-title">
-					<m.div layoutId={`wallet-name-${id}`}>
-						<h2>{rec?.name || 'Wallet'}</h2>
-					</m.div>
-					{rec && (
-						<m.span layoutId={`wallet-status-${id}`}>
-							<Badge tone={running ? 'green' : rec.status === 'stopped' ? 'muted' : 'yellow'}>
-								<span className="dot" />
-								{rec.status}
-							</Badge>
-						</m.span>
-					)}
-					{rec && <Badge tone="blue">{rec.network}</Badge>}
-					{rec?.onchainOnly && <Badge tone="muted">on-chain only</Badge>}
-					{isLfbw && <Badge tone="blue">lightning first</Badge>}
-					{rec?.lfbwDependents?.length > 0 && (
-						<Badge tone="muted">
-							primary for {rec.lfbwDependents.length}
-						</Badge>
-					)}
-					{health && (
-						<Badge tone={health.electrumConnected ? 'green' : 'red'}>
-							{health.electrumConnected ? 'electrum ok' : 'electrum down'}
-						</Badge>
-					)}
-					{backup?.degraded && !rec?.onchainOnly && (
-						<Badge tone={backup.tone}>{backup.tier}</Badge>
-					)}
-					{epochBadge && epochBadge.state === 'ACTIVE' && !epochBadge.mismatch && !epochBadge.enforced && (
-						<Badge tone="green">receiving offline</Badge>
-					)}
-					{epochBadge && epochBadge.enforced && <Badge tone="yellow">enforced on-chain</Badge>}
-					{(rec?.fforEnforce || (epochBadge && epochBadge.mismatch && !epochBadge.enforced)) && (
-						<Badge tone="red">enforce on-chain</Badge>
-					)}
-					<Button className="sm" onClick={(e) => setEditing({ x: e.clientX, y: e.clientY })}>
-						Edit
-					</Button>
-				</div>
-				<div className="wallet-meta">
-					{info ? (
-						<>
-							{simple ? (
-								// One balance: a lightning-first wallet does not present its
-								// two rails as two figures, the arriving part is said on its
-								// Overview instead.
-								<>
-									<AnimatedNumber
-										value={(info.onchainBalanceSats || 0) + (info.lightningBalanceSats || 0)}
-										suffix=" sats"
-									/>{' '}
-									·{' '}
-								</>
-							) : (
-								<>
-									<AnimatedNumber value={info.onchainBalanceSats} suffix=" sats" /> on-chain ·{' '}
-									{!rec?.onchainOnly && (
-										<>
-											<AnimatedNumber value={info.lightningBalanceSats} suffix=" sats" /> lightning ·{' '}
-										</>
-									)}
-								</>
-							)}
-							node <CopyText value={info.nodeId} label={shortId(info.nodeId)} /> · height{' '}
-							{info.blockHeight}
-						</>
-					) : rec?.electrum ? (
-						`electrum ${rec.electrum.host}:${rec.electrum.port}`
-					) : (
-						'Loading…'
-					)}
-				</div>
-			</m.div>
+			<div className={`page${FLOWS.includes(nav.tab) && live ? ' flow' : ''}`}>
+				<header className="page-head">
+					<h1>{live ? label : rec?.name || 'Wallet'}</h1>
+					<div className="page-chips">
+						{/* What is ordinary goes unsaid (the sidebar has the wallet, its
+						    status and its node). A chip here is something this wallet is
+						    that others are not, or something to act on. */}
+						{rec && rec.network !== 'mainnet' && <Badge tone="muted">{rec.network}</Badge>}
+						{nav.tab === 'overview' && (
+							<>
+								{rec?.onchainOnly && <Badge tone="muted">on-chain only</Badge>}
+								{isLfbw && <Badge tone="blue">lightning first</Badge>}
+								{rec?.lfbwDependents?.length > 0 && <Badge tone="muted">primary for {rec.lfbwDependents.length}</Badge>}
+							</>
+						)}
+						{health && !health.electrumConnected && <Badge tone="red">electrum down</Badge>}
+						{backup?.degraded && !rec?.onchainOnly && <Badge tone={backup.tone}>{backup.tier}</Badge>}
+						{epochBadge && epochBadge.state === 'ACTIVE' && !epochBadge.mismatch && !epochBadge.enforced && (
+							<Badge tone="green">receiving offline</Badge>
+						)}
+						{epochBadge && epochBadge.enforced && <Badge tone="yellow">enforced on-chain</Badge>}
+						{(rec?.fforEnforce || (epochBadge && epochBadge.mismatch && !epochBadge.enforced)) && (
+							<Badge tone="red">enforce on-chain</Badge>
+						)}
+					</div>
+				</header>
 
-			{/* Why the wallet is not running, while it retries and once it has
-			    stopped. A refusal the manager words itself (it has a code) is a
-			    whole sentence; anything else is what the daemon printed. */}
-			{rec?.lastStartError && (rec.status === 'restarting' || rec.status === 'stopped') && (
-				<div
-					className="error-note"
-					role="alert"
-					data-testid="wallet-start-error"
-					data-code={rec.lastStartError.code || undefined}
-					style={{ marginBottom: 14 }}
-				>
-					{rec.status === 'restarting'
-						? `The wallet's last start failed and it is retrying: ${rec.lastStartError.message}`
-						: rec.lastStartError.code
+				{/* Why the wallet is not running, while it retries and once it has
+				    stopped. A refusal the manager words itself (it has a code) is a
+				    whole sentence; anything else is what the daemon printed. */}
+				{rec?.lastStartError && (rec.status === 'restarting' || rec.status === 'stopped') && (
+					<div
+						className="error-note"
+						role="alert"
+						data-testid="wallet-start-error"
+						data-code={rec.lastStartError.code || undefined}
+					>
+						{rec.status === 'restarting'
+							? `The wallet's last start failed and it is retrying: ${rec.lastStartError.message}`
+							: rec.lastStartError.code
 							? rec.lastStartError.message
 							: `The wallet's last start failed: ${rec.lastStartError.message}`}
-				</div>
-			)}
-
-			{showRestore ? (
-				<RestorePanel
-					id={id}
-					api={api}
-					rec={rec}
-					tick={tick}
-					onStarted={() => setRestoreMarker(true)}
-					onDone={(landed) => {
-						if (landed && !running) {
-							setLeavingRestore(true);
-							refreshRec();
-							return;
-						}
-						setRestoreMarker(false);
-						if (!running) navigate('/');
-						else bump();
-					}}
-				/>
-			) : !running ? (
-				<div className="card">
-					<div className="empty">
-						This wallet is not running.
-						<div className="center-actions" style={{ justifyContent: 'center' }}>
-							<Button
-								variant="primary"
-								onClick={async () => {
-									try {
-										await manager.startWallet(id);
-										toast('Starting…', 'info');
-										refreshRec();
-									} catch (e) {
-										toast(e.message, 'error');
-									}
-								}}
-							>
-								Start wallet
-							</Button>
-							<Button onClick={() => navigate('/')}>Back</Button>
-						</div>
 					</div>
-				</div>
-			) : (
-				<div className="wallet-layout">
-					<ResumeBanner recovery={recovery} />
-					{fforOn && (
-						<FforReturnPanel
-							id={id}
-							api={api}
-							rec={rec}
-							onChanged={() => {
+				)}
+
+				{showRestore ? (
+					<RestorePanel
+						id={id}
+						api={api}
+						rec={rec}
+						tick={tick}
+						onStarted={() => setRestoreMarker(true)}
+						onDone={(landed) => {
+							if (landed && !running) {
+								setLeavingRestore(true);
 								refreshRec();
-								bump();
-							}}
-						/>
-					)}
-					{autoApplyState(recovery)?.skipped.length > 0 && autoSkippedRead !== rec?.id && (
-						<div style={{ gridColumn: '1 / -1', marginBottom: 14 }}>
+								return;
+							}
+							setRestoreMarker(false);
+							if (!running) navigate('/');
+							else bump();
+						}}
+					/>
+				) : !running ? (
+					<NotRunning rec={rec} onStart={start} onBack={() => navigate('/')} />
+				) : (
+					<>
+						<ResumeBanner recovery={recovery} />
+						{fforOn && (
+							<FforReturnPanel
+								id={id}
+								api={api}
+								rec={rec}
+								onChanged={() => {
+									refreshRec();
+									bump();
+								}}
+							/>
+						)}
+						{autoApplyState(recovery)?.skipped.length > 0 && autoSkippedRead !== rec?.id && (
 							<AutoApplySkipped channels={autoApplyState(recovery).skipped} onDismiss={() => setAutoSkippedRead(rec?.id)} />
-						</div>
-					)}
-					{(capsuleOffer(recovery, info, autoHeard && autoHeard.wallet === rec?.id ? autoHeard.said : null) || (capsuleKept && capsuleKept.wallet === rec?.id)) && (
-						<div style={{ gridColumn: '1 / -1', marginBottom: 14 }}>
+						)}
+						{(checkpoint || (capsuleKept && capsuleKept.wallet === rec?.id)) && (
 							<CapsuleRestoreCard
 								api={api}
-								offer={capsuleOffer(recovery, info, autoHeard && autoHeard.wallet === rec?.id ? autoHeard.said : null) || capsuleKept.offer}
+								offer={checkpoint || capsuleKept.offer}
 								restored={capsuleKept && capsuleKept.wallet === rec?.id ? capsuleKept.result : null}
 								onRestored={(r) => {
 									toast('Checkpoint restored', 'success');
 									// The offer goes with the restore. What the restore left out stays on the page until it has been read.
 									// So does what a backup-only checkpoint skipped.
 									if (r && ((Array.isArray(r.omittedAssetChannels) && r.omittedAssetChannels.length > 0) || skippedAssetChannels(r).length > 0)) {
-										setCapsuleKept({ wallet: rec?.id, offer: capsuleOffer(recovery, info, autoHeard && autoHeard.wallet === rec?.id ? autoHeard.said : null), result: r });
+										setCapsuleKept({ wallet: rec?.id, offer: checkpoint, result: r });
 									}
 									setAutoHeard(null);
 									refreshRec();
@@ -539,93 +504,52 @@ export default function WalletPage() {
 								}}
 								onDismiss={() => setCapsuleKept(null)}
 							/>
-						</div>
-					)}
+						)}
 
-					{rec && !rec.onchainOnly && rec.torCircuitOk === false && (
-						<div className="error-note" style={{ gridColumn: '1 / -1', marginBottom: 14 }}>
-							The app&apos;s Tor cannot build circuits right now.{' '}
-							{modeOf(rec) === 'tor'
-								? 'Every peer of this wallet is reached over Tor, so connections will time out.'
-								: "Onion peers and this wallet's own Tor address will time out; clearnet peers are unaffected."}{' '}
-							Peers on your own network still connect directly. Restart the Beignet app to restart
-							its Tor
-							{modeOf(rec) === 'tor'
-								? ', or switch this wallet to Clearnet or Hybrid so clearnet peers are dialed directly.'
-								: '.'}
-						</div>
-					)}
-					<nav className="wnav">
-						{tabs.map(([key, label]) => (
-							<NavLink
-								key={key}
-								to={`/w/${id}/${key}`}
-								className={key === tab ? 'active' : ''}
-								data-testid={`wnav-${key}`}
-								aria-label={key === 'assets' && assetsBusy > 0 ? `Assets, ${assetsBusy} in progress` : undefined}
-							>
-								{key === tab && (
-									<m.span
-										layoutId="wnav-indicator"
-										className="wnav-indicator"
-										transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+						{rec && !rec.onchainOnly && rec.torCircuitOk === false && (
+							<div className="error-note">
+								The app&apos;s Tor cannot build circuits right now.{' '}
+								{modeOf(rec) === 'tor'
+									? 'Every peer of this wallet is reached over Tor, so connections will time out.'
+									: "Onion peers and this wallet's own Tor address will time out; clearnet peers are unaffected."}{' '}
+								Peers on your own network still connect directly. Restart the Beignet app to restart
+								its Tor
+								{modeOf(rec) === 'tor'
+									? ', or switch this wallet to Clearnet or Hybrid so clearnet peers are dialed directly.'
+									: '.'}
+							</div>
+						)}
+						<AnimatePresence mode="wait" initial={false}>
+							<m.div key={tab} {...viewMotion}>
+								{assetsUndecided ? (
+									<Skeleton height={220} />
+								) : (
+									<ActiveTab
+										id={id}
+										api={api}
+										info={info}
+										health={health}
+										recovery={recovery}
+										rec={rec}
+										tick={tick}
+										bump={bump}
+										lastReceive={lastReceive}
+										config={config}
+										route={route}
+										go={go}
+										assets={assetSummary}
 									/>
 								)}
-								{label}
-								{key === 'assets' && assetsBusy > 0 && (
-									<span className="wnav-count" aria-hidden="true" data-testid="wnav-assets-count">
-										{assetsBusy}
-									</span>
-								)}
-							</NavLink>
-						))}
-						{!simple && (
-							<a href={`/swagger.html?id=${id}`} target="_blank" rel="noreferrer">
-								Raw API ↗
-							</a>
-						)}
-						{isLfbw && (
-							<button type="button" className="wnav-toggle" onClick={toggleAdvanced}>
-								{advanced ? 'Simple view' : 'Advanced view'}
-							</button>
-						)}
-					</nav>
-					<AnimatePresence mode="wait" initial={false}>
-						<m.div
-							key={tab}
-							initial={{ opacity: 0, y: 10 }}
-							animate={{ opacity: 1, y: 0 }}
-							exit={{ opacity: 0, y: -6 }}
-							transition={{ duration: 0.18, ease: 'easeOut' }}
-						>
-							{assetsUndecided ? (
-								<Skeleton height={220} />
-							) : (
-								<ActiveTab
-									id={id}
-									api={api}
-									info={info}
-									health={health}
-									recovery={recovery}
-									rec={rec}
-									tick={tick}
-									bump={bump}
-									lastReceive={lastReceive}
-									config={config}
-									route={route}
-									go={go}
-									assets={assetSummary}
-								/>
-							)}
-						</m.div>
-					</AnimatePresence>
-				</div>
-			)}
+							</m.div>
+						</AnimatePresence>
+					</>
+				)}
+			</div>
+			{live && <WalletTabBar {...nav} />}
 
 			{editing && rec && (
 				<EditWalletModal
 					rec={rec}
-					origin={editing}
 					presets={config?.electrumPresets || []}
 					publicServers={config?.electrumPublicServers || []}
 
@@ -642,9 +566,9 @@ export default function WalletPage() {
 					fforAvailable={!!config?.fforAvailable}
 					settingsGuardians={config?.recoveryGuardians || []}
 					restoring={rec.status === 'restore-required' || recovery?.state === 'restoring'}
-					onClose={() => setEditing(null)}
+					onClose={() => setEditing(false)}
 					onSaved={() => {
-						setEditing(null);
+						setEditing(false);
 						toast('Wallet updated', 'success');
 						refreshRec();
 						bump();
@@ -659,6 +583,51 @@ export default function WalletPage() {
 	);
 }
 
+/** The node behind the wallet, in one quiet line at the foot of the sidebar. */
+function NodeLine({ info, health, rec, running }) {
+	if (!running || !info) return null;
+	const connected = health ? !!health.electrumConnected : null;
+	return (
+		<div className="node-line" title={rec?.electrum ? `Electrum server ${rec.electrum.host}:${rec.electrum.port}` : undefined}>
+			<span className={`switcher-state ${connected === false ? 'red' : connected ? 'green' : 'muted'}`}>
+				<span className="dot" />
+				{connected === false ? 'Electrum down' : `Block ${Number(info.blockHeight || 0).toLocaleString('en-US')}`}
+			</span>
+			{!rec?.onchainOnly && <CopyText value={info.nodeId} label={shortId(info.nodeId, 5)} />}
+		</div>
+	);
+}
+
+/** A wallet that is stopped, or on its way up. */
+function NotRunning({ rec, onStart, onBack }) {
+	const coming = ['starting', 'restarting', 'waiting-electrum'].includes(rec?.status);
+	return (
+		<div className="not-running">
+			<WalletGlyph wallet={rec} size={76} />
+			<h2>{!rec ? 'Loading' : coming ? 'Starting up' : 'This wallet is not running.'}</h2>
+			<p>
+				{!rec
+					? 'Reading the wallet.'
+					: rec.status === 'waiting-electrum'
+					? 'Waiting for its Electrum server to answer.'
+					: coming
+					? 'It opens here by itself when it is ready.'
+					: 'Start it to see its balance, and to pay and be paid.'}
+			</p>
+			<div className="center-actions">
+				{rec && !coming && (
+					<Button variant="primary" className="lg" onClick={onStart}>
+						<Icon name="play" /> Start wallet
+					</Button>
+				)}
+				<Button className="lg" onClick={onBack}>
+					All wallets
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 // Channels still reconciling after a restore (or held behind the guardian
 // gate after a restart) are said so above the tabs, whatever page the owner
 // came in through: a restore is never presented as finished while a channel
@@ -669,7 +638,7 @@ function ResumeBanner({ recovery }) {
 	if (complete || channels.total === 0 || channels.pending === 0) return null;
 	const landed = channels.resumed + channels.closing;
 	return (
-		<div className="info-note" style={{ gridColumn: '1 / -1', marginBottom: 14 }}>
+		<div className="info-note">
 			Channels resuming: {landed} of {channels.total}
 			{channels.closing > 0 ? ` (${channels.closing} closing safely, funds return on-chain)` : ''}.
 			<Help>
@@ -684,7 +653,6 @@ function ResumeBanner({ recovery }) {
 
 export function EditWalletModal({
 	rec,
-	origin,
 	presets,
 	publicServers = [],
 
@@ -857,17 +825,58 @@ export function EditWalletModal({
 
 	return (
 		<>
-			<Modal title="Edit wallet" onClose={onClose} origin={origin}>
+			<Modal
+				title="Edit wallet"
+				onClose={onClose}
+				sheet
+				foot={
+					<>
+						{/* The consequence rides the button: saving while parking channels
+						    is a deliberate act, named at the moment of the click rather
+						    than behind a second dialog. */}
+						<Button
+							variant="primary"
+							busy={busy}
+							onClick={() => save()}
+							disabled={
+								!electrum.host ||
+								!lfbwComplete(lfbw) ||
+								(!onchainOnly && networkMode === 'clearnet' && !publicHost.trim())
+							}
+						>
+							{parkingChannels && openChannels > 0
+								? `Save and park ${openChannels} channel${openChannels === 1 ? '' : 's'}`
+								: 'Save changes'}
+						</Button>
+						<Button onClick={onClose}>Cancel</Button>
+					</>
+				}
+			>
+				<Sections>
+				<Section title="Wallet">
 				<Field label="Name">
 					<input value={name} onChange={(e) => setName(e.target.value)} />
 				</Field>
-				<div className="field-label" style={{ marginBottom: 8 }}>
-					Electrum server
-					<Help>
-						Changing the Electrum server restarts this wallet so it reconnects. The network
-						({rec.network}) and seed stay the same.
-					</Help>
+				{/* Outside every Lightning and channel backup block: the seed is the
+				    wallet itself, so every wallet reaches it, running or not. */}
+				<div className="field">
+					<span className="field-label">Recovery phrase</span>
+					<span className="field-hint">The words that restore this wallet, shown again behind a warning.</span>
+					<div>
+						<Button
+							className="sm"
+							data-testid="recovery-phrase"
+							onClick={(e) => setShowingPhrase({ x: e.clientX, y: e.clientY })}
+						>
+							Show recovery phrase
+						</Button>
+					</div>
 				</div>
+				</Section>
+				<Section
+					title="Electrum server"
+					help={`Changing the Electrum server restarts this wallet so it reconnects. The network (${rec.network}) and seed stay the same.`}
+				>
 				<ElectrumFields
 					presets={presets}
 					publicServers={publicServers}
@@ -877,9 +886,8 @@ export function EditWalletModal({
 					network={rec.network}
 				/>
 				<ChainMismatchNote error={chainError && chainError.key === electrumKey ? chainError.error : null} busy={busy} onProceed={() => save(true)} />
-				<div className="field-label" style={{ marginTop: 4, marginBottom: 8 }}>
-					Lightning
-				</div>
+				</Section>
+				<Section title="Lightning">
 				<label className="checkbox field">
 					<input
 						type="checkbox"
@@ -920,8 +928,9 @@ export function EditWalletModal({
 						channel in the Channels tab and it is a Lightning node like any other.
 					</div>
 				)}
+				</Section>
 				{recoveryAvailable && !onchainOnly && (
-					<>
+					<Section title="Channel backup">
 						<RecoveryModeField
 							value={recoveryMode}
 							onChange={setRecoveryMode}
@@ -965,11 +974,33 @@ export function EditWalletModal({
 									onRotated={onRotated}
 								/>
 							)}
-					</>
+					</Section>
 				)}
+				{!onchainOnly && (
+					<Section title="Reachability">
+						<NetworkModeField
+							mode={networkMode}
+							onMode={setNetworkMode}
+							publicHost={publicHost}
+							onPublicHost={setPublicHost}
+							announce={announce}
+							onAnnounce={setAnnounce}
+							publicPort={rec.publicPort || null}
+							torAvailable={torAvailable}
+							torProxyScopeAvailable={torProxyScopeAvailable}
+							irohAvailable={irohAvailable}
+							iroh={iroh}
+							onIroh={setIroh}
+							irohRelays={irohRelays}
+							onIrohRelays={setIrohRelays}
+						/>
+						{networkChanged && <div className="info-note">Changing this restarts the wallet.</div>}
+					</Section>
+				)}
+				{(guardianHostingAvailable || fforAvailable) && !onchainOnly && (
+				<Section title="Helping other wallets">
 				{guardianHostingAvailable && !onchainOnly && (
 					<>
-
 						<GuardianServeField value={guardianServe} onChange={setGuardianServe} announced={announced} />
 						{guardianServe !== !!rec.guardianServe && (
 							<div className="info-note">
@@ -997,8 +1028,10 @@ export function EditWalletModal({
 						)}
 					</>
 				)}
+				</Section>
+				)}
 				{lfbwAvailable && !onchainOnly && (
-					<>
+					<Section title={lfbw.enabled ? 'Lightning-first' : 'Lightning-first and liquidity'}>
 						<LfbwFields value={lfbw} onChange={setLfbw} candidates={candidates} editing currentPrimary={currentPrimary} />
 						{lfbw.enabled && rec.lfbw?.enabled && primaryChanged(lfbw, rec.lfbw) && (
 							<div className="info-note">
@@ -1024,66 +1057,9 @@ export function EditWalletModal({
 								dependents={dependents}
 							/>
 						)}
-					</>
+					</Section>
 				)}
-
-				{!onchainOnly && (
-					<>
-						<NetworkModeField
-							mode={networkMode}
-							onMode={setNetworkMode}
-							publicHost={publicHost}
-							onPublicHost={setPublicHost}
-							announce={announce}
-							onAnnounce={setAnnounce}
-							publicPort={rec.publicPort || null}
-							torAvailable={torAvailable}
-							torProxyScopeAvailable={torProxyScopeAvailable}
-							irohAvailable={irohAvailable}
-							iroh={iroh}
-							onIroh={setIroh}
-							irohRelays={irohRelays}
-							onIrohRelays={setIrohRelays}
-						/>
-						{networkChanged && <div className="info-note">Changing this restarts the wallet.</div>}
-					</>
-				)}
-				{/* Outside every Lightning and channel backup block: the seed is the
-				    wallet itself, so every wallet reaches it, running or not. */}
-				<div className="field">
-					<span className="field-label">Recovery phrase</span>
-					<span className="field-hint">The words that restore this wallet, shown again behind a warning.</span>
-					<div>
-						<Button
-							className="sm"
-							data-testid="recovery-phrase"
-							onClick={(e) => setShowingPhrase({ x: e.clientX, y: e.clientY })}
-						>
-							Show recovery phrase
-						</Button>
-					</div>
-				</div>
-				<div className="center-actions">
-					{/* The consequence rides the button: saving while parking channels
-					    is a deliberate act, named at the moment of the click rather
-					    than behind a second dialog. */}
-
-					<Button
-						variant="primary"
-						busy={busy}
-						onClick={() => save()}
-						disabled={
-							!electrum.host ||
-							!lfbwComplete(lfbw) ||
-							(!onchainOnly && networkMode === 'clearnet' && !publicHost.trim())
-						}
-					>
-						{parkingChannels && openChannels > 0
-							? `Save and park ${openChannels} channel${openChannels === 1 ? '' : 's'}`
-							: 'Save changes'}
-					</Button>
-					<Button onClick={onClose}>Cancel</Button>
-				</div>
+				</Sections>
 			</Modal>
 			{/* Over the form rather than in its place, so closing it returns to
 			    the edits as they were left. */}

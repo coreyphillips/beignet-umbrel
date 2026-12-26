@@ -95,23 +95,22 @@ test('channel counts are of open channels, not every channel ever', async () => 
 	}
 });
 
-// The balance tiles go in two pairs, so a narrow column (beside the wallet
-// sidebar, or with large balances) breaks the row two by two, never three
-// and one, and the cards under it stack instead of running off the edge.
-test('the balance tiles go in pairs and the cards in a flow that can stack', async () => {
+// The page is about what the wallet holds, so the total is the one figure at
+// hero size, with what it is made of under it; what can move and what has just
+// moved come next, and the node behind it all goes to the side.
+test('the overview leads with the total, then what can move, then the node', async () => {
 	const r = await render(wrapped, props([ch('NORMAL')]));
 	try {
 		await settle(50);
-		const pairs = r.$$('.stat-row > .stat-pair');
+		const heroes = r.$$('.hero-stat .stat-label').map((l) => l.textContent);
+		assert.deepEqual(heroes, ['Total'], 'one figure is the size of the page');
 		assert.deepEqual(
-			pairs.map((p) => [...p.querySelectorAll('.stat-label')].map((l) => l.textContent)),
-			[
-				['On-chain', 'Lightning'],
-				['Total', 'Channels']
-			]
+			r.$$('.hero-stats .stat-label').map((l) => l.textContent),
+			['On-chain', 'Lightning', 'Channels']
 		);
-		const flow = r.$$('.card-flow > .card').map((c) => c.querySelector('h3')?.firstChild?.textContent);
-		assert.deepEqual(flow.slice(0, 2), ['Node status', 'Liquidity']);
+		const titles = (column) => r.$$(`${column} > .card`).map((c) => c.querySelector('h3')?.firstChild?.textContent);
+		assert.deepEqual(titles('.overview-main').slice(0, 2), ['Liquidity', 'Recent activity']);
+		assert.equal(titles('.overview-side')[0], 'Node status');
 	} finally {
 		await r.unmount();
 	}

@@ -80,6 +80,7 @@ Every role is off until you switch it on for a wallet, except that a wallet pick
 
 ### Tools
 
+- **Search or pay** (Cmd+K or Ctrl+K anywhere): jump to a wallet, a page or a setting, or paste an address, invoice or offer to open Send already filled in. Nothing is sent from the search box itself.
 - A per-wallet **API explorer** (Swagger UI) over the full beignet JSON API, and a **Console** for calling it directly.
 - **Logs** per wallet, filterable and downloadable, with the recent node errors.
 - **Sign and verify** messages with the node key (lncli-compatible).

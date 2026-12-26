@@ -1,0 +1,1210 @@
+/* The pieces every page is made of. A surface is flat and quiet; depth is
+   kept for what really floats (menus, dialogs, toasts). */
+
+/* ---------- Card ---------- */
+.card {
+	position: relative;
+	margin-bottom: 16px;
+	padding: 22px 24px 24px;
+	background: var(--glass);
+	border-radius: var(--r-lg);
+	box-shadow: var(--rim), var(--shadow-1);
+}
+
+.card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	margin-bottom: 16px;
+}
+
+.card-head h3 {
+	font-size: 17px;
+}
+
+.card-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* ---------- Grids ---------- */
+.grid {
+	display: grid;
+	gap: 16px;
+}
+
+.grid.cols-2 {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid.cols-3 {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grid.cols-4 {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Tools have nothing to do with their neighbors, so each is as tall as it needs. */
+.grid.tools {
+	align-items: start;
+}
+
+.grid-full {
+	grid-column: 1 / -1;
+}
+
+.grid > .card {
+	margin-bottom: 0;
+}
+
+.grid + .card {
+	margin-top: 16px;
+}
+
+/* Two abreast while there is room for a card to breathe, one above the
+   other when there is not. */
+.card-flow {
+	--card-gap: 16px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--card-gap);
+}
+
+.card-flow > * {
+	flex: 1 1 max(20rem, calc((100% - var(--card-gap)) / 2));
+	min-width: 0;
+	margin-bottom: 0;
+}
+
+.card-flow > .grid-full {
+	flex-basis: 100%;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 14px;
+}
+
+.row > * {
+	flex: 1;
+	min-width: 140px;
+}
+
+/* ---------- Figures ---------- */
+.stat {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.stat-label {
+	color: var(--ink-2);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.stat-value {
+	display: flex;
+	align-items: baseline;
+	gap: 5px;
+	min-width: 0;
+	white-space: nowrap;
+	font-family: var(--font-display);
+	font-size: 23px;
+	font-weight: 640;
+	letter-spacing: -0.02em;
+	line-height: 1.3;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A value made of words, such as a range or a fee, breaks between them. */
+.stat-value.wraps {
+	flex-wrap: wrap;
+	white-space: normal;
+	row-gap: 0;
+}
+
+.stat-amount {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 5px;
+}
+
+.stat-unit {
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	letter-spacing: 0;
+	color: var(--ink-2);
+}
+
+.stat-sub {
+	color: var(--ink-2);
+	font-size: 13px;
+}
+
+.stat-sub .help-btn {
+	vertical-align: -2px;
+}
+
+/* A stat with more than one thing to say under it says each on its own line. */
+.stat-sub .sub-line {
+	display: block;
+}
+
+/* A row of figures goes in pairs, and a pair moves to its own line before
+   its figures would run past the edge. */
+.stat-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 18px 24px;
+}
+
+.stat-pair {
+	flex: 1 1 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 18px 24px;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 42px;
+	padding: 9px 19px;
+	border: 0;
+	border-radius: var(--r-full);
+	background: var(--fill-2);
+	box-shadow: var(--rim-btn);
+	color: var(--ink);
+	font-family: inherit;
+	font-size: 14.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	text-align: center;
+	cursor: pointer;
+	transition: background var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+		opacity var(--dur-fast) ease;
+}
+
+.btn:hover:not(:disabled) {
+	background: var(--fill-3);
+}
+
+.btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.btn.primary {
+	background: var(--dough-fill);
+	color: var(--ink-on-fill);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 22px -10px var(--dough-glow);
+}
+
+.btn.primary:hover:not(:disabled) {
+	background: var(--dough-fill);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 26px -8px var(--dough-solid);
+}
+
+.btn.danger {
+	background: var(--radish-tint);
+	color: var(--radish);
+}
+
+.btn.danger:hover:not(:disabled) {
+	background: var(--radish-edge);
+	color: var(--radish-ink);
+}
+
+.btn.quiet {
+	background: transparent;
+	box-shadow: none;
+	color: var(--ink-2);
+}
+
+.btn.quiet:hover:not(:disabled) {
+	background: var(--fill-2);
+	color: var(--ink);
+}
+
+.btn.sm {
+	min-height: 34px;
+	padding: 6px 14px;
+	font-size: 13.5px;
+}
+
+.btn.lg {
+	min-height: 52px;
+	padding: 13px 26px;
+	font-size: 16px;
+}
+
+.btn.wide {
+	width: 100%;
+}
+
+/* A busy button keeps its size: the label steps back and a ring turns over
+   the middle of it. */
+.btn.busy {
+	opacity: 1;
+}
+
+.btn-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	transition: opacity var(--dur-fast) ease;
+}
+
+.btn.busy .btn-label {
+	opacity: 0.25;
+}
+
+.btn-spin {
+	position: absolute;
+	width: 18px;
+	height: 18px;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: spin 700ms linear infinite;
+}
+
+.icon-btn {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-full);
+	background: transparent;
+	color: var(--ink-2);
+	cursor: pointer;
+	transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.icon-btn:hover,
+.icon-btn[aria-expanded='true'] {
+	background: var(--fill-2);
+	color: var(--ink);
+}
+
+.center-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.preset-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* ---------- Fields ---------- */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	margin-bottom: 16px;
+}
+
+.field-label {
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.field-hint {
+	color: var(--ink-2);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+/* A hint that is a refusal: the same line under a field, in the tone of one. */
+.field-hint.refusal {
+	color: var(--radish);
+}
+
+/* The one line a checkbox keeps in sight when its explanation has gone behind
+   a "?": a warning, or why it is disabled. Tucked up under the row it is about. */
+.field-note {
+	margin: -8px 0 16px;
+	color: var(--ink-2);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+/* Under a checkbox it lines up with the words beside the box. */
+.checkbox + .field-note,
+.checkbox + .field-note + .field-note {
+	margin-left: 32px;
+}
+
+.field-note + .field-note {
+	margin-top: -8px;
+}
+
+/* A value the form is showing back rather than asking for: aligned with the
+   inputs around it, and visibly not one of them. */
+.static-value {
+	padding: 11px 15px;
+	font-size: 15px;
+	color: var(--ink);
+	border: 1px dashed var(--line-strong);
+	border-radius: var(--r-sm);
+	word-break: break-word;
+}
+
+input,
+select,
+textarea {
+	width: 100%;
+	min-height: 46px;
+	padding: 11px 15px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	background: var(--fill);
+	color: var(--ink);
+	font-family: inherit;
+	font-size: 15px;
+	line-height: 1.45;
+	transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+input:hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+	border-color: var(--line-strong);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+	outline: none;
+	border-color: var(--dough);
+	box-shadow: 0 0 0 3px var(--dough-tint);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+	opacity: 0.55;
+}
+
+input::placeholder,
+textarea::placeholder {
+	color: var(--ink-3);
+}
+
+select {
+	appearance: none;
+	padding-right: 40px;
+	text-overflow: ellipsis;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' stroke='%2394897b' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 15px center;
+}
+
+select option {
+	background: var(--surface);
+	color: var(--ink);
+}
+
+textarea {
+	resize: vertical;
+	font-family: var(--font-mono);
+	font-size: 14px;
+	line-height: 1.55;
+}
+
+.checkbox {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 11px;
+	font-size: 14.5px;
+	color: var(--ink);
+	cursor: pointer;
+}
+
+label.checkbox:has(input:disabled) {
+	color: var(--ink-3);
+	cursor: default;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+	appearance: none;
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 21px;
+	height: 21px;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	border: 1.5px solid var(--line-strong);
+	border-radius: 7px;
+	background: var(--fill);
+	cursor: pointer;
+}
+
+input[type='radio'] {
+	border-radius: 50%;
+}
+
+input[type='checkbox']::before {
+	content: '';
+	width: 11px;
+	height: 6px;
+	margin-top: -3px;
+	border: solid var(--ink-on-fill);
+	border-width: 0 0 2.2px 2.2px;
+	transform: rotate(-45deg) scale(0);
+	transition: transform var(--dur-fast) var(--ease-enter);
+}
+
+input[type='radio']::before {
+	content: '';
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--ink-on-fill);
+	transform: scale(0);
+	transition: transform var(--dur-fast) var(--ease-enter);
+}
+
+input[type='checkbox']:checked,
+input[type='radio']:checked {
+	background: var(--dough-solid);
+	border-color: var(--dough-solid);
+}
+
+input[type='checkbox']:checked::before {
+	transform: rotate(-45deg) scale(1);
+}
+
+input[type='radio']:checked::before {
+	transform: scale(1);
+}
+
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+	outline: 2px solid var(--dough);
+	outline-offset: 2px;
+}
+
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+	cursor: default;
+}
+
+/* ---------- Badges ---------- */
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border: 0;
+	border-radius: var(--r-full);
+	background: var(--fill-2);
+	color: var(--ink-2);
+	font-family: var(--font-ui);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: -0.015em;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+.badge.green {
+	background: var(--sage-tint);
+	color: var(--sage);
+}
+
+.badge.red {
+	background: var(--radish-tint);
+	color: var(--radish);
+}
+
+.badge.yellow {
+	background: var(--honey-tint);
+	color: var(--honey);
+}
+
+.badge.blue {
+	background: var(--bloom-tint);
+	color: var(--bloom);
+}
+
+/* A transaction that carries an asset operation, named beside its type. */
+.badge.asset {
+	background: var(--dough-tint);
+	color: var(--dough);
+}
+
+.dot {
+	position: relative;
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.badge.green .dot::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background: currentColor;
+	animation: halo 2.6s var(--ease-std) infinite;
+}
+
+/* ---------- Tables ---------- */
+.table-wrap {
+	overflow-x: auto;
+	margin-inline: -10px;
+	padding-inline: 10px;
+}
+
+table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+th {
+	padding: 6px 10px 10px;
+	text-align: left;
+	color: var(--ink-3);
+	font-size: 13px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+td {
+	padding: 13px 10px;
+	border-top: 1px solid var(--line-soft);
+	vertical-align: middle;
+}
+
+tbody:first-child tr:first-child td {
+	border-top: 0;
+}
+
+.table-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color var(--dur-fast) ease;
+}
+
+.table-sort span {
+	opacity: 0;
+	transition: opacity var(--dur-fast) ease;
+}
+
+.table-sort:hover,
+.table-sort:focus-visible,
+th[aria-sort] .table-sort {
+	color: var(--ink);
+}
+
+.table-sort:hover span,
+.table-sort:focus-visible span {
+	opacity: 0.6;
+}
+
+th[aria-sort] .table-sort span {
+	opacity: 1;
+	color: var(--dough);
+}
+
+/* Sorting from a menu, for a list that has no headings to press. */
+.mobile-table-sort {
+	display: none;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin: -4px 0 12px;
+	color: var(--ink-2);
+	font-size: 13.5px;
+}
+
+.mobile-table-sort label {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	white-space: nowrap;
+}
+
+.mobile-table-sort select {
+	width: auto;
+	min-height: 34px;
+	padding: 5px 36px 5px 14px;
+	border-radius: var(--r-full);
+	font-size: 13.5px;
+}
+
+.row-clickable {
+	cursor: pointer;
+}
+
+.row-clickable td {
+	transition: background var(--dur-fast) ease;
+}
+
+.row-clickable:hover td {
+	background: var(--fill);
+}
+
+
+
+/* A key and its value, such as Node status: the name on the left, what it is
+   on the right. A long badge wraps inside its cell. */
+.kv td {
+	padding: 10px 0;
+}
+
+.kv td:first-child {
+	padding-right: 16px;
+	color: var(--ink-2);
+}
+
+.kv .badge {
+	white-space: normal;
+	text-wrap: balance;
+}
+
+.node-status td:first-child {
+	width: 1%;
+	white-space: nowrap;
+	vertical-align: top;
+}
+
+.node-status td:last-child {
+	text-align: right;
+}
+
+/* A shortened id is short enough to stay whole. */
+td .copytext {
+	white-space: nowrap;
+}
+
+.backup-tier {
+	display: inline-flex;
+	align-items: center;
+}
+
+.trunc-cell {
+	max-width: 260px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---------- Segmented control ---------- */
+.pills {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	max-width: 100%;
+	margin-bottom: 20px;
+	padding: 4px;
+	border-radius: 24px;
+	background: var(--fill);
+	box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+
+.pill {
+	position: relative;
+	z-index: 0;
+	min-height: 36px;
+	padding: 7px 18px;
+	border: 0;
+	border-radius: var(--r-full);
+	background: transparent;
+	color: var(--ink-2);
+	font-family: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: color var(--dur-fast) ease;
+}
+
+.pill:hover:not(:disabled),
+.pill.active {
+	color: var(--ink);
+}
+
+.pill:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.pill-indicator {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: var(--r-full);
+	background: var(--fill-3);
+	box-shadow: var(--rim-btn), 0 2px 6px rgba(6, 3, 14, 0.18);
+}
+
+:root[data-theme='light'] .pill-indicator {
+	background: #ffffff;
+}
+
+/* ---------- Notes ---------- */
+/* A glyph as well as a colour: "!" for what is wrong or costs something, "i"
+   for what is only said. */
+.error-note,
+.info-note {
+	position: relative;
+	overflow-wrap: anywhere;
+	margin-bottom: 14px;
+	padding: 12px 16px 12px 44px;
+	border-radius: var(--r-md);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.error-note::before,
+.info-note::before {
+	position: absolute;
+	top: 13px;
+	left: 15px;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	font-family: var(--font-display);
+	font-size: 12px;
+	font-weight: 750;
+	line-height: 1;
+}
+
+.error-note {
+	background: var(--radish-tint);
+	color: var(--radish-ink);
+}
+
+.error-note::before {
+	content: '!';
+	content: '!' / '';
+	background: var(--radish);
+	color: var(--bg);
+}
+
+.info-note {
+	background: var(--fill-2);
+	color: var(--ink);
+}
+
+.info-note::before {
+	content: 'i';
+	content: 'i' / '';
+	background: var(--ink-3);
+	color: var(--bg);
+}
+
+:root[data-theme='light'] .error-note::before,
+:root[data-theme='light'] .info-note::before {
+	color: #ffffff;
+}
+
+/* Outside a card these lie straight on the wallpaper, so they bring glass. */
+.pills:not(.card *, .modal-box *),
+.info-note:not(.card *, .modal-box *) {
+	background: var(--glass);
+	box-shadow: var(--rim);
+}
+
+/* A Logs tab warning: worth reading, not worth a coloured box. */
+.node-warning {
+	font-size: 14px;
+}
+
+.wallet-meta {
+	color: var(--ink-2);
+	font-size: 13.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.wallet-meta code {
+	word-break: break-all;
+}
+
+p.wallet-meta {
+	margin: 0 0 14px;
+	font-size: 14.5px;
+	line-height: 1.55;
+}
+
+.empty {
+	padding: 28px 12px;
+	color: var(--ink-2);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.empty .center-actions {
+	justify-content: center;
+	margin-top: 18px;
+}
+
+.spinner {
+	padding: 40px;
+	text-align: center;
+	color: var(--ink-2);
+}
+
+details > summary {
+	cursor: pointer;
+	color: var(--ink-2);
+	font-weight: 600;
+	transition: color var(--dur-fast) ease;
+}
+
+details > summary:hover,
+details[open] > summary {
+	color: var(--ink);
+}
+
+/* ---------- Help: a "?" that holds an explanation until asked ---------- */
+.help-btn {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 17px;
+	height: 17px;
+	margin-left: 7px;
+	vertical-align: -2px;
+	border-radius: 50%;
+	background: var(--fill-2);
+	color: var(--ink-2);
+	font-family: var(--font-ui);
+	font-size: 11.5px;
+	font-weight: 700;
+	line-height: 1;
+	letter-spacing: 0;
+	cursor: help;
+	user-select: none;
+	transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.checkbox .help-btn {
+	margin-left: -4px;
+}
+
+.help-btn:hover,
+.help-btn[aria-expanded='true'] {
+	background: var(--dough-solid);
+	color: var(--ink-on-fill);
+}
+
+/* Portalled to <body> and placed from the trigger's rect, so no scrolling box
+   clips it. Above dialogs and toasts. */
+.help-pop {
+	position: fixed;
+	z-index: 90;
+	max-width: min(340px, calc(100vw - 24px));
+	padding: 13px 16px;
+	border-radius: var(--r-md);
+	background: var(--glass-float);
+	-webkit-backdrop-filter: blur(28px) saturate(1.6);
+	backdrop-filter: var(--blur);
+	color: var(--ink);
+	box-shadow: var(--rim), var(--shadow-2);
+	font-size: 13.5px;
+	line-height: 1.5;
+	animation: help-in var(--dur-fast) var(--ease-enter);
+}
+
+@keyframes help-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px) scale(0.98);
+	}
+}
+
+.help-pop code {
+	word-break: break-all;
+}
+
+/* ---------- Dialog ---------- */
+.modal {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background: var(--scrim);
+	-webkit-backdrop-filter: blur(18px);
+	backdrop-filter: blur(18px);
+}
+
+.modal-box {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-width: 500px;
+	max-height: min(88vh, 88dvh);
+	overflow: hidden;
+	border-radius: 26px;
+	background: var(--glass-float);
+	box-shadow: var(--rim), var(--shadow-3);
+	cursor: auto;
+}
+
+.modal-box.wide {
+	max-width: 660px;
+}
+
+/* A dialog takes focus on its box when it opens, so Tab starts inside it.
+   The box is not a control. */
+.modal-box:focus,
+.modal-box:focus-visible {
+	outline: none;
+}
+
+.modal-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 20px 16px 14px 26px;
+}
+
+.modal-head h3 {
+	font-size: 21px;
+	overflow-wrap: anywhere;
+}
+
+.modal-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 4px 26px 26px;
+}
+
+.modal-foot {
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 26px;
+	border-top: 1px solid var(--line-soft);
+}
+
+/* What came of pressing one of the buttons, on a line of its own above them. */
+.modal-foot > .info-note,
+.modal-foot > .error-note {
+	flex: 1 0 100%;
+	margin: 0;
+}
+
+/* Settings slide in from the right and take the whole height: a place with
+   sections of its own rather than a question to answer. */
+.modal.sheet {
+	align-items: stretch;
+	justify-content: flex-end;
+	padding: var(--gutter);
+}
+
+.modal.sheet .modal-box {
+	max-width: 780px;
+	max-height: none;
+	height: 100%;
+}
+
+/* ---------- Toasts ---------- */
+.toast-wrap {
+	position: fixed;
+	right: 24px;
+	bottom: 24px;
+	z-index: 80;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 10px;
+	max-width: min(420px, calc(100vw - 32px));
+	pointer-events: none;
+}
+
+.toast {
+	display: flex;
+	align-items: flex-start;
+	gap: 11px;
+	padding: 13px 18px 13px 14px;
+	border-radius: 20px;
+	background: var(--glass-float);
+	-webkit-backdrop-filter: blur(28px) saturate(1.6);
+	backdrop-filter: var(--blur);
+	color: var(--ink);
+	box-shadow: var(--rim), var(--shadow-2);
+	font-size: 14.5px;
+	font-weight: 500;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	pointer-events: auto;
+}
+
+.toast-mark {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 21px;
+	height: 21px;
+	border-radius: 50%;
+	background: var(--fill-3);
+	color: var(--ink);
+}
+
+.toast.success .toast-mark {
+	background: var(--sage);
+	color: var(--bg);
+}
+
+.toast.error .toast-mark {
+	background: var(--radish);
+	color: var(--bg);
+}
+
+:root[data-theme='light'] .toast.success .toast-mark,
+:root[data-theme='light'] .toast.error .toast-mark {
+	color: #ffffff;
+}
+
+/* ---------- Skeletons ---------- */
+.skeleton {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--r-lg);
+	background: var(--fill);
+}
+
+.skeleton::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(100deg, transparent 20%, var(--fill-2) 50%, transparent 80%);
+	transform: translateX(-100%);
+	animation: shimmer 1.8s ease-in-out infinite;
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 760px) {
+	.grid.cols-2,
+	.grid.cols-3,
+	.grid.cols-4 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* Three short figures stay abreast; three cards do not. */
+	.grid.cols-3:has(> .stat) {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	.grid.cols-2:has(> .stat) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.card-flow > * {
+		flex-basis: 100%;
+	}
+
+	.card {
+		padding: 20px 18px;
+		border-radius: 22px;
+	}
+
+	/* Below 16px a phone zooms the page when a field takes focus. */
+	input,
+	select,
+	textarea {
+		font-size: 16px;
+	}
+
+	/* Dialogs come up from the bottom edge, under the thumb. */
+	.modal {
+		align-items: flex-end;
+		padding: 0;
+	}
+
+	.modal-box,
+	.modal-box.wide {
+		max-width: none;
+		max-height: 92dvh;
+		border-radius: 28px 28px 0 0;
+	}
+
+	.modal.sheet {
+		align-items: flex-end;
+		padding: 0;
+	}
+
+	.modal.sheet .modal-box {
+		height: 94dvh;
+		border-radius: 28px 28px 0 0;
+	}
+
+	.modal-head {
+		padding: 18px 10px 12px 20px;
+	}
+
+	.modal-body {
+		padding: 4px 20px calc(24px + env(safe-area-inset-bottom));
+	}
+
+	.modal-foot {
+		padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+	}
+
+	.toast-wrap {
+		right: 16px;
+		left: 16px;
+		/* Along the top: every button on a phone is at the bottom. */
+		top: calc(12px + env(safe-area-inset-top));
+		bottom: auto;
+		align-items: center;
+		max-width: none;
+	}
+
+	/* What is under one still takes the tap. */
+	.toast {
+		pointer-events: none;
+	}
+}

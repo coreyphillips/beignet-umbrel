@@ -16,6 +16,8 @@ import {
 	StatRow
 } from '../../components/ui.jsx';
 import AssetAvatar from '../../components/AssetAvatar.jsx';
+import RecentActivity from '../../components/RecentActivity.jsx';
+import WalletHero from '../../components/WalletHero.jsx';
 import { AssetAmount } from '../../components/AssetAmount.jsx';
 import { useAssetBalances } from '../../hooks/useAssets.js';
 import { assetsShown } from '../../lib/wallet-assets.js';
@@ -31,7 +33,7 @@ import { liquiditySendableSats } from '../../lib/sendable.js';
 // How many holdings the Overview lists before it hands over to the Assets tab.
 const HOLDINGS_SHOWN = 3;
 
-export default function OverviewTab({ id, api, info, health, recovery, rec, tick, bump, config, assets, go }) {
+export default function OverviewTab({ id, api, info, health, recovery, rec, tick, bump, config, assets, go, lastReceive }) {
 	// Taproot Assets, from the one summary the page already keeps (WalletPage):
 	// the sats sitting under the wallet's assets, and whether it holds any.
 	const assetStatus = assetsShown(config, rec) ? assets?.status || null : null;
@@ -125,6 +127,8 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 	const liq = data?.liquidity;
 	const fees = data?.fees;
 	const feeEst = data?.feeEst;
+	const onchain = bal?.onchain ?? info?.onchainBalanceSats;
+	const lightning = bal?.lightning ?? info?.lightningBalanceSats;
 	const splicing = bal?.splicingSats ?? info?.splicingBalanceSats ?? 0;
 	// The bitcoin on this wallet's side of its asset channels is in neither
 	// the Lightning figure nor the total (the daemon leaves it out of both),
@@ -209,50 +213,26 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 					balance when it locks. Payments keep working in the meantime.
 				</div>
 			)}
-			<StatRow stagger style={{ marginBottom: 18 }}>
+			<WalletHero
+				id={id}
+				burst={lastReceive}
+				label={onchainOnly ? 'On-chain' : 'Total'}
+				num={onchainOnly ? onchain : bal?.total ?? (info ? (onchain || 0) + (lightning || 0) : null)}
+				sub={onchainOnly ? lockedSub : undefined}
+				onchain={onchain}
+				lightning={onchainOnly ? 0 : lightning}
+			>
 				{onchainOnly
-					? [
-							<Stat key="on" label="On-chain" num={bal?.onchain ?? info?.onchainBalanceSats} suffix=" sats" sub={lockedSub} />,
-							<Stat key="height" label="Block height" num={info?.blockHeight} />
-					  ]
+					? [<Stat key="height" label="Block height" num={info?.blockHeight} />]
 					: [
-							<Stat key="on" label="On-chain" num={bal?.onchain ?? info?.onchainBalanceSats} suffix=" sats" sub={lockedSub} />,
-							<Stat
-								key="ln"
-								label="Lightning"
-								num={bal?.lightning ?? info?.lightningBalanceSats}
-								suffix=" sats"
-								sub={lightningSub}
-							/>,
-							<Stat key="total" label="Total" num={bal?.total} suffix=" sats" />,
-							<Stat
-								key="ch"
-								label="Channels"
-								num={openCount}
-								sub={`${info?.peerCount ?? 0} peers`}
-							/>
+							<Stat key="on" label="On-chain" rail="onchain" num={onchain} suffix=" sats" sub={lockedSub} />,
+							<Stat key="ln" label="Lightning" rail="lightning" num={lightning} suffix=" sats" sub={lightningSub} />,
+							<Stat key="ch" label="Channels" num={openCount} sub={`${info?.peerCount ?? 0} peer${info?.peerCount === 1 ? '' : 's'}`} />
 					  ]}
-			</StatRow>
+			</WalletHero>
 
-			<div className="card-flow">
-				<Card title="Node status">
-					<table className="kv node-status">
-						<tbody>
-							<Row k="Sync" v={<Badge tone={health?.status === 'ready' ? 'green' : 'yellow'}>{health?.status || '-'}</Badge>} />
-							<Row k="Block height" v={info?.blockHeight ?? '-'} />
-							<Row k="Electrum" v={<Badge tone={health?.electrumConnected ? 'green' : 'red'}>{health?.electrumConnected ? 'connected' : 'disconnected'}</Badge>} />
-							{!onchainOnly && <Row k="Listening" v={info?.listening ? 'yes' : 'no'} />}
-							{!onchainOnly && (
-								<Row k="Graph" v={health ? `${health.graphNodes} nodes / ${health.graphChannels} channels` : '-'} />
-							)}
-							{!onchainOnly && <Row k="Pending close" v={fmtSats(info?.pendingCloseBalanceSats)} />}
-						{splicing > 0 && <Row k="Splicing" v={fmtSats(splicing)} />}
-							{!onchainOnly && <BackupRow recovery={recovery} rec={rec} />}
-							{fforOn && <EpochRow epochs={epochs} tip={info?.blockHeight} />}
-						</tbody>
-					</table>
-				</Card>
-
+			<div className="overview-cols">
+			<div className="overview-main">
 				{!onchainOnly && (
 				<Card title="Liquidity">
 					{liq && (openCount ?? liq.channelCount) > 0 ? (
@@ -269,8 +249,8 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 								<div className="in" style={{ width: `${inBarPct}%` }} />
 							</div>
 							<div className="liq-legend">
-								<span>◆ Outbound {pct(outBarPct)}</span>
-								<span>Inbound {pct(inBarPct)} ◆</span>
+								<span>Outbound {pct(outBarPct)}</span>
+								<span>Inbound {pct(inBarPct)}</span>
 							</div>
 							<div className="grid cols-2" style={{ marginTop: 12 }}>
 								<Stat label="Can send" num={sendable} suffix=" sats" sub="outbound" />
@@ -301,10 +281,11 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 							</div>
 						</>
 					) : (
-						<div className="empty">No channels yet. Open one from the Channels tab.</div>
+						<div className="empty">{data ? 'No channels yet. Open one from the Channels tab.' : 'Reading the channels…'}</div>
 					)}
 				</Card>
 				)}
+				<RecentActivity api={api} rec={rec} config={config} tick={tick} go={go} />
 
 				{assetStatus?.holdsAssets && <HoldingsCard api={api} tick={tick} go={go} />}
 				{provider && <ProviderCard jit={jit} rec={rec} />}
@@ -313,6 +294,25 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 				{settling && <SettlementCard settlements={settlements} />}
 				{witnessing && <WitnessCard status={witnessStatus} />}
 				{issuing && <IssuerCard status={issuerStatus} />}
+			</div>
+			<div className="overview-side">
+				<Card title="Node status">
+					<table className="kv node-status">
+						<tbody>
+							<Row k="Sync" v={health ? <Badge tone={health.status === 'ready' ? 'green' : 'yellow'}>{health.status || '-'}</Badge> : '-'} />
+							<Row k="Block height" v={info?.blockHeight ?? '-'} />
+							<Row k="Electrum" v={health ? <Badge tone={health.electrumConnected ? 'green' : 'red'}>{health.electrumConnected ? 'connected' : 'disconnected'}</Badge> : '-'} />
+							{!onchainOnly && <Row k="Listening" v={info?.listening ? 'yes' : 'no'} />}
+							{!onchainOnly && (
+								<Row k="Graph" v={health ? `${health.graphNodes} nodes / ${health.graphChannels} channels` : '-'} />
+							)}
+							{!onchainOnly && <Row k="Pending close" v={fmtSats(info?.pendingCloseBalanceSats)} />}
+						{splicing > 0 && <Row k="Splicing" v={fmtSats(splicing)} />}
+							{!onchainOnly && <BackupRow recovery={recovery} rec={rec} />}
+							{fforOn && <EpochRow epochs={epochs} tip={info?.blockHeight} />}
+						</tbody>
+					</table>
+				</Card>
 
 				<Card title="Fees">
 					{feeEst ? (
@@ -322,7 +322,7 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 							<Stat label="Slow" num={feeEst.slow} sub="sat/vB" />
 						</div>
 					) : (
-						<div className="empty">Fee estimates not available yet.</div>
+						<div className="empty">{data ? 'Fee estimates not available yet.' : 'Reading the fee estimates…'}</div>
 					)}
 					{fees && !onchainOnly && (
 						<div className="wallet-meta" style={{ marginTop: 10 }}>
@@ -333,6 +333,7 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 
 
 				{!onchainOnly && <ConnectCard info={info} rec={rec} config={config} bump={bump} />}
+			</div>
 			</div>
 		</div>
 	);

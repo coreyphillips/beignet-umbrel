@@ -1,60 +1,122 @@
-/* Design tokens — glassmorphism + futuristic minimalist, Umbrel-adjacent. */
+/* Design tokens. Beignet at home on Umbrel: a wallpaper with frosted glass
+   over it, light catching the top edge of every pane, and neutral ink so the
+   only colours on the page are the ones that mean something.
+
+   Colour says one thing at a time:
+     dough   the brand, the main action, and bitcoin that is on-chain
+     bloom   Lightning
+     sage    done, received, connected
+     honey   waiting, or worth a look
+     radish  failed, or about to cost something
+     slate   a test network */
 :root {
-	/* Base canvas (under the ambient gradient mesh) */
-	--bg-deep: #0a0c12;
+	/* The wallpaper: crisp behind the wallet list, soft and dimmed behind an
+	   open wallet, the way Umbrel sets it back behind an open app. */
+	--wallpaper: url('../wallpaper/dark.webp');
+	--wallpaper-soft: url('../wallpaper/dark-soft.webp');
+	--wallpaper-dim: rgba(9, 7, 17, 0.5);
 
-	/* Text */
-	--text: #eef0f6;
-	--muted: #a0a7ba;
-	--faint: #667086;
+	/* Solids, for what cannot be glass: the canvas while the wallpaper loads,
+	   a mark on a coloured disc, the ring around a slider's knob. */
+	--bg: #0e0b17;
+	--surface: #231e33;
 
-	/* Brand + semantic hues */
-	--accent: #f7931a;
-	--accent-2: #ffb454;
-	--accent-glow: rgba(247, 147, 26, 0.35);
-	--accent-dim: rgba(247, 147, 26, 0.12);
-	--green: #3ddc97;
-	--red: #ff5c61;
-	--yellow: #f0c23f;
-	--blue: #6ea8ff;
+	/* Glass, back to front. A card is a tint over the wallpaper, a pane is one
+	   that things scroll under, and a float is what opens over the page. */
+	--glass: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.05)), rgba(20, 15, 34, 0.46);
+	--glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.125), rgba(255, 255, 255, 0.08)), rgba(20, 15, 34, 0.46);
+	--glass-pane: rgba(24, 19, 38, 0.66);
+	--glass-float: rgba(33, 28, 48, 0.82);
+	--well: rgba(6, 4, 13, 0.42);
+	--scrim: rgba(8, 5, 16, 0.5);
+	/* Safari before 18 takes only the prefixed property, and no variable in it,
+	   so the -webkit- lines write this value out. */
+	--blur: blur(28px) saturate(1.6);
 
-	/* Glass surfaces */
-	--glass-bg: rgba(22, 25, 36, 0.55);
-	--glass-bg-heavy: rgba(17, 20, 30, 0.78);
-	--glass-inner: rgba(255, 255, 255, 0.04);
-	--glass-inner-2: rgba(255, 255, 255, 0.07);
-	--glass-border: rgba(255, 255, 255, 0.09);
-	--glass-border-bright: rgba(255, 255, 255, 0.18);
-	--hairline: rgba(255, 255, 255, 0.06);
-	--glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-	--glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.37);
-	--blur: 22px;
-	--blur-soft: 10px;
+	/* Light on the top edge of a pane, and a thread of it down the sides. */
+	--rim: inset 0 1px 0 rgba(255, 255, 255, 0.17), inset 0 0 0 1px rgba(255, 255, 255, 0.055);
+	--rim-btn: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+
+	/* Fills and lines laid over whatever is under them */
+	--fill: rgba(255, 255, 255, 0.05);
+	--fill-2: rgba(255, 255, 255, 0.1);
+	--fill-3: rgba(255, 255, 255, 0.16);
+	--line-soft: rgba(255, 255, 255, 0.075);
+	--line: rgba(255, 255, 255, 0.12);
+	--line-strong: rgba(255, 255, 255, 0.26);
+
+	/* Ink */
+	--ink: #f7f6fb;
+	--ink-2: rgba(255, 255, 255, 0.74);
+	--ink-3: rgba(255, 255, 255, 0.64);
+	--ink-on-fill: #221203;
+	--ink-shadow: 0 1px 14px rgba(8, 5, 16, 0.45);
+
+	/* Hues. The plain name is the colour as text and as a mark; -fill is a
+	   solid block of it, -tint and -edge are what a note or a badge sits on. */
+	--dough: #ffb057;
+	--dough-hi: #ffcd92;
+	--dough-fill: linear-gradient(180deg, #ffb152 0%, #f7931a 100%);
+	--dough-solid: #f99d2f;
+	--dough-tint: rgba(255, 168, 71, 0.17);
+	--dough-edge: rgba(255, 168, 71, 0.44);
+	--dough-glow: rgba(247, 147, 26, 0.36);
+
+	--bloom: #b3c0ff;
+	--bloom-solid: #8b9dff;
+	--bloom-tint: rgba(139, 157, 255, 0.18);
+	--bloom-edge: rgba(139, 157, 255, 0.42);
+
+	--sage: #7fe0a0;
+	--sage-tint: rgba(94, 214, 138, 0.16);
+	--sage-edge: rgba(94, 214, 138, 0.4);
+
+	--honey: #ffd166;
+	--honey-tint: rgba(255, 209, 102, 0.16);
+	--honey-edge: rgba(255, 209, 102, 0.4);
+
+	--radish: #ffa39b;
+	--radish-ink: #ffcdc8;
+	--radish-tint: rgba(255, 96, 84, 0.18);
+	--radish-edge: rgba(255, 112, 100, 0.44);
+
+	--slate: #c0c5d6;
+	--slate-tint: rgba(170, 178, 204, 0.18);
+	--slate-edge: rgba(170, 178, 204, 0.36);
 
 	/* Shape */
-	--r-sm: 10px;
+	--r-xs: 8px;
+	--r-sm: 12px;
 	--r-md: 16px;
 	--r-lg: 22px;
+	--r-xl: 28px;
 	--r-full: 999px;
-	--radius: var(--r-md); /* legacy alias */
+
+	--shadow-1: 0 10px 24px -6px rgba(6, 3, 14, 0.3);
+	--shadow-2: 0 18px 44px -10px rgba(6, 3, 14, 0.5);
+	--shadow-3: 0 34px 90px -16px rgba(6, 3, 14, 0.7);
 
 	/* Layout */
-	--sidebar: 220px;
-	--content-max: 1080px;
+	--side: 264px;
+	--gutter: 12px;
+	--page-max: 1120px;
+	--flow-max: 620px;
 
-	/* Motion */
-	--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-	--dur-fast: 150ms;
-	--dur-med: 300ms;
-
-	/* Cursor spotlight tints */
-	--spot-warm: rgba(247, 147, 26, 0.04);
-	--spot-cool: rgba(110, 168, 255, 0.035);
+	/* Motion. The springs live in lib/motion.js; these are the CSS half. */
+	--ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+	--ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+	--ease-std: cubic-bezier(0.4, 0, 0.2, 1);
+	--dur-tick: 90ms;
+	--dur-fast: 160ms;
+	--dur-enter: 240ms;
+	--dur-move: 420ms;
+	--dur-fill: 900ms;
 
 	/* Type */
-	--font-ui: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
-		Arial, sans-serif;
-	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	--font-ui: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
+		sans-serif;
+	--font-display: var(--font-ui);
+	--font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
 	/* Asset faces: the two hues come from the asset's ID and never change;
 	   these set how saturated and how light they are drawn. Mirrored in
@@ -69,39 +131,75 @@
 	color-scheme: dark;
 }
 
-/* ---------- Light theme ---------- */
+/* ---------- Light theme: the same folds by day ---------- */
 :root[data-theme='light'] {
-	--bg-deep: #edeff6;
+	--wallpaper: url('../wallpaper/light.webp');
+	--wallpaper-soft: url('../wallpaper/light-soft.webp');
+	--wallpaper-dim: rgba(255, 253, 255, 0.34);
 
-	--text: #1b2030;
-	--muted: #59627a;
-	--faint: #8a92a8;
+	--bg: #efe4ee;
+	--surface: #fdfafd;
 
-	--accent: #ec8508;
-	--accent-2: #f7a23b;
-	--accent-glow: rgba(236, 133, 8, 0.3);
-	--accent-dim: rgba(236, 133, 8, 0.14);
-	--green: #0f9d63;
-	--red: #d93a40;
-	--yellow: #b8890b;
-	--blue: #2f6fdb;
+	--glass: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.6));
+	--glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.76));
+	--glass-pane: rgba(255, 251, 255, 0.7);
+	--glass-float: rgba(255, 252, 255, 0.9);
+	--well: rgba(48, 30, 70, 0.055);
+	--scrim: rgba(62, 44, 84, 0.26);
 
-	--glass-bg: rgba(255, 255, 255, 0.52);
-	--glass-bg-heavy: rgba(255, 255, 255, 0.82);
-	--glass-inner: rgba(20, 30, 60, 0.045);
-	--glass-inner-2: rgba(20, 30, 60, 0.08);
-	--glass-border: rgba(20, 30, 60, 0.1);
-	--glass-border-bright: rgba(20, 30, 60, 0.18);
-	--hairline: rgba(20, 30, 60, 0.08);
-	--glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-	--glass-shadow: 0 8px 32px rgba(35, 45, 80, 0.12);
+	--rim: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+	--rim-btn: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 
-	--spot-warm: rgba(247, 147, 26, 0.07);
-	--spot-cool: rgba(47, 111, 219, 0.05);
+	--fill: rgba(56, 34, 82, 0.05);
+	--fill-2: rgba(56, 34, 82, 0.085);
+	--fill-3: rgba(56, 34, 82, 0.14);
+	--line-soft: rgba(56, 34, 82, 0.085);
+	--line: rgba(56, 34, 82, 0.14);
+	--line-strong: rgba(56, 34, 82, 0.28);
+
+	--ink: #1f1729;
+	--ink-2: rgba(31, 20, 44, 0.74);
+	--ink-3: rgba(31, 20, 44, 0.62);
+	--ink-on-fill: #221203;
+	--ink-shadow: none;
+
+	--dough: #96500a;
+	--dough-hi: #743c04;
+	--dough-fill: linear-gradient(180deg, #ffbd69 0%, #f99c2b 100%);
+	--dough-solid: #f2932a;
+	--dough-tint: rgba(243, 146, 38, 0.18);
+	--dough-edge: rgba(196, 108, 14, 0.42);
+	--dough-glow: rgba(230, 134, 30, 0.34);
+
+	--bloom: #4350b4;
+	--bloom-solid: #7184ee;
+	--bloom-tint: rgba(98, 116, 226, 0.15);
+	--bloom-edge: rgba(84, 100, 206, 0.36);
+
+	--sage: #185f32;
+	--sage-tint: rgba(48, 160, 88, 0.16);
+	--sage-edge: rgba(40, 132, 74, 0.36);
+
+	--honey: #6e4900;
+	--honey-tint: rgba(222, 160, 28, 0.2);
+	--honey-edge: rgba(170, 116, 8, 0.4);
+
+	--radish: #a5261d;
+	--radish-ink: #841c15;
+	--radish-tint: rgba(218, 62, 50, 0.11);
+	--radish-edge: rgba(196, 50, 40, 0.34);
+
+	--slate: #4c5268;
+	--slate-tint: rgba(88, 96, 128, 0.14);
+	--slate-edge: rgba(88, 96, 128, 0.32);
+
+	--shadow-1: 0 10px 24px -8px rgba(78, 48, 108, 0.16);
+	--shadow-2: 0 18px 44px -14px rgba(78, 48, 108, 0.3);
+	--shadow-3: 0 34px 90px -20px rgba(78, 48, 108, 0.42);
 
 	--av-l1: 56%;
 	--av-l2: 40%;
-	--av-ring: rgba(20, 30, 60, 0.14);
+	--av-ring: rgba(56, 34, 82, 0.14);
 
 	color-scheme: light;
 }

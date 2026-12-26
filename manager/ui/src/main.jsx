@@ -4,7 +4,9 @@ import { BrowserRouter } from 'react-router-dom';
 import { LazyMotion, MotionConfig, domMax } from 'motion/react';
 import App from './App.jsx';
 import { ToastProvider } from './components/Toast.jsx';
-import '@fontsource-variable/inter';
+import { springs } from './lib/motion.js';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import './styles/index.css';
 
 // Apply the theme before first paint so there's no flash of the wrong one.
@@ -23,10 +25,7 @@ createRoot(document.getElementById('root')).render(
 	<React.StrictMode>
 		<BrowserRouter>
 			<LazyMotion features={domMax} strict>
-				<MotionConfig
-					reducedMotion="user"
-					transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-				>
+				<MotionConfig reducedMotion="user" transition={springs.pane}>
 					<ToastProvider>
 						<App />
 					</ToastProvider>

@@ -8,9 +8,10 @@ import {
 	Card,
 	CopyText,
 	Modal,
-	Stat,
-	StatRow
+	Stat
 } from '../../../components/ui.jsx';
+import RecentActivity from '../../../components/RecentActivity.jsx';
+import WalletHero from '../../../components/WalletHero.jsx';
 import { fmtSats, shortId } from '../../../lib/format.js';
 import { lfbwStatus } from '../../../lib/lfbw.js';
 import { manager } from '../../../api.js';
@@ -23,7 +24,7 @@ const CLOSED = new Set(['CLOSED', 'FORCE_CLOSED']);
  * primary node, the home channel, and the state of the link between them.
  * Channel mechanics stay out of sight; the Advanced view has them.
  */
-export default function LfbwOverviewTab({ id, api, info, rec, tick, bump }) {
+export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config, go, lastReceive }) {
 	const toast = useToast();
 	const lf = rec?.lfbw;
 	const [closing, setClosing] = useState(null);
@@ -50,6 +51,7 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump }) {
 
 	const status = lfbwStatus({ rec, info, ...(data || {}) });
 	const primaryPubkey = status.primaryPubkey;
+	const lightning = data?.balance?.lightning ?? info?.lightningBalanceSats ?? 0;
 
 	// An external primary may gossip an alias; an internal one is named from
 	// the manager's own records, which also say whether it is running.
@@ -173,12 +175,20 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump }) {
 				</div>
 			)}
 
-			<StatRow stagger style={{ marginBottom: 18 }}>
-				<Stat key="total" label="Total balance" num={status.total} suffix=" sats" />
-				<Stat key="send" label="Can send" num={status.canSend} suffix=" sats" />
-				<Stat key="recv" label="Can receive" num={status.canReceive} suffix=" sats" sub={lf?.setup === 'ready' ? 'more is provisioned as needed' : undefined} />
-				<Stat key="pending" label="Pending" num={status.pending} suffix=" sats" sub={status.pending > 0 ? 'arriving' : undefined} />
-			</StatRow>
+			<WalletHero
+				id={id}
+				burst={lastReceive}
+				label="Total balance"
+				num={status.total}
+				onchain={Math.max(0, (status.total || 0) - (lightning || 0))}
+				lightning={lightning}
+			>
+				{[
+					<Stat key="send" label="Can send" num={status.canSend} suffix=" sats" />,
+					<Stat key="recv" label="Can receive" num={status.canReceive} suffix=" sats" sub={lf?.setup === 'ready' ? 'more is provisioned as needed' : undefined} />,
+					<Stat key="pending" label="Pending" num={status.pending} suffix=" sats" sub={status.pending > 0 ? 'arriving' : undefined} />
+				]}
+			</WalletHero>
 
 			{status.notes.map((note) => (
 				<div key={note} className="info-note" style={{ marginBottom: 14 }} role="status">
@@ -193,7 +203,54 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump }) {
 				</div>
 			)}
 
-			<div className="grid cols-2">
+			<div className="overview-cols">
+			<div className="overview-main">
+				<RecentActivity api={api} rec={rec} config={config} tick={tick} go={null} />
+
+				{status.previousChannels.length > 0 && (
+					<Card title="Channel with your previous primary" className="grid-full">
+						<div className="wallet-meta" style={{ marginBottom: 10 }}>
+							You changed your primary node. This channel stays open with the previous one, and its
+							balance is part of your Total; it moves into your new channel once the channel below is
+							closed and the payout confirms.
+						</div>
+						{status.previousChannels.map((c) => {
+							const open = c.htlcUsable ?? c.state === 'NORMAL';
+							return (
+								<div key={c.channelId} style={{ marginBottom: 12 }} data-testid="previous-primary-channel">
+									<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+										<Badge tone={open ? 'yellow' : 'muted'}>{open ? 'previous primary' : 'moving'}</Badge>
+										<span className="wallet-meta">
+											{shortId(c.peerPubkey)} · capacity {fmtSats(c.capacitySats)}
+										</span>
+									</div>
+									<BalanceBar local={c.localBalanceSats} remote={c.remoteBalanceSats} />
+									<div className="wallet-meta" style={{ marginTop: 4 }}>
+										{fmtSats(c.localBalanceSats)} yours / {fmtSats(c.remoteBalanceSats)} theirs
+										{!open && ' · closing; the funds move into your new channel once this confirms'}
+									</div>
+								</div>
+							);
+						})}
+						{status.previousChannels.some((c) => c.htlcUsable ?? c.state === 'NORMAL') && (
+							<Button className="sm" busy={movingHome} onClick={() => setConfirmMoveHome(true)}>
+								Move funds to the new primary
+							</Button>
+						)}
+					</Card>
+				)}
+
+				{hasClosed && status.channels.length === 0 && (
+					<RecoverCloseFunds
+						api={api}
+						onDone={() => {
+							bump();
+							refresh();
+						}}
+					/>
+				)}
+			</div>
+			<div className="overview-side">
 				<Card title="Primary node">
 					{!primaryPubkey ? (
 						<div className="empty">Not linked yet.</div>
@@ -263,50 +320,8 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump }) {
 					)}
 				</Card>
 
-				{status.previousChannels.length > 0 && (
-					<Card title="Channel with your previous primary" className="grid-full">
-						<div className="wallet-meta" style={{ marginBottom: 10 }}>
-							You changed your primary node. This channel stays open with the previous one, and its
-							balance is part of your Total; it moves into your new channel once the channel below is
-							closed and the payout confirms.
-						</div>
-						{status.previousChannels.map((c) => {
-							const open = c.htlcUsable ?? c.state === 'NORMAL';
-							return (
-								<div key={c.channelId} style={{ marginBottom: 12 }} data-testid="previous-primary-channel">
-									<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-										<Badge tone={open ? 'yellow' : 'muted'}>{open ? 'previous primary' : 'moving'}</Badge>
-										<span className="wallet-meta">
-											{shortId(c.peerPubkey)} · capacity {fmtSats(c.capacitySats)}
-										</span>
-									</div>
-									<BalanceBar local={c.localBalanceSats} remote={c.remoteBalanceSats} />
-									<div className="wallet-meta" style={{ marginTop: 4 }}>
-										{fmtSats(c.localBalanceSats)} yours / {fmtSats(c.remoteBalanceSats)} theirs
-										{!open && ' · closing; the funds move into your new channel once this confirms'}
-									</div>
-								</div>
-							);
-						})}
-						{status.previousChannels.some((c) => c.htlcUsable ?? c.state === 'NORMAL') && (
-							<Button className="sm" busy={movingHome} onClick={() => setConfirmMoveHome(true)}>
-								Move funds to the new primary
-							</Button>
-						)}
-					</Card>
-				)}
-
-				{hasClosed && status.channels.length === 0 && (
-					<RecoverCloseFunds
-						api={api}
-						onDone={() => {
-							bump();
-							refresh();
-						}}
-					/>
-				)}
-
 				<DirectFundingPolicy api={api} tick={tick} />
+			</div>
 			</div>
 
 			{closing && (

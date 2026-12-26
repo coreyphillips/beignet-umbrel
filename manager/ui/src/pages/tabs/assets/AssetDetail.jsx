@@ -161,7 +161,7 @@ export default function AssetDetail({ api, assetKey, tick, rows, network, host, 
 	return (
 		<div data-testid="asset-detail" data-key={asset.key}>
 			{backLink}
-			<div className="asset-head whead">
+			<div className="asset-head">
 				<AssetAvatar asset={asset} size="xl" />
 				<div className="asset-head-main">
 					<div className="wallet-title">

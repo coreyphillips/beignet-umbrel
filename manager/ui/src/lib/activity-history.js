@@ -3,12 +3,19 @@ export const ACTIVITY_PAGE_SIZE = 50;
 export const ACTIVITY_COLUMNS = [
 	['rail', 'Rail', 'ascending'],
 	['type', 'Direction', 'ascending'],
-	['amount', 'Amount', 'descending'],
-	['fee', 'Fee', 'descending'],
+	['when', 'When', 'descending'],
 	['status', 'Status', 'ascending'],
 	['id', 'ID', 'ascending'],
-	['when', 'When', 'descending']
+	['fee', 'Fee', 'descending'],
+	['amount', 'Amount', 'descending']
 ];
+
+/** An amount with the way it went in front of it: what came in is a plus. */
+export function signedSats(amount, type) {
+	if (amount == null) return '-';
+	const figure = `${Number(amount).toLocaleString('en-US')} sats`;
+	return Number(amount) === 0 ? figure : `${type === 'received' ? '+' : '\u2212'}${figure}`;
+}
 
 const textOrder = new Intl.Collator(undefined, { sensitivity: 'base' });
 

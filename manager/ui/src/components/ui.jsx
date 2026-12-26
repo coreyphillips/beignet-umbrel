@@ -3,7 +3,11 @@ import { createPortal } from 'react-dom';
 import { m, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { copy, fmtSats } from '../lib/format.js';
+import { springs, staggerContainer, staggerItem } from '../lib/motion.js';
+import Icon from './Icon.jsx';
 import { useToast } from './Toast.jsx';
+
+export { staggerContainer, staggerItem };
 
 export function Card({ title, help, actions, children, className = '' }) {
 	return (
@@ -30,7 +34,7 @@ export function AnimatedNumber({ value, suffix = '' }) {
 	const n = Number(value);
 	const valid = Number.isFinite(n);
 	const mv = useMotionValue(valid ? n : 0);
-	const spring = useSpring(mv, { stiffness: 110, damping: 26 });
+	const spring = useSpring(mv, { stiffness: springs.soft.stiffness, damping: springs.soft.damping });
 	const [display, setDisplay] = useState(valid ? n : 0);
 	useEffect(() => {
 		if (valid) mv.set(n);
@@ -41,13 +45,47 @@ export function AnimatedNumber({ value, suffix = '' }) {
 	return <>{Math.round(display).toLocaleString('en-US') + suffix}</>;
 }
 
-export function Stat({ label, value, num, suffix = '', sub }) {
-	const hasNum = num !== null && num !== undefined && Number.isFinite(Number(num));
+/**
+ * A figure whose digits roll to their new value, for the one number a page is
+ * about. Every digit is a strip of ten drawn by the stylesheet, so the text on
+ * the page is the number itself, once.
+ */
+export function RollingNumber({ value }) {
+	const n = Number(value);
+	if (value === null || value === undefined || !Number.isFinite(n)) return <>-</>;
+	const text = n.toLocaleString('en-US');
+	const chars = [...text];
 	return (
-		<div className="stat">
-			<div className="stat-label">{label}</div>
+		<span className="roll">
+			<span className="visually-hidden">{text}</span>
+			<span className="roll-cells" aria-hidden="true">
+				{/* Keyed from the right, so a longer number grows on its left and
+				    the digits that were there keep their place. */}
+				{chars.map((c, i) => {
+					const place = chars.length - i;
+					return /\d/.test(c) ? (
+						<span key={place} className="roll-cell" style={{ '--d': Number(c), '--i': i }} />
+					) : (
+						<span key={place} className="roll-sep" data-c={c} />
+					);
+				})}
+			</span>
+		</span>
+	);
+}
+
+/**
+ * One figure under its name. `rail` marks it with a rail's color, and `hero`
+ * makes it the figure the page is about, with digits that roll.
+ */
+export function Stat({ label, value, num, suffix = '', sub, rail, hero = false }) {
+	const hasNum = num !== null && num !== undefined && Number.isFinite(Number(num));
+	const Figure = hero ? RollingNumber : AnimatedNumber;
+	return (
+		<div className={`stat${hero ? ' hero-stat' : ''}`}>
+			<div className={`stat-label${rail ? ` rail-key ${rail}` : ''}`}>{label}</div>
 			<div className={hasNum ? 'stat-value' : 'stat-value wraps'}>
-				{hasNum ? <AnimatedNumber value={num} /> : value ?? '-'}
+				{hasNum ? <Figure value={num} /> : value ?? '-'}
 				{hasNum && suffix.trim() && <span className="stat-unit">{suffix.trim()}</span>}
 			</div>
 			{sub && <div className="stat-sub">{sub}</div>}
@@ -72,15 +110,24 @@ export function StatAmount({ n, unit }) {
 	);
 }
 
-export function Button({ children, variant = 'ghost', busy, className = '', ...props }) {
+export function Button({ children, variant = 'ghost', busy, disabled, className = '', ...props }) {
 	return (
 		<m.button
-			whileTap={{ scale: 0.97 }}
-			className={`btn ${variant} ${className}`}
-			disabled={busy || props.disabled}
+			whileTap={{ scale: 0.96 }}
+			transition={springs.snap}
+			className={`btn ${variant} ${busy ? 'busy ' : ''}${className}`}
 			{...props}
+			disabled={busy || disabled}
+			aria-busy={busy || undefined}
 		>
-			{busy ? '…' : children}
+			{busy ? (
+				<>
+					<span className="btn-label">{children}</span>
+					<span className="btn-spin" aria-hidden="true" />
+				</>
+			) : (
+				children
+			)}
 		</m.button>
 	);
 }
@@ -377,7 +424,7 @@ export function Segmented({ id, options, value, onChange }) {
 						<m.span
 							layoutId={`pill-${id}`}
 							className="pill-indicator"
-							transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+							transition={springs.snap}
 						/>
 					)}
 					{label}
@@ -402,13 +449,15 @@ export function BalanceBar({ local, remote }) {
 }
 
 /** The two overlapping sheets everyone recognises as "copy". */
-function CopyIcon() {
-	return (
+function CopyIcon({ done }) {
+	return done ? (
+		<Icon name="check" size={14} stroke={2.4} className="copy-icon" />
+	) : (
 		<svg
 			className="copy-icon"
 			viewBox="0 0 16 16"
-			width="13"
-			height="13"
+			width="14"
+			height="14"
 			fill="none"
 			stroke="currentColor"
 			strokeWidth="1.4"
@@ -424,19 +473,30 @@ function CopyIcon() {
 
 /**
  * `label` shows something shorter than what gets copied, for places where the
- * full value would not fit (the wallet header shows a short node id but still
- * needs to hand over all 66 characters).
+ * full value would not fit (a short node id that still hands over all 66
+ * characters). The icon turns into a check for a moment, where the eye is.
  */
 export function CopyText({ value, label, mono = true, truncate = false }) {
 	const toast = useToast();
+	const [done, setDone] = useState(false);
+	const timer = useRef(null);
+	useEffect(() => () => clearTimeout(timer.current), []);
 	return (
 		<button
-			className={`copytext ${mono ? 'mono' : ''} ${truncate ? 'trunc' : ''}`}
+			type="button"
+			className={`copytext ${mono ? 'mono' : ''} ${truncate ? 'trunc' : ''}${done ? ' copied' : ''}`}
 			title="Copy"
-			onClick={async () => toast((await copy(value)) ? 'Copied' : 'Copy failed', 'info')}
+			onClick={async () => {
+				const ok = await copy(value);
+				toast(ok ? 'Copied' : 'Copy failed', ok ? 'info' : 'error');
+				if (!ok) return;
+				setDone(true);
+				clearTimeout(timer.current);
+				timer.current = setTimeout(() => setDone(false), 1600);
+			}}
 		>
 			<span className="copytext-value">{label ?? value}</span>
-			<CopyIcon />
+			<CopyIcon done={done} />
 		</button>
 	);
 }
@@ -522,9 +582,9 @@ export function QRZoom({ value, title, caps = false, label = 'Enlarge' }) {
 			<button type="button" className="btn sm" data-testid="qr-zoom-open" onClick={(e) => setOrigin({ x: e.clientX, y: e.clientY })}>
 				{label}
 			</button>
-			{/* Through a portal: the button sits inside a card, and a card's
-			    backdrop filter makes it the box a fixed overlay is laid out in,
-			    which would clip the dialog to the card. */}
+			{/* Through a portal: the button can sit in a panel that is still
+			    moving, and a transform would make that panel the box a fixed
+			    overlay is laid out in. */}
 			{origin &&
 				createPortal(
 					<Modal title={title || 'QR code'} origin={origin} onClose={() => setOrigin(null)} wide>
@@ -549,10 +609,14 @@ const FOCUSABLE =
 	'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 /**
- * Glass modal that grows out of its trigger. Pass `origin` ({x, y} client
+ * A dialog that grows out of its trigger. Pass `origin` ({x, y} client
  * coords from the opening click) to make it fly in from that point; without
  * it, it scales from center. Closing plays a short exit before onClose fires,
  * so call sites can keep conditional rendering.
+ *
+ * `sheet` is the other shape a dialog takes: the full height of the window,
+ * sliding in from the right, for settings with sections of their own. `foot`
+ * stays in sight under the scrolling body, for the button that ends the job.
  *
  * A modal opened over another is rendered after it, as a sibling rather than
  * a child: the box's transform would pin a nested overlay to the box.
@@ -563,7 +627,7 @@ const FOCUSABLE =
  * walks out of the dialog into the page behind it, which is still there and
  * cannot be seen.
  */
-export function Modal({ title, help, onClose, children, wide = false, origin = null }) {
+export function Modal({ title, help, onClose, children, foot, wide = false, sheet = false, origin = null }) {
 	const [closing, setClosing] = useState(false);
 	const closeTimer = useRef(null);
 	const self = useRef(null);
@@ -629,13 +693,18 @@ export function Modal({ title, help, onClose, children, wide = false, origin = n
 	// Fly in from the trigger: offset toward the click point, damped so it
 	// reads as growth rather than teleportation.
 	const [vw, vh] = [window.innerWidth, window.innerHeight];
-	const from = origin
-		? { x: (origin.x - vw / 2) * 0.55, y: (origin.y - vh / 2) * 0.55, scale: 0.72 }
-		: { x: 0, y: 0, scale: 0.92 };
+	const narrow = vw <= 760;
+	const from = narrow
+		? { x: 0, y: 80, scale: 1 }
+		: sheet
+		? { x: 120, y: 0, scale: 1 }
+		: origin
+		? { x: (origin.x - vw / 2) * 0.4, y: (origin.y - vh / 2) * 0.4, scale: 0.8 }
+		: { x: 0, y: 14, scale: 0.95 };
 
 	return (
 		<m.div
-			className="modal"
+			className={sheet ? 'modal sheet' : 'modal'}
 			initial={{ opacity: 0 }}
 			animate={{ opacity: closing ? 0 : 1 }}
 			transition={{ duration: 0.16 }}
@@ -651,13 +720,13 @@ export function Modal({ title, help, onClose, children, wide = false, origin = n
 				initial={{ opacity: 0, ...from }}
 				animate={
 					closing
-						? { opacity: 0, x: from.x * 0.4, y: from.y * 0.4, scale: 0.9 }
+						? { opacity: 0, x: from.x * 0.5, y: from.y * 0.5, scale: Math.min(1, from.scale + 0.12) }
 						: { opacity: 1, x: 0, y: 0, scale: 1 }
 				}
 				transition={
 					closing
 						? { duration: CLOSE_MS / 1000, ease: 'easeIn' }
-						: { type: 'spring', stiffness: 420, damping: 36 }
+						: springs.pane
 				}
 			>
 				<div className="modal-head">
@@ -665,9 +734,13 @@ export function Modal({ title, help, onClose, children, wide = false, origin = n
 						{title}
 						{help && <Help>{help}</Help>}
 					</h3>
-					<Button onClick={close}>Close</Button>
+					<button type="button" className="icon-btn" onClick={close}>
+						<Icon name="close" />
+						<span className="visually-hidden">Close</span>
+					</button>
 				</div>
 				<div className="modal-body">{children}</div>
+				{foot && <div className="modal-foot">{foot}</div>}
 			</m.div>
 		</m.div>
 	);
@@ -816,16 +889,6 @@ export function ErrorNote({ error }) {
 		</div>
 	);
 }
-
-export const staggerContainer = {
-	hidden: {},
-	show: { transition: { staggerChildren: 0.045 } }
-};
-
-export const staggerItem = {
-	hidden: { opacity: 0, y: 10 },
-	show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 380, damping: 34 } }
-};
 
 /**
  * A row of four Stat tiles, such as the balances at the top of a wallet's

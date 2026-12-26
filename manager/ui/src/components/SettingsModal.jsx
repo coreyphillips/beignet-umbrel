@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { manager } from '../api.js';
 import { useToast } from './Toast.jsx';
-import { Button, Field, Help, Modal } from './ui.jsx';
+import { Button, Field, Modal } from './ui.jsx';
+import Sections, { Section } from './Sections.jsx';
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
 import { ChainMismatchNote, chainKey } from './ElectrumStatus.jsx';
 import BackupStatus from './BackupStatus.jsx';
 import { guardianEntryLabel, isNodeUri } from '../lib/recovery.js';
 import { openBackup } from '../lib/backup.js';
 
-/** App-level defaults dialog, opened from the header. */
-export default function SettingsModal({ config, origin, onClose, onSaved }) {
+/** What new wallets start out with, the guardians they share, and the backup of all of them. */
+export default function SettingsModal({ config, onClose, onSaved }) {
 	const toast = useToast();
 	const [network, setNetwork] = useState(config.defaultNetwork);
 	const [electrum, setElectrum] = useState(
@@ -139,8 +140,18 @@ export default function SettingsModal({ config, origin, onClose, onSaved }) {
 			title="Settings"
 			help="Defaults for new wallets (each wallet can override). No full node required, point at any Electrum server, or use a preset if you run Electrs/Fulcrum here."
 			onClose={onClose}
-			origin={origin}
+			sheet
+			foot={
+				<>
+					<Button variant="primary" busy={busy} onClick={() => save()}>
+						Save settings
+					</Button>
+					<Button onClick={onClose}>Cancel</Button>
+				</>
+			}
 		>
+			<Sections>
+			<Section title="Network">
 			<Field label="Default network">
 				<select value={network} onChange={(e) => setNetwork(e.target.value)}>
 					{config.supportedNetworks.map((n) => (
@@ -150,9 +161,8 @@ export default function SettingsModal({ config, origin, onClose, onSaved }) {
 					))}
 				</select>
 			</Field>
-			<div className="field-label" style={{ marginBottom: 8 }}>
-				Default Electrum server
-			</div>
+			</Section>
+			<Section title="Electrum server" help="The server a new wallet starts out with. With none set, each wallet picks its own.">
 			<ElectrumFields
 				presets={config.electrumPresets}
 				publicServers={config.electrumPublicServers}
@@ -162,22 +172,27 @@ export default function SettingsModal({ config, origin, onClose, onSaved }) {
 				network={network}
 			/>
 			<ChainMismatchNote error={chainError && chainError.key === electrumKey ? chainError.error : null} busy={busy} onProceed={() => save(true)} />
+			<Button className="sm" onClick={() => setElectrum({ host: '', port: 50001, tls: false })}>
+				Clear Electrum default
+			</Button>
+			</Section>
 			{config.recoveryAvailable && (
-				<>
-					<div className="field-label" style={{ marginTop: 4, marginBottom: 8 }}>
-						Recovery guardians
-						<Help>
+				<Section
+					title="Recovery guardians"
+					help={
+						<>
 							Three guardians that hold an encrypted journal of channel state for wallets using a
 							guardian backup mode. Fill in as many as you have and come back for the rest; a wallet
 							needs all three before it can use a guardian mode.
 							{hosting
 								? ' Any beignet node that serves as a guardian counts: paste its Lightning address (<node id>@host:port) and it resolves to an entry. Three independent operators is the point, so pair with other Umbrels; a wallet on this box protects against nothing this box can suffer.'
 								: ''}
-						</Help>
-					</div>
+						</>
+					}
+				>
 					{/* Since beignet 0.13 a running wallet can rotate its set from the
 					    Edit dialog; an older engine keeps the set for good. */}
-					<div className="field-note" style={{ marginTop: 0 }}>
+					<div className="field-hint" style={{ marginBottom: 16 }}>
 						{config.guardianRotationAvailable
 							? 'A wallet keeps the set it registers with until you rotate it from its Edit dialog, so choose guardians you expect to keep.'
 							: 'A wallet pins the set it first registers with and cannot move to another set later, so choose guardians you expect to keep.'}
@@ -229,15 +244,12 @@ export default function SettingsModal({ config, origin, onClose, onSaved }) {
 							</select>
 						</Field>
 					)}
-				</>
+				</Section>
 			)}
-			<div className="field-label" style={{ marginTop: 4, marginBottom: 8 }}>
-				Backup
-				<Help>
-					An encrypted archive of every wallet&apos;s recovery phrase, API token and record, with the
-					defaults above. It is what a fresh box needs to become this one.
-				</Help>
-			</div>
+			<Section
+				title="Backup"
+				help="An encrypted archive of every wallet's recovery phrase, API token and record, with the defaults above. It is what a fresh box needs to become this one."
+			>
 			<BackupStatus wallets={wallets} lastBackupAt={lastBackupAt} />
 			{/* Opened over this dialog rather than in place of it, so settings
 			    typed but not yet saved are still here afterwards. */}
@@ -255,14 +267,8 @@ export default function SettingsModal({ config, origin, onClose, onSaved }) {
 					Restore from backup
 				</Button>
 			</div>
-			<div className="center-actions">
-				<Button variant="primary" busy={busy} onClick={() => save()}>
-					Save settings
-				</Button>
-				<Button onClick={() => setElectrum({ host: '', port: 50001, tls: false })}>
-					Clear Electrum default
-				</Button>
-			</div>
+			</Section>
+			</Sections>
 		</Modal>
 	);
 }

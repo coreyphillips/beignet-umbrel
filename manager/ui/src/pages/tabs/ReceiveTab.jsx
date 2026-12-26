@@ -3,7 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { usePoll } from '../../hooks/usePoll.js';
 import { useQuote } from '../../hooks/useQuote.js';
 import { useToast } from '../../components/Toast.jsx';
-import { Button, Card, CopyText, Field, Help, QR, Badge } from '../../components/ui.jsx';
+import { Button, Card, CopyText, Field, Help, QR, Badge, Segmented } from '../../components/ui.jsx';
 import { fmtSats, shortId } from '../../lib/format.js';
 import { buildBip21 } from '../../lib/payment-uri.js';
 import { INBOUND_HEADROOM_SATS, planInvoice } from '../../lib/lfbw.js';
@@ -28,6 +28,8 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 	// the invoice is then prepared with the primary (or a chosen receiving
 	// node) before it is shown, and stays payable with the wallet stopped.
 	const isLfbw = !!rec?.lfbw?.enabled;
+	// The rail in sight. A lightning-first wallet is paid over Lightning.
+	const [rail, setRail] = useState(isLfbw ? 'lightning' : 'onchain');
 	const lfbwReady = isLfbw && rec.lfbw.setup === 'ready';
 	const toast = useToast();
 	const [funding, setFunding] = useState(null);
@@ -486,26 +488,29 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 	};
 
 	return (
-		<div className={onchainOnly ? undefined : 'grid cols-2'}>
+		<div className="receive">
+			{/* One rail in sight at a time, as on Send. Both stay mounted: a request
+			    can carry the invoice made beside it, and an invoice being paid turns
+			    into its receipt whichever of the two is being looked at. */}
+			{!onchainOnly && (
+				<Segmented
+					id="receive-rail"
+					value={rail}
+					onChange={setRail}
+					options={[
+						['onchain', isLfbw ? 'Deposit' : 'On-chain'],
+						['lightning', 'Lightning']
+					]}
+				/>
+			)}
+			<div hidden={!onchainOnly && rail !== 'onchain'}>
 			<Card
-				title={isLfbw ? 'Deposit bitcoin' : 'On-chain'}
+				title={isLfbw ? 'Deposit bitcoin' : 'Bitcoin address'}
 				actions={
 					<Button className="sm" onClick={newAddress}>
 						New address
 					</Button>
 				}>
-				<div className="row">
-					<Field label="Amount (sats, optional)">
-						<input
-							value={onchainAmount}
-							onChange={(e) => setOnchainAmount(e.target.value.replace(/[^0-9]/g, ''))}
-							placeholder="any amount"
-						/>
-					</Field>
-				</div>
-				<Field label="Message (optional)">
-					<input value={onchainMessage} onChange={(e) => setOnchainMessage(e.target.value)} placeholder="Coffee" />
-				</Field>
 				{fundingPaidInfo ? (
 					// The receipt takes the request's place, as it does for a paid
 					// invoice: this request was paid, and handing it out again would
@@ -523,30 +528,46 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 						</div>
 					</div>
 				) : (
-					<>
-						<div style={{ textAlign: 'center' }}>
-							<QR value={request} />
-						</div>
-						<div style={{ marginTop: 12, textAlign: 'center' }}>
-							<CopyText value={request} truncate={isRequest} />
-						</div>
-					</>
+					<div className="request-code">
+						{request ? (
+							<>
+								<QR value={request} size={220} />
+								<CopyText value={request} truncate={isRequest} />
+							</>
+						) : (
+							<div className="wallet-meta no-address" data-testid="no-address">
+								No address from the wallet yet.
+							</div>
+						)}
+					</div>
 				)}
+				<div className="row">
+					<Field label="Amount (sats, optional)">
+						<input
+							value={onchainAmount}
+							onChange={(e) => setOnchainAmount(e.target.value.replace(/[^0-9]/g, ''))}
+							placeholder="any amount"
+						/>
+					</Field>
+					<Field label="Message (optional)">
+						<input value={onchainMessage} onChange={(e) => setOnchainMessage(e.target.value)} placeholder="Coffee" />
+					</Field>
+				</div>
 				{/* Built out of what is actually attached, sentence by sentence. Said
 				    as one fixed paragraph it described the message field whether or
 				    not anything had been typed into it, so an empty box showing its
 				    "Coffee" placeholder read as though the placeholder were being
 				    handed out, and the hint is the only thing explaining what is being
 				    shared. */}
-				{!fundingPaidInfo && (
-					<div className="field-hint" style={{ marginTop: 10 }}>
+				{request && !fundingPaidInfo && (
+					<div className="field-hint">
 						{!isRequest
 							? 'Nothing attached, so this is a plain address. Anyone can pay it any amount.'
 							: [
 									onchainSats > 0 ? `A wallet that scans this fills in ${fmtSats(onchainSats)} for the payer.` : null,
 									trimmedMessage ? 'The message travels with the request and is never written to the chain.' : null,
 									carriesInvoice
-										? 'It also carries the Lightning invoice below, so whoever scans it can settle on either rail.'
+										? 'It also carries the Lightning invoice you made, so whoever scans it can settle on either rail.'
 										: null,
 									carriesFunding
 										? 'It also carries a direct-funding request: a beignet wallet paying it funds your Lightning balance in one transaction, with no deposit to move afterwards.'
@@ -561,7 +582,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 				)}
 				{invoice && !paid && !fundingPaidInfo && (
 					<>
-						<label className="checkbox field" style={{ marginTop: 10 }}>
+						<label className="checkbox field" style={{ marginTop: 14 }}>
 							<input
 								type="checkbox"
 								checked={includeInvoice}
@@ -572,7 +593,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 						</label>
 						{invoiceConflicts && (
 							<div className="field-note">
-								The invoice below asks for {fmtSats(invoice.amountSats)} and this request asks for{' '}
+								The Lightning invoice asks for {fmtSats(invoice.amountSats)} and this request asks for{' '}
 								{fmtSats(onchainSats)}.
 								<Help>
 									A payer's wallet reads the request's amount as binding on both rails, so the two have
@@ -583,8 +604,10 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 					</>
 				)}
 			</Card>
+			</div>
 
 			{!onchainOnly && (
+				<div hidden={rail !== 'lightning'}>
 				<Card title="Lightning invoice">
 					<div className="row">
 						<Field label={wantsOffline ? 'Amount (sats)' : 'Amount (sats, optional)'}>
@@ -595,15 +618,15 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 								placeholder="any amount"
 							/>
 						</Field>
+						<Field label="Description">
+							<input
+								disabled={busy}
+								value={description}
+								onChange={(e) => setDescription(e.target.value)}
+								placeholder="Coffee"
+							/>
+						</Field>
 					</div>
-					<Field label="Description">
-						<input
-							disabled={busy}
-							value={description}
-							onChange={(e) => setDescription(e.target.value)}
-							placeholder="Coffee"
-						/>
-					</Field>
 					<label className="checkbox field">
 						<input
 							type="checkbox"
@@ -625,7 +648,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 						/>
 						Receive offline
 					</label>
-					<div className="field-hint">
+					<div className="field-note">
 						{!config?.offlineReceiveAvailable
 							? 'Update the app engine to enable offline receiving.'
 							: wantedSats < OFFLINE_MIN_SATS
@@ -656,9 +679,11 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 							</select>
 						</Field>
 					)}
-					<div className="field-hint">
-						Changing this option requires a new invoice. Already shared invoices stay unchanged.
-					</div>
+					{(invoice || offlineRequested) && (
+						<div className="field-note">
+							Changing this option requires a new invoice. Already shared invoices stay unchanged.
+						</div>
+					)}
 					{quoteLine && (
 						<div
 							className={quoteLine.tone === 'error' ? 'error-note' : 'info-note'}
@@ -667,28 +692,32 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 							{quoteLine.text}
 						</div>
 					)}
-					<Button variant="primary" busy={busy} disabled={!!quoteLine?.blocks} onClick={createInvoice}>
+					<Button
+						variant={invoice && !paid ? 'ghost' : 'primary'}
+						className="lg wide"
+						busy={busy}
+						disabled={!!quoteLine?.blocks}
+						onClick={createInvoice}
+					>
 						Create invoice
 					</Button>
 					<AnimatePresence mode="wait">
 						{invoice && !paid && (
 							<m.div
 								key={invoice.bolt11}
-								style={{ textAlign: 'center', marginTop: 16 }}
+								className="request-made"
 								initial={{ opacity: 0, scale: 0.92, y: 8 }}
 								animate={{ opacity: 1, scale: 1, y: 0 }}
 								exit={{ opacity: 0, scale: 0.96 }}>
-								<QR value={invoice.bolt11} />
-								<div style={{ marginTop: 12 }}>
-									<CopyText value={invoice.bolt11} truncate />
-								</div>
+								<QR value={invoice.bolt11} size={220} />
+								<CopyText value={invoice.bolt11} truncate />
 								{invoice.offlineReceive && (
 									<div className="info-note" role="status">
 										You can close your wallet. Payments will appear when you reopen it.
 									</div>
 								)}
 								{jitInfo && (
-									<div className="field-hint" style={{ marginTop: 10 }} role="status">
+									<div className="field-hint" role="status">
 										Payable now: your primary node provides the inbound capacity the moment this is paid
 										{jitInfo.flatFeeSat > 0 || jitInfo.feePpm > 0
 											? `, and takes ${fmtSats(jitInfo.flatFeeSat)}${jitInfo.feePpm > 0 ? ` plus ${jitInfo.feePpm} ppm` : ''} from the delivery for it.`
@@ -720,6 +749,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 						)}
 					</AnimatePresence>
 				</Card>
+				</div>
 			)}
 
 			{/* Receive while offline (FFOR): a voucher book pre-signed with a
@@ -737,7 +767,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 					{!invoices || invoices.length === 0 ? (
 						<div className="empty">No invoices yet.</div>
 					) : (
-						<div className="table-wrap">
+						<div className="table-wrap invoice-list">
 							<table>
 								<thead>
 									<tr>
@@ -763,7 +793,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 											</td>
 											<td>
 												<Badge tone={inv.status === 'PAID' || inv.status === 'COMPLETED' ? 'green' : 'muted'}>
-													{inv.status || 'open'}
+													{String(inv.status || 'open').toLowerCase()}
 												</Badge>
 											</td>
 										</tr>

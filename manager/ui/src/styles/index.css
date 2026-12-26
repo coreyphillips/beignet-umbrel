@@ -1,7 +1,10 @@
 @import './tokens.css';
 @import './base.css';
-@import './components.css';
-@import './assets.css';
-@import './channels.css';
-@import './activity.css';
+@import './wallpaper.css';
 @import './motion.css';
+@import './primitives.css';
+@import './patterns.css';
+@import './shell.css';
+@import './home.css';
+@import './wallet.css';
+@import './assets.css';
