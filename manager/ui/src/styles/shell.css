@@ -103,11 +103,6 @@
 	width: 32px;
 	height: 32px;
 	border-radius: 10px;
-	transition: transform var(--dur-move) var(--ease-enter);
-}
-
-.brand:hover img {
-	transform: rotate(-8deg) scale(1.06);
 }
 
 .theme-face {
