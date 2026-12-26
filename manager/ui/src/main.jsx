@@ -5,6 +5,7 @@ import { LazyMotion, MotionConfig, domMax } from 'motion/react';
 import App from './App.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { springs } from './lib/motion.js';
+import { wallpaper } from './lib/wallpaper.js';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles/index.css';
@@ -18,6 +19,8 @@ if (themeParam === 'light' || themeParam === 'dark') {
 document.documentElement.dataset.theme =
 	localStorage.getItem('beignet-theme') ||
 	(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+// The background the same way.
+document.documentElement.dataset.wallpaper = wallpaper();
 
 // domMax (not domAnimation) because layoutId shared-element morphs need the
 // layout-animation feature set. `strict` keeps us on the slim `m.` components.

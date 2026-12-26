@@ -43,6 +43,12 @@ Use Playwright (chromium) headless. Install into the scratchpad, not the repo.
   on Send filled in. It must never send by itself.
 - Settings and Edit wallet are sheets from the right (from the bottom on a
   phone) with their sections listed on the left. Save and Cancel stay in view.
+- Backgrounds: the first section of Settings, eight of them, each with a dark
+  and a light version. A pick applies at once, with no save, and is kept in
+  `localStorage['beignet-wallpaper']` (set it before load to start on one). The
+  page behind Settings clears while focus is on the picker. After a change to
+  one, or to the glass, look at the wallet list and an open wallet in both
+  themes: the crisp picture is behind the list, the soft one behind a wallet.
 - Money arriving rolls the total and dusts the wallet's card, or the top of its
   Overview, with sugar (`.sugar`, gone after 3 s). The demo's own receives come
   every 45 s once a wallet has been opened, mostly to the open one. With

@@ -98,6 +98,7 @@ export function paletteEntries({ text, payment, wallets = [], here = null, theme
 		{ key: 'create', icon: 'plus', label: 'New wallet', also: 'create add', act: 'create' },
 		{ key: 'import', icon: 'receive', label: 'Import a wallet', also: 'recovery phrase seed restore', act: 'import' },
 		{ key: 'settings', icon: 'settings', label: 'Settings', also: 'electrum guardians preferences', act: 'settings' },
+		{ key: 'background', icon: 'picture', label: 'Change background', also: 'wallpaper appearance picture', act: 'settings' },
 		{ key: 'export', icon: 'logs', label: 'Back up all wallets', also: 'export archive', act: 'export' },
 		{ key: 'restore', icon: 'offers', label: 'Restore from backup', also: 'archive', act: 'restore' },
 		{

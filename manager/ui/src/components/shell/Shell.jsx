@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
 import Icon from '../Icon.jsx';
+import Wallpaper from './Wallpaper.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { PALETTE_KEY, openPalette, openSettings, toggleTheme } from '../../lib/app-events.js';
 import { springs } from '../../lib/motion.js';
@@ -87,7 +88,7 @@ export default function Shell({ inWallet, children }) {
 				Skip to content
 			</a>
 			<div className={`shell${inWallet ? ' in-wallet' : ''}`}>
-				<div className="wallpaper" aria-hidden="true" />
+				<Wallpaper />
 				<AnimatePresence initial={false}>
 					{inWallet && (
 						<m.aside

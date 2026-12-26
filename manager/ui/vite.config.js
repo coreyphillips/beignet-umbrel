@@ -10,7 +10,10 @@ export default defineConfig({
 	plugins: [react()],
 	build: {
 		outDir: '../public',
-		emptyOutDir: true
+		emptyOutDir: true,
+		// A background is fetched when it is wanted. Written into the stylesheet,
+		// the small ones would be sent to everybody.
+		assetsInlineLimit: (file) => (file.includes('/wallpaper/') ? false : undefined)
 	},
 	server: {
 		port: 5199,
