@@ -43,6 +43,13 @@ const PATHS = {
 		</>
 	),
 	moon: <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z" />,
+	picture: (
+		<>
+			<rect x="3.5" y="5" width="17" height="14" rx="3" />
+			<circle cx="8.6" cy="9.7" r="1.5" />
+			<path d="m4 16.6 4.3-3.5 3 2.4 4-4.2 4.9 4.6" />
+		</>
+	),
 	search: (
 		<>
 			<circle cx="11" cy="11" r="6.2" />

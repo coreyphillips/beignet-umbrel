@@ -6,6 +6,7 @@ import Sections, { Section } from './Sections.jsx';
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
 import { ChainMismatchNote, chainKey } from './ElectrumStatus.jsx';
 import BackupStatus from './BackupStatus.jsx';
+import WallpaperPicker from './WallpaperPicker.jsx';
 import { guardianEntryLabel, isNodeUri } from '../lib/recovery.js';
 import { openBackup } from '../lib/backup.js';
 
@@ -151,6 +152,12 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 			}
 		>
 			<Sections>
+			<Section
+				title="Background"
+				help="Changes as you pick, with nothing to save. The choice stays in this browser, like the light and dark theme, and each background has a version for both."
+			>
+				<WallpaperPicker />
+			</Section>
 			<Section title="Network">
 			<Field label="Default network">
 				<select value={network} onChange={(e) => setNetwork(e.target.value)}>

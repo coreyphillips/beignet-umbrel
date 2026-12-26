@@ -144,7 +144,7 @@
 kbd {
 	padding: 2px 8px;
 	border-radius: var(--r-full);
-	background: var(--fill-2);
+	background: var(--well);
 	color: var(--ink-2);
 	font-family: var(--font-ui);
 	font-size: 12px;

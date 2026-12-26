@@ -10,25 +10,23 @@
      radish  failed, or about to cost something
      slate   a test network */
 :root {
-	/* The wallpaper: crisp behind the wallet list, soft and dimmed behind an
-	   open wallet, the way Umbrel sets it back behind an open app. */
-	--wallpaper: url('../wallpaper/dark.webp');
-	--wallpaper-soft: url('../wallpaper/dark-soft.webp');
-	--wallpaper-dim: rgba(9, 7, 17, 0.5);
+	/* The wallpaper and the four colours the dark theme's glass is tinted with
+	   (--deep, --tint, --pane, --float) come from wallpapers.css. */
+	--wallpaper-dim: rgba(var(--deep), 0.5);
 
 	/* Solids, for what cannot be glass: the canvas while the wallpaper loads,
 	   a mark on a coloured disc, the ring around a slider's knob. */
-	--bg: #0e0b17;
-	--surface: #231e33;
+	--bg: rgb(var(--deep));
+	--surface: rgb(var(--float));
 
 	/* Glass, back to front. A card is a tint over the wallpaper, a pane is one
 	   that things scroll under, and a float is what opens over the page. */
-	--glass: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.05)), rgba(20, 15, 34, 0.46);
-	--glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.125), rgba(255, 255, 255, 0.08)), rgba(20, 15, 34, 0.46);
-	--glass-pane: rgba(24, 19, 38, 0.66);
-	--glass-float: rgba(33, 28, 48, 0.82);
-	--well: rgba(6, 4, 13, 0.42);
-	--scrim: rgba(8, 5, 16, 0.5);
+	--glass: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.05)), rgba(var(--tint), 0.46);
+	--glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.125), rgba(255, 255, 255, 0.08)), rgba(var(--tint), 0.46);
+	--glass-pane: rgba(var(--pane), 0.66);
+	--glass-float: rgba(var(--float), 0.82);
+	--well: rgba(var(--deep), 0.42);
+	--scrim: rgba(var(--deep), 0.5);
 	/* Safari before 18 takes only the prefixed property, and no variable in it,
 	   so the -webkit- lines write this value out. */
 	--blur: blur(28px) saturate(1.6);
@@ -50,7 +48,7 @@
 	--ink-2: rgba(255, 255, 255, 0.74);
 	--ink-3: rgba(255, 255, 255, 0.64);
 	--ink-on-fill: #221203;
-	--ink-shadow: 0 1px 14px rgba(8, 5, 16, 0.45);
+	--ink-shadow: 0 1px 14px rgba(var(--deep), 0.45);
 
 	/* Hues. The plain name is the colour as text and as a mark; -fill is a
 	   solid block of it, -tint and -edge are what a note or a badge sits on. */
@@ -133,11 +131,8 @@
 
 /* ---------- Light theme: the same folds by day ---------- */
 :root[data-theme='light'] {
-	--wallpaper: url('../wallpaper/light.webp');
-	--wallpaper-soft: url('../wallpaper/light-soft.webp');
 	--wallpaper-dim: rgba(255, 253, 255, 0.34);
 
-	--bg: #efe4ee;
 	--surface: #fdfafd;
 
 	--glass: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.6));

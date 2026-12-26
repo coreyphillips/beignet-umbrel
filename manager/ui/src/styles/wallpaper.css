@@ -1,4 +1,4 @@
-/* The wallpaper, fixed behind everything. Two pictures of the same folds: a
+/* The wallpaper, fixed behind everything. Two versions of one picture: a
    crisp one, and over it a soft, dimmed one for an open wallet. The soft one is
    the blur already done, so a wallet page full of glass costs the browser no
    blurring as it scrolls. */
@@ -33,4 +33,125 @@
 .shell:not(.in-wallet):has(.home-hero, .first-run) .wallpaper::before {
 	opacity: 0;
 	transition: opacity 700ms var(--ease-std) 480ms;
+}
+
+/* ---------- Picking one, in Settings ---------- */
+.wallpaper-picks {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 14px 12px;
+}
+
+.wallpaper-pick {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	margin: 0;
+	cursor: pointer;
+}
+
+.wallpaper-thumb {
+	position: relative;
+	display: block;
+	aspect-ratio: 16 / 10;
+	border-radius: 14px;
+	background: var(--wallpaper-thumb) center / cover;
+	box-shadow: inset 0 0 0 1px var(--line);
+	transition: box-shadow var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std);
+}
+
+.wallpaper-pick:hover .wallpaper-thumb {
+	box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-1);
+}
+
+.wallpaper-pick:active .wallpaper-thumb {
+	transform: scale(0.975);
+}
+
+.wallpaper-pick input:checked + .wallpaper-thumb {
+	box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--dough-solid);
+}
+
+.wallpaper-pick input:focus-visible + .wallpaper-thumb {
+	outline: 2px solid var(--dough-solid);
+	outline-offset: 5px;
+}
+
+.wallpaper-mark {
+	position: absolute;
+	right: 7px;
+	bottom: 7px;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--dough-solid);
+	color: var(--ink-on-fill);
+	opacity: 0;
+	transform: scale(0.6);
+	transition: opacity 160ms var(--ease-std), transform 220ms var(--ease-enter);
+}
+
+.wallpaper-mark svg {
+	width: 14px;
+	height: 14px;
+	stroke-width: 2.6;
+}
+
+.wallpaper-pick input:checked + .wallpaper-thumb .wallpaper-mark {
+	opacity: 1;
+	transform: none;
+}
+
+.wallpaper-name {
+	padding-left: 3px;
+	color: var(--ink-2);
+	font-size: 13.5px;
+	font-weight: 500;
+}
+
+.wallpaper-pick input:checked ~ .wallpaper-name {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+/* While one is being picked the page behind Settings clears, so what changes
+   is there to see. It goes back as soon as focus is on something else. The
+   sheet has a frost of its own, which only shows once the page behind has
+   none, so that one goes in a single step while the dimming fades. */
+.modal.sheet .modal-box {
+	-webkit-backdrop-filter: blur(28px) saturate(1.6);
+	backdrop-filter: var(--blur);
+}
+
+.modal.sheet {
+	transition: background-color 320ms var(--ease-std);
+}
+
+.modal.sheet:has(.wallpaper-picks:focus-within) {
+	background-color: transparent;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+@media (max-width: 480px) {
+	.wallpaper-picks {
+		gap: 12px 10px;
+	}
+
+	.wallpaper-thumb {
+		border-radius: 11px;
+	}
+
+	.wallpaper-mark {
+		right: 5px;
+		bottom: 5px;
+		width: 18px;
+		height: 18px;
+	}
+
+	.wallpaper-name {
+		font-size: 12.5px;
+	}
 }

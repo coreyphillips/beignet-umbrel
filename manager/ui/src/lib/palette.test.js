@@ -54,3 +54,8 @@ test('words narrow it, also by what an entry is besides its name', () => {
 	assert.deepEqual(labels(paletteEntries({ text: 'testnet', wallets: WALLETS })), ['Playground']);
 	assert.deepEqual(paletteEntries({ text: 'zzz', wallets: WALLETS }), []);
 });
+
+test('the background is found by the words people use for it', () => {
+	for (const text of ['background', 'wallpaper'])
+		assert.ok(labels(paletteEntries({ text, wallets: WALLETS })).includes('Change background'), text);
+});

@@ -1,0 +1,158 @@
+/* The backgrounds to choose from. Each is a crisp picture for the wallet list,
+   a soft one for an open wallet, a small one to pick it by, and the tints that
+   keep the glass of a piece with it. The attribute goes on the root for the
+   tints, and on whatever shows the picture. */
+
+/* The folds the app comes with. */
+:root,
+[data-wallpaper='dusk'] {
+	--wallpaper: url('../wallpaper/dusk-dark.webp');
+	--wallpaper-soft: url('../wallpaper/dusk-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/dusk-dark-thumb.webp');
+	--deep: 8, 5, 16;
+	--tint: 20, 15, 34;
+	--pane: 24, 19, 38;
+	--float: 33, 28, 48;
+}
+
+:root[data-theme='light'],
+[data-theme='light'][data-wallpaper='dusk'],
+[data-theme='light'] [data-wallpaper='dusk'] {
+	--wallpaper: url('../wallpaper/dusk-light.webp');
+	--wallpaper-soft: url('../wallpaper/dusk-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/dusk-light-thumb.webp');
+	--bg: #efe4ee;
+}
+
+/* The same cloth, dyed green. */
+[data-wallpaper='bayou'] {
+	--wallpaper: url('../wallpaper/bayou-dark.webp');
+	--wallpaper-soft: url('../wallpaper/bayou-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/bayou-dark-thumb.webp');
+	--deep: 3, 13, 13;
+	--tint: 8, 25, 24;
+	--pane: 12, 30, 29;
+	--float: 22, 41, 39;
+}
+
+[data-theme='light'][data-wallpaper='bayou'],
+[data-theme='light'] [data-wallpaper='bayou'] {
+	--wallpaper: url('../wallpaper/bayou-light.webp');
+	--wallpaper-soft: url('../wallpaper/bayou-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/bayou-light-thumb.webp');
+	--bg: #d9ebdc;
+}
+
+/* And in the colour of Lightning. */
+[data-wallpaper='iris'] {
+	--wallpaper: url('../wallpaper/iris-dark.webp');
+	--wallpaper-soft: url('../wallpaper/iris-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/iris-dark-thumb.webp');
+	--deep: 5, 6, 19;
+	--tint: 13, 16, 42;
+	--pane: 17, 20, 46;
+	--float: 28, 31, 58;
+}
+
+[data-theme='light'][data-wallpaper='iris'],
+[data-theme='light'] [data-wallpaper='iris'] {
+	--wallpaper: url('../wallpaper/iris-light.webp');
+	--wallpaper-soft: url('../wallpaper/iris-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/iris-light-thumb.webp');
+	--bg: #e0dcf5;
+}
+
+/* Sand, with the sun going down on it. */
+[data-wallpaper='dunes'] {
+	--wallpaper: url('../wallpaper/dunes-dark.webp');
+	--wallpaper-soft: url('../wallpaper/dunes-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/dunes-dark-thumb.webp');
+	--deep: 15, 6, 11;
+	--tint: 32, 16, 22;
+	--pane: 37, 20, 26;
+	--float: 49, 31, 36;
+}
+
+[data-theme='light'][data-wallpaper='dunes'],
+[data-theme='light'] [data-wallpaper='dunes'] {
+	--wallpaper: url('../wallpaper/dunes-light.webp');
+	--wallpaper-soft: url('../wallpaper/dunes-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/dunes-light-thumb.webp');
+	--bg: #f6dcc9;
+}
+
+/* Curtains of light over a dark horizon. */
+[data-wallpaper='aurora'] {
+	--wallpaper: url('../wallpaper/aurora-dark.webp');
+	--wallpaper-soft: url('../wallpaper/aurora-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/aurora-dark-thumb.webp');
+	--deep: 4, 7, 18;
+	--tint: 10, 17, 36;
+	--pane: 14, 21, 41;
+	--float: 25, 32, 53;
+}
+
+[data-theme='light'][data-wallpaper='aurora'],
+[data-theme='light'] [data-wallpaper='aurora'] {
+	--wallpaper: url('../wallpaper/aurora-light.webp');
+	--wallpaper-soft: url('../wallpaper/aurora-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/aurora-light-thumb.webp');
+	--bg: #dfe9f7;
+}
+
+/* A map of nowhere. */
+[data-wallpaper='contour'] {
+	--wallpaper: url('../wallpaper/contour-dark.webp');
+	--wallpaper-soft: url('../wallpaper/contour-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/contour-dark-thumb.webp');
+	--deep: 5, 11, 16;
+	--tint: 11, 24, 32;
+	--pane: 15, 29, 37;
+	--float: 26, 40, 48;
+}
+
+[data-theme='light'][data-wallpaper='contour'],
+[data-theme='light'] [data-wallpaper='contour'] {
+	--wallpaper: url('../wallpaper/contour-light.webp');
+	--wallpaper-soft: url('../wallpaper/contour-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/contour-light-thumb.webp');
+	--bg: #eaf0df;
+}
+
+/* Sugar sifted over a counter. */
+[data-wallpaper='sugar'] {
+	--wallpaper: url('../wallpaper/sugar-dark.webp');
+	--wallpaper-soft: url('../wallpaper/sugar-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/sugar-dark-thumb.webp');
+	--deep: 13, 7, 7;
+	--tint: 31, 20, 17;
+	--pane: 36, 24, 21;
+	--float: 48, 35, 31;
+}
+
+[data-theme='light'][data-wallpaper='sugar'],
+[data-theme='light'] [data-wallpaper='sugar'] {
+	--wallpaper: url('../wallpaper/sugar-light.webp');
+	--wallpaper-soft: url('../wallpaper/sugar-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/sugar-light-thumb.webp');
+	--bg: #f2dcc0;
+}
+
+/* Nothing to look at, for anyone who wants it quiet. */
+[data-wallpaper='plain'] {
+	--wallpaper: url('../wallpaper/plain-dark.webp');
+	--wallpaper-soft: url('../wallpaper/plain-dark-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/plain-dark-thumb.webp');
+	--deep: 8, 9, 14;
+	--tint: 18, 19, 27;
+	--pane: 22, 23, 32;
+	--float: 33, 34, 45;
+}
+
+[data-theme='light'][data-wallpaper='plain'],
+[data-theme='light'] [data-wallpaper='plain'] {
+	--wallpaper: url('../wallpaper/plain-light.webp');
+	--wallpaper-soft: url('../wallpaper/plain-light-soft.webp');
+	--wallpaper-thumb: url('../wallpaper/plain-light-thumb.webp');
+	--bg: #f0f0f6;
+}
