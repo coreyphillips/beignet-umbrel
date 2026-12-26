@@ -10,8 +10,8 @@
     "test": "node --import ./test/setup.mjs --test 'src/**/*.test.js'"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
-    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource-variable/geist-mono": "^6.0.0",
     "motion": "^12.42.2",
     "qrcode.react": "4.2.0",
     "react": "18.3.1",

@@ -1,0 +1,36 @@
+/* The wallpaper, fixed behind everything. Two pictures of the same folds: a
+   crisp one, and over it a soft, dimmed one for an open wallet. The soft one is
+   the blur already done, so a wallet page full of glass costs the browser no
+   blurring as it scrolls. */
+.wallpaper,
+.wallpaper::before {
+	background-position: center;
+	background-size: cover;
+}
+
+.wallpaper {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	background-color: var(--bg);
+	background-image: var(--wallpaper);
+	pointer-events: none;
+}
+
+.wallpaper::before {
+	content: '';
+	position: absolute;
+	/* Past the edges, since an upscaled picture fades out at its own. */
+	inset: -24px;
+	background-image: linear-gradient(var(--wallpaper-dim), var(--wallpaper-dim)), var(--wallpaper-soft);
+	transition: opacity var(--dur-enter) var(--ease-enter);
+}
+
+/* Behind the wallet list it comes into focus, once the cards have landed. A
+   card that is still fading in has no blur of its own (a browser gives none to
+   anything inside a see-through parent), so until then the wallpaper is soft
+   and the glass looks the same either way. */
+.shell:not(.in-wallet):has(.home-hero, .first-run) .wallpaper::before {
+	opacity: 0;
+	transition: opacity 700ms var(--ease-std) 480ms;
+}

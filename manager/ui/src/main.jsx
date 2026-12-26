@@ -5,8 +5,8 @@ import { LazyMotion, MotionConfig, domMax } from 'motion/react';
 import App from './App.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { springs } from './lib/motion.js';
-import '@fontsource-variable/figtree';
-import '@fontsource-variable/bricolage-grotesque/standard.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import './styles/index.css';
 
 // Apply the theme before first paint so there's no flash of the wrong one.

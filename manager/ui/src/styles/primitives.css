@@ -6,9 +6,9 @@
 	position: relative;
 	margin-bottom: 16px;
 	padding: 22px 24px 24px;
-	background: var(--surface);
+	background: var(--glass);
 	border-radius: var(--r-lg);
-	box-shadow: inset 0 0 0 1px var(--line-soft), var(--shadow-1);
+	box-shadow: var(--rim), var(--shadow-1);
 }
 
 .card-head {
@@ -186,6 +186,7 @@
 	border: 0;
 	border-radius: var(--r-full);
 	background: var(--fill-2);
+	box-shadow: var(--rim-btn);
 	color: var(--ink);
 	font-family: inherit;
 	font-size: 14.5px;
@@ -229,6 +230,7 @@
 
 .btn.quiet {
 	background: transparent;
+	box-shadow: none;
 	color: var(--ink-2);
 }
 
@@ -420,7 +422,7 @@ select {
 }
 
 select option {
-	background: var(--overlay);
+	background: var(--surface);
 	color: var(--ink);
 }
 
@@ -524,10 +526,10 @@ input[type='radio']:disabled {
 	background: var(--fill-2);
 	color: var(--ink-2);
 	font-family: var(--font-ui);
-	font-size: 12.5px;
+	font-size: 12px;
 	font-weight: 600;
-	letter-spacing: 0;
-	line-height: 1.45;
+	letter-spacing: -0.015em;
+	line-height: 1.5;
 	white-space: nowrap;
 }
 
@@ -697,6 +699,7 @@ th[aria-sort] .table-sort span {
 
 .kv .badge {
 	white-space: normal;
+	text-wrap: balance;
 }
 
 .node-status td:first-child {
@@ -770,8 +773,8 @@ td .copytext {
 	inset: 0;
 	z-index: -1;
 	border-radius: var(--r-full);
-	background: var(--surface-3);
-	box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+	background: var(--fill-3);
+	box-shadow: var(--rim-btn), 0 2px 6px rgba(6, 3, 14, 0.18);
 }
 
 :root[data-theme='light'] .pill-indicator {
@@ -835,6 +838,13 @@ td .copytext {
 :root[data-theme='light'] .error-note::before,
 :root[data-theme='light'] .info-note::before {
 	color: #ffffff;
+}
+
+/* Outside a card these lie straight on the wallpaper, so they bring glass. */
+.pills:not(.card *, .modal-box *),
+.info-note:not(.card *, .modal-box *) {
+	background: var(--glass);
+	box-shadow: var(--rim);
 }
 
 /* A Logs tab warning: worth reading, not worth a coloured box. */
@@ -928,9 +938,11 @@ details[open] > summary {
 	max-width: min(340px, calc(100vw - 24px));
 	padding: 13px 16px;
 	border-radius: var(--r-md);
-	background: var(--overlay);
+	background: var(--glass-float);
+	-webkit-backdrop-filter: var(--blur);
+	backdrop-filter: var(--blur);
 	color: var(--ink);
-	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2);
+	box-shadow: var(--rim), var(--shadow-2);
 	font-size: 13.5px;
 	line-height: 1.5;
 	animation: help-in var(--dur-fast) var(--ease-enter);
@@ -957,8 +969,8 @@ details[open] > summary {
 	justify-content: center;
 	padding: 24px;
 	background: var(--scrim);
-	-webkit-backdrop-filter: blur(5px);
-	backdrop-filter: blur(5px);
+	-webkit-backdrop-filter: blur(18px);
+	backdrop-filter: blur(18px);
 }
 
 .modal-box {
@@ -968,9 +980,9 @@ details[open] > summary {
 	max-width: 500px;
 	max-height: min(88vh, 88dvh);
 	overflow: hidden;
-	border-radius: 28px;
-	background: var(--overlay);
-	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3);
+	border-radius: 26px;
+	background: var(--glass-float);
+	box-shadow: var(--rim), var(--shadow-3);
 	cursor: auto;
 }
 
@@ -1015,7 +1027,6 @@ details[open] > summary {
 	gap: 10px;
 	padding: 14px 26px;
 	border-top: 1px solid var(--line-soft);
-	background: var(--overlay);
 }
 
 /* What came of pressing one of the buttons, on a line of its own above them. */
@@ -1030,14 +1041,13 @@ details[open] > summary {
 .modal.sheet {
 	align-items: stretch;
 	justify-content: flex-end;
-	padding: 0;
+	padding: var(--gutter);
 }
 
 .modal.sheet .modal-box {
 	max-width: 780px;
 	max-height: none;
 	height: 100%;
-	border-radius: 28px 0 0 28px;
 }
 
 /* ---------- Toasts ---------- */
@@ -1060,9 +1070,11 @@ details[open] > summary {
 	gap: 11px;
 	padding: 13px 18px 13px 14px;
 	border-radius: 20px;
-	background: var(--overlay);
+	background: var(--glass-float);
+	-webkit-backdrop-filter: var(--blur);
+	backdrop-filter: var(--blur);
 	color: var(--ink);
-	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2);
+	box-shadow: var(--rim), var(--shadow-2);
 	font-size: 14.5px;
 	font-weight: 500;
 	line-height: 1.45;
@@ -1161,6 +1173,7 @@ details[open] > summary {
 
 	.modal.sheet {
 		align-items: flex-end;
+		padding: 0;
 	}
 
 	.modal.sheet .modal-box {

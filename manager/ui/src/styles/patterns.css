@@ -929,7 +929,7 @@
 	overflow: auto;
 	padding: 16px 18px;
 	border-radius: var(--r-md);
-	background: var(--bg-side);
+	background: var(--well);
 	font-family: var(--font-mono);
 	font-size: 12.5px;
 	line-height: 1.6;

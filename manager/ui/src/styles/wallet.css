@@ -19,6 +19,7 @@
 
 .page-head h1 {
 	font-size: 32px;
+	text-shadow: var(--ink-shadow);
 	letter-spacing: -0.035em;
 	line-height: 1.2;
 }
@@ -65,15 +66,15 @@
 	z-index: 0;
 	margin-bottom: 16px;
 	padding: 28px 32px 30px;
-	border-radius: 32px;
+	border-radius: var(--r-xl);
 }
 
 .hero-surface {
 	position: absolute;
 	inset: 0;
 	z-index: -1;
-	background: var(--surface);
-	box-shadow: inset 0 0 0 1px var(--line-soft), var(--shadow-1);
+	background: var(--glass);
+	box-shadow: var(--rim), var(--shadow-1);
 }
 
 .hero-stat {
@@ -691,7 +692,6 @@ thead + tbody .day-row:first-child th {
 
 	.hero {
 		padding: 22px 20px 24px;
-		border-radius: 28px;
 	}
 
 	.hero-stats {

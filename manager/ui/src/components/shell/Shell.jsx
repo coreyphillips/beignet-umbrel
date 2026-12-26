@@ -87,6 +87,7 @@ export default function Shell({ inWallet, children }) {
 				Skip to content
 			</a>
 			<div className={`shell${inWallet ? ' in-wallet' : ''}`}>
+				<div className="wallpaper" aria-hidden="true" />
 				<AnimatePresence initial={false}>
 					{inWallet && (
 						<m.aside

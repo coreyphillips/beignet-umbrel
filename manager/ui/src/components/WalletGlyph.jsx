@@ -1,8 +1,7 @@
 /**
- * A wallet's face: a beignet, square with soft corners and stood on one of
- * them, with the first letter of its name. The dough says what kind of wallet
- * it is: gold on mainnet, bloom for one that lives on Lightning, slate where
- * the coins are test coins.
+ * A wallet's face: an app icon with the first letter of its name. The colour
+ * says what kind of wallet it is: gold on mainnet, bloom for one that lives on
+ * Lightning, slate where the coins are test coins.
  */
 export function walletKind(wallet) {
 	if (wallet?.network && wallet.network !== 'mainnet') return 'test';

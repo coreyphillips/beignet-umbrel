@@ -72,7 +72,7 @@ export default function App() {
 				    every fixed overlay inside the page is laid out in. */}
 				<m.div
 					key={pageKey}
-					className="page-root"
+					className={`page-root${inWallet ? ' beside' : ''}`}
 					initial={{ opacity: 0 }}
 					animate={{ opacity: 1, transition: { duration: durations.move, ease: curves.enter, delay: 0.06 } }}
 					exit={{ opacity: 0, transition: { duration: 0.1, ease: curves.exit } }}

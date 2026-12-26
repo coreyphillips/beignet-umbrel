@@ -12,7 +12,7 @@ import { springs } from '../lib/motion.js';
 export default function WalletHero({ id, burst, label, num, sub, onchain, lightning, children }) {
 	return (
 		<section className="hero" aria-label={label}>
-			<m.span layoutId={`wallet-surface-${id}`} className="hero-surface" style={{ borderRadius: 32 }} transition={springs.pane} />
+			<m.span layoutId={`wallet-surface-${id}`} className="hero-surface" style={{ borderRadius: 28 }} transition={springs.pane} />
 			<Sugar burst={burst} />
 			<Stat hero label={label} num={num} suffix=" sats" sub={sub} />
 			<RailSplit onchain={onchain} lightning={lightning} />

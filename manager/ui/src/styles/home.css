@@ -15,12 +15,35 @@
 .home-bar-end {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: 8px;
 }
 
 .home-bar .search-btn {
 	width: 250px;
-	margin-right: 8px;
+}
+
+/* Straight on the wallpaper, so each brings its own glass. */
+.home-bar .search-btn,
+.home-bar .icon-btn {
+	background: var(--glass);
+	-webkit-backdrop-filter: var(--blur);
+	backdrop-filter: var(--blur);
+	box-shadow: var(--rim);
+	color: var(--ink);
+}
+
+.home-bar .search-btn:hover,
+.home-bar .icon-btn:hover {
+	background: var(--glass-hover);
+}
+
+.home-bar .icon-btn {
+	width: 42px;
+	height: 42px;
+}
+
+.home-bar .brand {
+	text-shadow: var(--ink-shadow);
 }
 
 .home-loading {
@@ -29,13 +52,20 @@
 	margin-top: 64px;
 }
 
+/* The big widget: everything you have, on glass so it reads over any fold. */
 .home-hero {
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
 	flex-wrap: wrap;
 	gap: 28px 40px;
-	margin: 64px 0 44px;
+	margin: 28px 0 18px;
+	padding: 28px 32px 30px;
+	border-radius: var(--r-xl);
+	background: var(--glass);
+	-webkit-backdrop-filter: var(--blur);
+	backdrop-filter: var(--blur);
+	box-shadow: var(--rim), var(--shadow-1);
 }
 
 .home-total {
@@ -201,8 +231,9 @@
 
 /* ---------- Wallet cards ---------- */
 .home-section {
-	margin: 48px 0 18px;
-	font-size: 21px;
+	margin: 40px 4px 16px;
+	font-size: 20px;
+	text-shadow: var(--ink-shadow);
 }
 
 .wcards {
@@ -218,25 +249,23 @@
 	flex-direction: column;
 	min-height: 214px;
 	padding: 20px 22px 18px;
-	border-radius: 28px;
+	border-radius: var(--r-xl);
 }
 
 .wcard-surface {
 	position: absolute;
 	inset: 0;
 	z-index: -1;
-	background: var(--surface);
-	box-shadow: inset 0 0 0 1px var(--line-soft), var(--shadow-1);
+	background: var(--glass);
+	-webkit-backdrop-filter: var(--blur);
+	backdrop-filter: var(--blur);
+	box-shadow: var(--rim), var(--shadow-1);
 	transition: background var(--dur-fast) ease, box-shadow var(--dur-enter) ease;
 }
 
 .wcard:hover .wcard-surface {
-	background: var(--surface-2);
-	box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2);
-}
-
-:root[data-theme='light'] .wcard:hover .wcard-surface {
-	background: var(--surface);
+	background: var(--glass-hover);
+	box-shadow: var(--rim), var(--shadow-2);
 }
 
 .wcard.idle .wglyph {
@@ -281,7 +310,7 @@
 	content: '';
 	position: absolute;
 	inset: 0;
-	border-radius: 28px;
+	border-radius: var(--r-xl);
 }
 
 .wcard-name:focus-visible {
@@ -424,15 +453,17 @@
 	gap: 16px;
 }
 
-.choice {
+.first-run .choice {
 	display: flex;
 	flex-direction: column;
 	gap: 5px;
 	padding: 22px;
 	border: 0;
 	border-radius: var(--r-lg);
-	background: var(--surface);
-	box-shadow: inset 0 0 0 1px var(--line-soft);
+	background: var(--glass);
+	-webkit-backdrop-filter: var(--blur);
+	backdrop-filter: var(--blur);
+	box-shadow: var(--rim), var(--shadow-1);
 	color: var(--ink);
 	font: inherit;
 	text-align: left;
@@ -440,9 +471,9 @@
 	transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 
-.choice:hover {
-	background: var(--surface-2);
-	box-shadow: inset 0 0 0 1px var(--dough-edge);
+.first-run .choice:hover {
+	background: var(--glass-hover);
+	box-shadow: var(--rim), var(--shadow-2);
 }
 
 .choice-icon {
@@ -479,7 +510,6 @@
 		padding: 0;
 		margin: 0;
 		justify-content: center;
-		background: transparent;
 	}
 
 	.home-bar .search-btn span,
