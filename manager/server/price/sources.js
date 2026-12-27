@@ -95,7 +95,7 @@ const SOURCES = [
 /** The exchanges to ask for the price in `market`: 'usd', 'usdt' or 'usdc'. */
 function sourcesFor(market, table = SOURCES) {
 	const found = table.filter((s) => s.on && Object.hasOwn(s.markets, market));
-	if (!found.length) throw new Error(`No exchange has a market of bitcoin in ${market}.`);
+	if (found.length < 2) throw new Error(`Fewer than two exchanges have a market of bitcoin in ${market}, and two have to agree.`);
 	return found;
 }
 
