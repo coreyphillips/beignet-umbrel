@@ -195,7 +195,7 @@ docker buildx build \
 
 CI builds and pushes multi-arch images to GHCR on any `v*` tag. The engine version it bundles is pinned as `BEIGNET_VERSION` in `.github/workflows/build-image.yml`.
 
-The image also installs the two ts-tap tarballs in `vendor/` beside the engine, after checking them against `vendor/SHA256SUMS`, and fails the build if that leaves two copies of the engine, of ts-tap or of a package both share, or an engine outside the range the adapter was built for. Bumping `BEIGNET_VERSION` past that range therefore needs a ts-tap build for the new engine first: `scripts/vendor-ts-tap.sh <ts-tap checkout> <commit>` rebuilds both tarballs from one commit and rewrites the checksums and `vendor/ts-tap.lock.json`. See [docs/ASSETS.md](docs/ASSETS.md#for-operators-and-developers).
+The image also installs the two ts-tap tarballs in `vendor/` beside the engine, after checking them against `vendor/SHA256SUMS`, and fails the build if that leaves two copies of the engine, of ts-tap or of a package whose objects they hand each other, or an engine outside the range the adapter was built for. Bumping `BEIGNET_VERSION` past that range therefore needs a ts-tap build for the new engine first: `scripts/vendor-ts-tap.sh <ts-tap checkout> <commit>` rebuilds both tarballs from one commit and rewrites the checksums and `vendor/ts-tap.lock.json`. See [docs/ASSETS.md](docs/ASSETS.md#for-operators-and-developers).
 
 ## Releasing
 

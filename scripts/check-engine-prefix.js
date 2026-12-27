@@ -11,7 +11,7 @@
  * it on a prefix made for development. It fails unless:
  *
  *   - the prefix holds exactly one copy of the engine, and no second copy of
- *     the library or of a package both share (ONE_COPY below);
+ *     the library or of a package whose objects they hand each other (ONE_COPY below);
  *   - the engine's native SQLite module loads;
  *   - ts-tap and @ts-tap/beignet are installed at the top of the prefix,
  *     load, and resolve that one engine copy;
