@@ -228,7 +228,10 @@ test('an answer that is too big, cut short, garbled or no answer at all is a fai
 		'for another market': [(req, res) => sendJson(res, BODY.kraken({ ...PRICES, market: 'XXBTZEUR' })), 'wrong-market'],
 		'an error of theirs': [(req, res) => sendJson(res, whole, { status: 500 }), 'http'],
 		'a refusal': [(req, res) => sendJson(res, whole, { status: 403 }), 'refused'],
-		'old in a cache': [(req, res) => sendJson(res, whole, { headers: { age: '61' } }), 'old']
+		'old in a cache': [(req, res) => sendJson(res, whole, { headers: { age: '61' } }), 'old'],
+		'older than a cache can count': [(req, res) => sendJson(res, whole, { headers: { age: '2147483648' } }), 'old'],
+		'of an age that is no number': [(req, res) => sendJson(res, whole, { headers: { age: '59.5' } }), 'unreadable'],
+		'of two ages': [(req, res) => sendJson(res, whole, { headers: { age: ['61', '61'] } }), 'unreadable']
 	};
 	for (const [name, [answer, code]] of Object.entries(cases)) {
 		const { asker, there } = await world(t, 'kraken', answer);
@@ -377,6 +380,8 @@ test('"too many requests" is a rest nobody shortens, as long as the exchange say
 	assert.equal(await busy((res) => sendJson(res, '', { status: 429, headers: { 'retry-after': '86400' } })), 3_600_000, 'an hour at most');
 	clock.pass(3_600_000);
 	assert.equal(await busy((res) => sendJson(res, '', { status: 429, headers: { 'retry-after': '1' } })), 300_000, 'never shorter than our own');
+	clock.pass(300_000);
+	assert.equal(await busy((res) => sendJson(res, '', { status: 429, headers: { 'retry-after': 'Mon, 28 Dec 2026 07:28:00 GMT' } })), 300_000, 'a date is left to our own');
 	clock.pass(300_000);
 	answer = (res) => sendJson(res, BODY.kraken(PRICES));
 	assert.equal((await asker.ask(s, 'usd')).error, null);
