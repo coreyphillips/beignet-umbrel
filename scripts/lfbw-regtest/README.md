@@ -135,9 +135,8 @@ MANAGER_URL=http://127.0.0.1:3910 node 07-recovery.mjs
 It covers guardian hosting over bolt8, resolving a guardian by URI, pinning
 and validating a set, quorum status, rotation with the wallet running and
 the outgoing set retiring, the SCB round trip, and the peer-storage capsule
-surface. Two things are reported rather than asserted: whether a storage
-peer has returned a capsule is the peer's behaviour, not the wallet's, and
-rotation on an empty journal is skipped with a pointer to beignet #862.
+surface. One thing is reported rather than asserted: whether a storage peer
+has returned a capsule is the peer's behaviour, not the wallet's.
 
 `03` opens the CLN channel from the primary's side and pays CLN over it
 first, because CLN needs outbound toward the primary to pay its dependents;
