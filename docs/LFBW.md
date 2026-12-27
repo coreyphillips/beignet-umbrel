@@ -116,6 +116,12 @@ See [automatic receive and its engine requirements](FFOR.md#automatic-lightning-
   a coin spent elsewhere first is reverted with the primary and the wallet
   says so on its Overview. While one such funding is confirming, a second
   sender is paid as an ordinary transaction that channelizes on its own.
+- **A splice taken at zero confirmations can still lose its coin.** Once the
+  transaction that spent it elsewhere is six blocks deep, the engine holds
+  the channel: it takes no payments, deposits stay on-chain, and its sats
+  leave the balance. The dashboard names them as "on hold" beside every
+  balance they left, and the channel's row says why and whether a force close
+  gets them back on-chain.
 - **A primary in use cannot be deleted, parked, or stop providing liquidity**
   (409 `PRIMARY_IN_USE` naming its dependents). Orphaning a lightning-first
   wallet would cost it inbound, direct funding and its channelize path at

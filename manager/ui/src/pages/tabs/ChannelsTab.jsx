@@ -3,6 +3,7 @@ import { usePoll } from '../../hooks/usePoll.js';
 import { useToast } from '../../components/Toast.jsx';
 import { AmountField, Badge, BalanceBar, Button, Card, CopyText, DetailRow, Field, FeeField, Help, Modal, Segmented } from '../../components/ui.jsx';
 import { fmtDate, fmtSats, shortId } from '../../lib/format.js';
+import { heldExit, heldReason, isHeldChannel } from '../../lib/held-channel.js';
 import { FEE_CAP_MULTIPLE, vbytes } from '../../lib/fees.js';
 import { useQuote } from '../../hooks/useQuote.js';
 import { withPeerHint } from '../../lib/hints.js';
@@ -167,23 +168,31 @@ export default function ChannelsTab({ id, api, rec, tick, bump, config, route, g
 			)}
 			{modal?.type === 'close' && (
 				<Modal title="Close channel" onClose={() => setModal(null)} origin={modal.origin}>
-					<p className="wallet-meta">
-						Cooperatively close the channel with <span className="mono">{shortId(modal.channel.peerPubkey)}</span>?
-						Your local balance ({fmtSats(modal.channel.localBalanceSats)}) returns on-chain.
-					</p>
+					{isHeldChannel(modal.channel) ? (
+						<p className="wallet-meta">{heldReason(modal.channel)}</p>
+					) : (
+						<p className="wallet-meta">
+							Cooperatively close the channel with <span className="mono">{shortId(modal.channel.peerPubkey)}</span>?
+							Your local balance ({fmtSats(modal.channel.localBalanceSats)}) returns on-chain.
+						</p>
+					)}
 					<div className="center-actions">
-						<Button
-							variant="primary"
-							onClick={() => { doAction(() => api.post('/channel/close', { channelId: modal.channel.channelId }), 'Closing channel'); setModal(null); }}
-						>
-							Close cooperatively
-						</Button>
-						<Button
-							variant="danger"
-							onClick={() => { doAction(() => api.post('/channel/forceclose', { channelId: modal.channel.channelId }), 'Force closing'); setModal(null); }}
-						>
-							Force close
-						</Button>
+						{!isHeldChannel(modal.channel) && (
+							<Button
+								variant="primary"
+								onClick={() => { doAction(() => api.post('/channel/close', { channelId: modal.channel.channelId }), 'Closing channel'); setModal(null); }}
+							>
+								Close cooperatively
+							</Button>
+						)}
+						{(!isHeldChannel(modal.channel) || heldExit(modal.channel)) && (
+							<Button
+								variant="danger"
+								onClick={() => { doAction(() => api.post('/channel/forceclose', { channelId: modal.channel.channelId }), 'Force closing'); setModal(null); }}
+							>
+								Force close
+							</Button>
+						)}
 						<Button onClick={() => setModal(null)}>Cancel</Button>
 					</div>
 				</Modal>
@@ -1098,6 +1107,7 @@ function ChannelDetailModal({ id, api, channel, offline, onReconnect, onAction, 
 	// badge shows: a stale NORMAL list row whose diagnostics answer
 	// FORCE_CLOSED must not show a red badge next to a Reconnect button.
 	const closed = isClosedChannelState(state);
+	const held = isHeldChannel({ ...channel, state });
 	// The close facts (beignet 0.9.0+): the freshest copy wins, the list row
 	// serves when diagnostics have not answered. Absent on older daemons and
 	// on channels that are not closing, and then the section is not shown.
@@ -1109,6 +1119,7 @@ function ChannelDetailModal({ id, api, channel, offline, onReconnect, onAction, 
 			<div className="detail">
 				<DetailRow label="State">
 					<Badge tone={channelStateTone(state)}>{state}</Badge>
+					{held && <Badge tone="red">on hold</Badge>}
 					{!closed && diag && (
 						<Badge tone={diag.isPeerConnected ? 'green' : 'red'}>
 							{diag.isPeerConnected ? 'peer connected' : 'peer offline'}
@@ -1119,11 +1130,12 @@ function ChannelDetailModal({ id, api, channel, offline, onReconnect, onAction, 
 							{reconnecting ? 'Reconnecting…' : 'Reconnect'}
 						</Button>
 					)}
+					{held && <div className="wallet-meta" style={{ marginTop: 6 }}>{heldReason(channel)}</div>}
 				</DetailRow>
 				{!closed && (
 					<DetailRow label="Actions">
 						<div className="wallet-actions">
-							{channel.peerSupportsSplicing !== false && (
+							{channel.peerSupportsSplicing !== false && !held && (
 								<>
 									<Button className="sm" onClick={(e) => onAction('splice', e, 'in')}>Splice in</Button>
 									<Button className="sm" onClick={(e) => onAction('splice', e, 'out')}>Splice out</Button>

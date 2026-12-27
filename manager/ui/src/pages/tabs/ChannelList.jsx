@@ -3,6 +3,7 @@ import { MobileTableSort, SortableHeaders, useTableSort } from '../../components
 import { Badge, BalanceBar, Button } from '../../components/ui.jsx';
 import { channelAge } from '../../lib/channel-age.js';
 import { fmtSats, shortId } from '../../lib/format.js';
+import { heldReason, isHeldChannel } from '../../lib/held-channel.js';
 import { peerLabel } from '../../lib/node-names.js';
 
 const STATE_TONES = {
@@ -55,7 +56,7 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDe
 			capacitySats: c.capacitySats,
 			localBalanceSats: c.localBalanceSats,
 			remoteBalanceSats: c.remoteBalanceSats,
-			state: stateLabel(c.state),
+			state: isHeldChannel(c) ? 'On hold' : stateLabel(c.state),
 			age: age.value,
 			ageDisplay: age
 		};
@@ -95,7 +96,7 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDe
 								</td>
 								<td className="channel-state">
 									<div title={c.state} className="channel-badges">
-										<Badge tone={channelStateTone(c.state)}>{state}</Badge>
+										<Badge tone={isHeldChannel(c) ? 'red' : channelStateTone(c.state)}>{state}</Badge>
 										{c.isPrivate && <Badge tone="muted">private</Badge>}
 										{peerOffline(c) && <Badge tone="red">peer offline</Badge>}
 									</div>
@@ -105,6 +106,7 @@ export default function ChannelList({ channels, dates, closed, peerOffline, onDe
 										Details
 									</Button>
 								</td>
+								{isHeldChannel(c) && <td className="channel-held">{heldReason(c, 'Details, Close channel')}</td>}
 							</tr>
 						))}
 					</tbody>

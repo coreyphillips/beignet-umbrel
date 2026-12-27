@@ -130,6 +130,16 @@ test('channels that take no new payment yet', () => {
 	assert.equal(BLOCKS_PAY.has('CHANNEL_NOT_READY'), true);
 });
 
+test('a channel on hold does not resume by itself, so its own reason is given, unless another one will', () => {
+	const held = chan(H, 10_033, { htlcUsable: false, fundingConflict: { exit: 'earlier-funding-close' } });
+	const alone = explainNoRoute({ ...FIELD, channels: [held], peers: [] });
+	assert.equal(alone.code, 'CHANNEL_NOT_READY');
+	assert.match(alone.message, /^On hold: .*Force close it \(Channels tab\) to get its balance back on-chain\.$/);
+	assert.match(explainNoRoute({ ...FIELD, channels: [held], lightningFirst: true }).message, /\(Advanced view, Channels\)/);
+	const other = explainNoRoute({ ...FIELD, channels: [held, chan(O, 8_000, { state: 'AWAITING_FUNDING_CONFIRMED', htlcUsable: false })] });
+	assert.equal(other.message, 'Your channel cannot send yet (awaiting funding confirmed). Payments resume once it is ready.');
+});
+
 test('too little to send at all, with and without the reserve figure', () => {
 	const short = explainNoRoute({ ...FIELD, liquidity: { sendableSats: 40_000, reserveSats: 2_522 } });
 	assert.equal(short.code, 'INSUFFICIENT_FUNDS');

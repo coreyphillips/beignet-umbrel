@@ -11,6 +11,7 @@
  */
 
 import { fmtSats } from './format.js';
+import { heldNote, heldSats, isHeldChannel } from './held-channel.js';
 import { channelSendableSats, liquiditySendableSats } from './sendable.js';
 
 // The manager moves confirmed on-chain funds into the home channel at or
@@ -82,7 +83,7 @@ export function planInvoice({
  * plain refusal. `status` is lfbwStatus().
  */
 export function arrivingFundsNote(amountSats, status) {
-	if (!status || !(amountSats > 0)) return null;
+	if (!status || !(amountSats > 0) || status.homeHeld) return null;
 	if (amountSats <= status.canSend || amountSats > status.total) return null;
 	const short = amountSats - status.canSend;
 	const parts = [];
@@ -124,7 +125,9 @@ export function lfbwStatus({ rec, info, balance, liquidity, channels, utxos, pee
 	const primaryPubkey = (lf && lf.primaryPubkey) || null;
 	const withPrimary = primaryChannels(channels, primaryPubkey);
 	const home = withPrimary.find(usable) || null;
-	const pendingChannels = withPrimary.filter((c) => !usable(c));
+	const pendingChannels = withPrimary.filter((c) => !usable(c) && !isHeldChannel(c));
+	// On hold, the home channel takes no deposit either, and the manager opens no second one beside it.
+	const homeHeld = !home && withPrimary.some(isHeldChannel);
 
 	const onchain = balance ? balance.onchain || 0 : (info && info.onchainBalanceSats) || 0;
 	const unconfirmed = (utxos || []).filter((u) => !u.height || u.height <= 0).reduce((s, u) => s + (u.valueSats || 0), 0);
@@ -151,13 +154,18 @@ export function lfbwStatus({ rec, info, balance, liquidity, channels, utxos, pee
 			: null;
 
 	const notes = [];
+	const held = heldSats(balance);
+	if (held > 0) notes.push(heldNote(held));
 	if (lf && lf.setup === 'ready') {
-		if (unconfirmed > 0) {
+		if (homeHeld && onchain > 0) {
+			notes.push(`${fmtSats(onchain)} stay on-chain while your channel is on hold.`);
+		}
+		if (unconfirmed > 0 && !homeHeld) {
 			notes.push(
 				`${fmtSats(unconfirmed)} are arriving on-chain and move into your Lightning balance once the deposit confirms (about one block). Until then the sender could still replace their transaction, so nothing is spent against it.`
 			);
 		}
-		if (confirmedOnchain > 0) {
+		if (confirmedOnchain > 0 && !homeHeld) {
 			notes.push(
 				feeWait
 					? `${fmtSats(confirmedOnchain)} have confirmed and are waiting for the fee rate to come down, or for more to arrive: moving them now would pay about ${fmtSats(feeWait.feeSats)} in fees, more than a twentieth of the amount.`
@@ -203,6 +211,7 @@ export function lfbwStatus({ rec, info, balance, liquidity, channels, utxos, pee
 		lf,
 		primaryPubkey,
 		home,
+		homeHeld,
 		pendingChannels,
 		channels: withPrimary,
 		previousPrimary,

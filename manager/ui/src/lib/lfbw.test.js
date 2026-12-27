@@ -163,6 +163,21 @@ test('previous-primary channels are listed on the status and excluded from the h
 	assert.deepEqual(previousPrimaryChannels(channels, null), []);
 });
 
+test('a home channel on hold is no channel that is confirming: its sats leave the figures, and deposits are said to stay', () => {
+	const held = home({ htlcUsable: false, fundingConflict: { exit: 'earlier-funding-close' } });
+	const at = { rec: rec(), balance: { onchain: 40_000, lightning: 0, total: 40_000, conflictedSats: 170_000 }, utxos: [{ valueSats: 30_000, height: 100 }, { valueSats: 10_000, height: null }] };
+	const s = lfbwStatus({ ...at, channels: [held] });
+	assert.equal(s.total, 40_000);
+	assert.equal(s.pending, 40_000);
+	assert.deepEqual(s.pendingChannels, []);
+	assert.deepEqual(s.notes, ['170,000 sats are on hold in a channel, and in no balance here.', '40,000 sats stay on-chain while your channel is on hold.']);
+	assert.equal(arrivingFundsNote(20_000, s), null, 'nothing is on its way into the channel');
+
+	const beside = lfbwStatus({ ...at, channels: [held, home({ channelId: 'c2' })] });
+	assert.equal(beside.homeHeld, false);
+	assert.match(beside.notes[2], /30,000 sats have confirmed and are moving/, 'with a usable channel beside it deposits move as ever');
+});
+
 test('arrivingFundsNote explains the shortfall from what is arriving, and only between Can send and Total', () => {
 	const status = (extra) => ({
 		canSend: 100_000,

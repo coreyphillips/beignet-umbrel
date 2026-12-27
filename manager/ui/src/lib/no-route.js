@@ -19,6 +19,7 @@
  * daemon said "no route or invalid invoice" and nothing else.
  */
 import { fmtSats, shortId } from './format.js';
+import { heldReason, isHeldChannel } from './held-channel.js';
 import { channelSendableSats, liquiditySendableSats } from './sendable.js';
 
 /** Codes after which pressing Pay cannot do better than the estimate did. */
@@ -143,20 +144,25 @@ export function explainNoRoute(facts) {
 
 	const ready = open.filter(usable);
 	if (ready.length === 0) {
-		const down = open.find((c) => !connected(f.peers, c.peerPubkey));
+		// A channel on hold does not come back by itself, so it is spoken of only when there is no other.
+		const waiting = open.filter((c) => !isHeldChannel(c));
+		if (waiting.length === 0) {
+			return answer('CHANNEL_NOT_READY', heldReason(open[0], f.lightningFirst ? 'Advanced view, Channels' : 'Channels tab'));
+		}
+		const down = waiting.find((c) => !connected(f.peers, c.peerPubkey));
 		if (down) {
 			return answer(
 				'CHANNEL_NOT_READY',
 				`Your channel with ${nameOf(down.peerPubkey, graph)} is open, but its peer is not connected right now, so nothing can be sent through it. It resumes by itself when the peer comes back.`
 			);
 		}
-		if (open.some((c) => c.state === 'SPLICING')) {
+		if (waiting.some((c) => c.state === 'SPLICING')) {
 			return answer(
 				'CHANNEL_NOT_READY',
 				'Your channel is mid-splice, and payments resume when the splice transaction confirms and locks.'
 			);
 		}
-		return answer('CHANNEL_NOT_READY', `Your channel cannot send yet (${inWords(open[0].state)}). Payments resume once it is ready.`);
+		return answer('CHANNEL_NOT_READY', `Your channel cannot send yet (${inWords(waiting[0].state)}). Payments resume once it is ready.`);
 	}
 
 	const reported =
