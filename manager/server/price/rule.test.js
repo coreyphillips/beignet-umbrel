@@ -14,8 +14,8 @@ const assert = require('node:assert/strict');
 const decimal = require('./decimal');
 const { ageOf } = require('./clock');
 const { judge, PriceRule } = require('./rule');
-const { SOURCES, parse, readAnswer } = require('./sources');
-const { BODY, dice, handClock } = require('./stand-ins');
+const { parse, readAnswer } = require('./sources');
+const { BODY, TABLE, dice, handClock } = require('./stand-ins');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -291,7 +291,7 @@ function counts(story) {
 function run(seed, steps, { liars }) {
 	const d = dice(seed);
 	const clock = handClock();
-	const table = SOURCES.filter((s) => s.on);
+	const table = TABLE.filter((s) => s.on);
 	const rule = new PriceRule();
 	const taken = new Map();
 	const story = [];

@@ -58,8 +58,11 @@ function handClock({ now = Date.UTC(2026, 11, 27, 18), uptime = 500_000_000 } = 
 	};
 }
 
-/** The shipped table, with every host moved under price.test. */
-const TABLE = SOURCES.map((s) => ({ ...s, host: `${s.id}.price.test` }));
+/**
+ * The shipped table, with every host moved under price.test and always the same
+ * three switched on. Which ones the app asks is sources.test.js's business.
+ */
+const TABLE = SOURCES.map((s) => ({ ...s, host: `${s.id}.price.test`, on: s.id !== 'bitfinex' }));
 
 /** Takes a socket's bytes in pieces of the size asked for. */
 function taker(socket) {
