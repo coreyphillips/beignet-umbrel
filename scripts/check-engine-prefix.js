@@ -10,9 +10,8 @@
  * The image build runs it on /opt/beignet, and scripts/engine-prefix.sh runs
  * it on a prefix made for development. It fails unless:
  *
- *   - the prefix holds exactly one copy of the engine. The assets adapter
- *     takes values from the engine it is given at run time, so a second copy
- *     anywhere under the prefix would hand it a different one;
+ *   - the prefix holds exactly one copy of the engine, and no second copy of
+ *     the library or of a package both share (ONE_COPY below);
  *   - the engine's native SQLite module loads;
  *   - ts-tap and @ts-tap/beignet are installed at the top of the prefix,
  *     load, and resolve that one engine copy;
@@ -44,16 +43,32 @@ try {
 }
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-/** Every installed package under a node_modules directory whose manifest names the engine. */
-function engineCopies(nodeModules, found = []) {
+/**
+ * The packages a second copy of which breaks assets while everything still
+ * loads, each with what it breaks. The engine and the library hand each other
+ * values made with these. A second copy of a package that is only functions,
+ * such as @noble/hashes, does no harm and is not looked for.
+ */
+const ONE_COPY = {
+	beignet: 'the assets adapter takes values from the engine it is given at run time',
+	'ts-tap': 'its errors are told by class, and its locks live in the module',
+	'@ts-tap/beignet': 'its refusals are told by class, and its entry points share what they keep in the module',
+	'bitcoinjs-lib': 'transactions are told by class, and the curve library is set once for the module',
+	bip32: 'the engine makes the keys that the adapter signs with',
+	'@bitcoinerlab/secp256k1': 'the curve library is compared by identity'
+};
+
+/** Where every installed package of ONE_COPY is, by the name in its manifest: { name: [directories] }. */
+function copiesUnder(nodeModules, found = {}) {
 	const visit = (dir) => {
 		try {
-			if (readJson(path.join(dir, 'package.json')).name === 'beignet') found.push(dir);
+			const { name } = readJson(path.join(dir, 'package.json'));
+			if (Object.hasOwn(ONE_COPY, name)) (found[name] ||= []).push(dir);
 		} catch (_) {
 			/* not a package */
 		}
 		const nested = path.join(dir, 'node_modules');
-		if (fs.existsSync(nested)) engineCopies(nested, found);
+		if (fs.existsSync(nested)) copiesUnder(nested, found);
 	};
 	for (const entry of fs.readdirSync(nodeModules, { withFileTypes: true })) {
 		if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
@@ -69,10 +84,14 @@ function engineCopies(nodeModules, found = []) {
 	return found;
 }
 
-const copies = engineCopies(modules);
+const copies = copiesUnder(modules);
 const engineDir = path.join(modules, 'beignet');
-if (copies.length !== 1 || copies[0] !== engineDir) {
-	fail(`expected one engine at ${engineDir}, found ${copies.length ? copies.join(', ') : 'none'}`);
+const engines = copies.beignet || [];
+if (engines.length !== 1 || engines[0] !== engineDir) {
+	fail(`expected one engine at ${engineDir}, found ${engines.length ? engines.join(', ') : 'none'}`);
+}
+for (const [name, dirs] of Object.entries(copies)) {
+	if (dirs.length > 1) fail(`expected one copy of ${name}, found ${dirs.length} (${dirs.join(', ')}): ${ONE_COPY[name]}`);
 }
 const engine = readJson(path.join(engineDir, 'package.json'));
 

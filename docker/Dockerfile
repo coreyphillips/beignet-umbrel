@@ -48,7 +48,7 @@ RUN mkdir -p /opt/beignet && echo '{"private":true,"allowScripts":{"better-sqlit
 RUN if [ -f /vendor/beignet-local.tgz ]; then ENGINE=/vendor/beignet-local.tgz; else ENGINE="beignet@${BEIGNET_VERSION}"; fi; \
     npm install --prefer-dedupe --omit=dev --no-audit --no-fund --prefix /opt/beignet "$ENGINE" $(awk '{ print "/vendor/" $2 }' /vendor/SHA256SUMS)
 # Fail the build, not the first wallet start, if the native module is missing,
-# the prefix holds two engines, or the assets packages do not load on this one.
+# the prefix holds two of what must be one, or the assets packages do not load.
 RUN node /usr/local/lib/check-engine-prefix.js /opt/beignet
 
 # ---- runtime ----
