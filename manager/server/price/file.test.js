@@ -33,7 +33,7 @@ const asked = (clock, rate = '5028848.5', age = 0, more = {}) => ({
 	rate,
 	price: '50288.485',
 	market: 'usd',
-	from: ['kraken', 'bitstamp'],
+	from: ['kraken', 'bitfinex'],
 	typed: null,
 	at: clock.now() - age,
 	up: clock.uptime() - age,
@@ -159,7 +159,7 @@ test('the file says whether a price was typed, and never both ways', (t) => {
 	const clock = handClock();
 	const file = path.join(folder(t), 'rate.json');
 	const typed = typePrice('50000', clock);
-	writeRate(file, { ...byHand(clock, typed), from: ['kraken', 'bitstamp'] }, clock);
+	writeRate(file, { ...byHand(clock, typed), from: ['kraken', 'bitfinex'] }, clock);
 	assert.equal(readRate(file, ASSET, clock).why, 'unreadable', 'an asked price that is marked as typed is not renewed');
 	const { typed: gone, ...unsaid } = byHand(clock, typed);
 	writeRate(file, unsaid, clock);

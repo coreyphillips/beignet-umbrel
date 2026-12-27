@@ -37,55 +37,50 @@ function of(given, clock = handClock()) {
 }
 
 test('three that agree make the middle one the price', () => {
-	assert.equal(of({ kraken: '50010', coinbase: '50000', bitstamp: '50020' }), '50010');
-	assert.equal(of({ kraken: '50000', coinbase: '50000', bitstamp: '50000' }), '50000');
+	assert.equal(of({ kraken: '50010', coinbase: '50000', bitfinex: '50020' }), '50010');
+	assert.equal(of({ kraken: '50000', coinbase: '50000', bitfinex: '50000' }), '50000');
 });
 
 test('one that lies cannot move the price out of the two honest answers', () => {
 	const honest = { kraken: '50000', coinbase: '50100' };
 	for (const lie of ['0.00000001', '49999', '50050', '50101', '51000', '999999999']) {
-		const price = Number(of({ ...honest, bitstamp: lie }));
+		const price = Number(of({ ...honest, bitfinex: lie }));
 		assert.ok(price >= 50000 && price <= 50100, `${lie} made ${price}`);
 	}
-	assert.equal(of({ ...honest, bitstamp: '1' }), '50000');
-	assert.equal(of({ ...honest, bitstamp: '90000' }), '50100');
+	assert.equal(of({ ...honest, bitfinex: '1' }), '50000');
+	assert.equal(of({ ...honest, bitfinex: '90000' }), '50100');
 });
 
 test('one that lies while another is silent makes no price, or one at most a quarter of a percent off', () => {
-	assert.equal(of({ kraken: '50000', bitstamp: '55000' }), 'apart');
-	assert.equal(of({ kraken: '50000', bitstamp: '50250' }), '50125');
+	assert.equal(of({ kraken: '50000', bitfinex: '55000' }), 'apart');
+	assert.equal(of({ kraken: '50000', bitfinex: '50250' }), '50125');
 });
 
 test('two that lie together make the price, which is the limit of the rule', () => {
-	assert.equal(of({ kraken: '50000', coinbase: '51000', bitstamp: '51010' }), '51000');
+	assert.equal(of({ kraken: '50000', coinbase: '51000', bitfinex: '51010' }), '51000');
 });
 
 test('one answer, or none, is no price', () => {
 	assert.equal(of({}), 'few');
 	assert.equal(of({ coinbase: '50000' }), 'few');
-	assert.equal(of({ kraken: '50000', coinbase: ['50000', 61 * SECOND], bitstamp: ['50000', 61 * SECOND] }), 'few');
+	assert.equal(of({ kraken: '50000', coinbase: ['50000', 61 * SECOND], bitfinex: ['50000', 61 * SECOND] }), 'few');
 });
 
 test('all apart is no price', () => {
-	assert.equal(of({ kraken: '50000', coinbase: '50300', bitstamp: '50600' }), 'apart');
+	assert.equal(of({ kraken: '50000', coinbase: '50300', bitfinex: '50600' }), 'apart');
 });
 
 test('half a percent is measured on the lower price and includes the limit', () => {
 	assert.equal(of({ kraken: '50000', coinbase: '50250' }), '50125');
 	assert.equal(of({ kraken: '50000', coinbase: '50250.00000001' }), 'apart');
 	assert.equal(of({ kraken: '50250.00000001', coinbase: '50000' }), 'apart');
-	assert.equal(of({ kraken: '40000', coinbase: '50000', bitstamp: '50250' }), '50000');
-	assert.equal(of({ kraken: '40000', coinbase: '50000', bitstamp: '50250.00000001' }), 'apart');
-	assert.equal(of({ kraken: '50000', coinbase: '50250', bitstamp: '60000' }), '50250');
+	assert.equal(of({ kraken: '40000', coinbase: '50000', bitfinex: '50250' }), '50000');
+	assert.equal(of({ kraken: '40000', coinbase: '50000', bitfinex: '50250.00000001' }), 'apart');
+	assert.equal(of({ kraken: '50000', coinbase: '50250', bitfinex: '60000' }), '50250');
 });
 
 test('the mean of two is exact', () => {
 	assert.equal(of({ kraken: '50000.00000001', coinbase: '50000.00000002' }), '50000.000000015');
-});
-
-test('with the one in reserve, two pairs that agree each for itself are no price', () => {
-	assert.equal(of({ kraken: '100', coinbase: '100.1', bitstamp: '110', bitfinex: '110.1' }), 'apart');
-	assert.equal(of({ kraken: '90', coinbase: '100', bitstamp: '100.2', bitfinex: '120' }), '100.1');
 });
 
 test('an answer counts for 60 seconds, by either clock', () => {
@@ -109,10 +104,10 @@ test('an answer counts for 60 seconds, by either clock', () => {
 
 test('a price is as old as the oldest answer in it, also one that lies far off', () => {
 	const clock = handClock();
-	const given = answers(clock, { kraken: ['50000', 2 * SECOND], coinbase: ['50010', 9 * SECOND], bitstamp: ['70000', 44 * SECOND] });
+	const given = answers(clock, { kraken: ['50000', 2 * SECOND], coinbase: ['50010', 9 * SECOND], bitfinex: ['70000', 44 * SECOND] });
 	const v = judge(given, clock);
 	assert.deepEqual([v.at, v.up], [clock.now() - 44 * SECOND, clock.uptime() - 44 * SECOND]);
-	assert.deepEqual(v.from, ['kraken', 'coinbase', 'bitstamp']);
+	assert.deepEqual(v.from, ['kraken', 'coinbase', 'bitfinex']);
 	assert.deepEqual(v.near, ['kraken', 'coinbase'], 'and it says who agrees');
 });
 
@@ -126,7 +121,7 @@ function looker(clock = handClock()) {
 		const v = rule.look(answers(clock, given), clock);
 		return v.why || decimal.write(v.mid);
 	};
-	const all = (text) => ({ kraken: text, coinbase: text, bitstamp: text });
+	const all = (text) => ({ kraken: text, coinbase: text, bitfinex: text });
 	const two = (text) => ({ kraken: text, coinbase: text });
 	return { rule, clock, look, all, two };
 }
@@ -230,8 +225,8 @@ test('after a start three that agree count at once, and two have to hold for 5 m
 	assert.equal(joined.look(joined.all('50000')), '50000', 'the third one settles it');
 
 	const far = looker();
-	assert.equal(far.look({ kraken: '50000', coinbase: '50010', bitstamp: '50600' }), 'waits', 'a third one that is far off does not');
-	assert.equal(far.look({ kraken: '50000', coinbase: '50010', bitstamp: '50250' }), '50010');
+	assert.equal(far.look({ kraken: '50000', coinbase: '50010', bitfinex: '50600' }), 'waits', 'a third one that is far off does not');
+	assert.equal(far.look({ kraken: '50000', coinbase: '50010', bitfinex: '50250' }), '50010');
 });
 
 test('small steps are no way around the wait: 3% in 5 minutes, however many looks it takes', () => {
@@ -292,13 +287,13 @@ test('after a silence of any length the last good price is what a jump is measur
 test('known limit: two that lie together get 3% in 5 minutes, and any price after them', () => {
 	const walk = looker();
 	walk.look(walk.all('50000'));
-	assert.equal(walk.look({ ...walk.two('51500'), bitstamp: '50000' }), '51500');
-	assert.equal(walk.look({ ...walk.two('53000'), bitstamp: '50000' }), 'waits');
+	assert.equal(walk.look({ ...walk.two('51500'), bitfinex: '50000' }), '51500');
+	assert.equal(walk.look({ ...walk.two('53000'), bitfinex: '50000' }), 'waits');
 
 	const wait = looker();
 	wait.look(wait.all('50000'));
-	for (let i = 0; i < 10; i += 1) assert.equal(wait.look({ ...wait.two('500000'), bitstamp: '50000' }), 'waits');
-	assert.equal(wait.look({ ...wait.two('500000'), bitstamp: '50000' }), '500000');
+	for (let i = 0; i < 10; i += 1) assert.equal(wait.look({ ...wait.two('500000'), bitfinex: '50000' }), 'waits');
+	assert.equal(wait.look({ ...wait.two('500000'), bitfinex: '50000' }), '500000');
 });
 
 // --- random runs ---
@@ -349,13 +344,12 @@ function counts(story) {
 function run(seed, steps, { liars }) {
 	const d = dice(seed);
 	const clock = handClock();
-	const table = TABLE.filter((s) => s.on);
 	const rule = new PriceRule();
 	const taken = new Map();
 	const story = [];
 	const tally = { prices: 0, few: 0, apart: 0, waits: 0, refused: 0, jumps: 0, sets: 0 };
 	let truth = 5_000_000_000_000n; // 50,000 dollars, in hundred-millionths
-	const mood = Object.fromEntries(table.map((s) => [s.id, 'honest']));
+	const mood = Object.fromEntries(TABLE.map((s) => [s.id, 'honest']));
 	let lie = 1;
 	let drift = 1; // what the truth is multiplied by from one step to the next
 	const lied = new Map();
@@ -370,12 +364,12 @@ function run(seed, steps, { liars }) {
 		if (truth < 100_000_000n || truth > 90_000_000_000_000_000n) truth = 5_000_000_000_000n;
 		if (d.chance(0.05)) lie = d.pick([0.5, 0.9, 0.98, 0.996, 1.004, 1.02, 1.1, 3]);
 		if (d.chance(0.08)) {
-			const id = d.pick(table).id;
+			const id = d.pick(TABLE).id;
 			const next = d.pick(['honest', 'honest', 'honest', 'silent', 'lags', 'lies', 'ahead', 'wide']);
-			const lying = table.filter((s) => s.id !== id && mood[s.id] === 'lies').length;
+			const lying = TABLE.filter((s) => s.id !== id && mood[s.id] === 'lies').length;
 			mood[id] = next === 'lies' && lying >= liars ? 'honest' : next;
 		}
-		for (const s of table) {
+		for (const s of TABLE) {
 			const how = mood[s.id];
 			if (how === 'silent' || d.chance(0.1)) continue;
 			// The answer's bid, its ask and its age by this box's wall clock.
@@ -386,13 +380,14 @@ function run(seed, steps, { liars }) {
 			const took = Math.round(d.between(0.2, 20) * SECOND);
 			const age = how === 'lags' ? Math.round(d.between(0, 120) * SECOND) : how === 'ahead' ? -Math.round(d.between(0, 12) * SECOND) : Math.round(d.between(0, 3) * SECOND);
 			const body = BODY[s.id]({ bid: text(bid), ask: text(ask), at: clock.now() - age });
-			// Whole seconds from Bitstamp, and no time but ours from Kraken.
-			const shown = s.id === 'kraken' ? took : s.id === 'bitstamp' ? clock.now() - Math.floor((clock.now() - age) / 1000) * 1000 : age;
+			// Only Coinbase gives a time of its own. Of the others it is a cache on the way that says how far they lag.
+			const held = s.id !== 'coinbase' && how === 'lags' ? age : 0;
+			const shown = s.id === 'coinbase' ? age : took + held;
 			const fits = bid > 0n && ask >= bid && 100n * (ask - bid) <= bid;
 			const fine = fits && shown <= MINUTE && shown >= -5 * SECOND;
 			let answer = null;
 			try {
-				answer = readAnswer(s, 'usd', parse(body), { askedUp: clock.uptime() - took, held: 0 }, clock);
+				answer = readAnswer(s, 'usd', parse(body), { askedUp: clock.uptime() - took, held }, clock);
 			} catch (e) {
 				tally.refused += 1;
 				assert.equal(e.code, !fits ? 'bad-prices' : shown < 0 ? 'ahead' : 'old', `seed ${seed}, step ${step}, ${s.id}`);

@@ -130,8 +130,7 @@ class Asker {
 			/* no JSON: a page that says no, or half an answer */
 		}
 		const { statusCode: status, headers } = answer;
-		const busy = source.busy(said, this.clock.now());
-		if (busy || status === 429 || status === 418) throw new Refusal('busy', { wait: Math.max(busy ? busy.wait : 0, seconds(headers['retry-after'])) });
+		if (status === 429 || source.busy(said)) throw new Refusal('busy', { wait: seconds(headers['retry-after']) });
 		// Back to where it came from is a guard's test for a cookie, which some
 		// exits are put to. No cookie is kept here, so it is a refusal.
 		const tested = headers.location === origin + path;

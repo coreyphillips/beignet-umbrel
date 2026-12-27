@@ -14,19 +14,19 @@ const decimal = require('./decimal');
 
 const SATS_PER_BTC = 100_000_000n;
 const ONE = decimal.read('1');
-const TOKENS = ['usdt', 'usdc'];
+const TOKENS = ['usdt'];
 // The finest scale the host prices at.
 const PLACES = 18;
 // The least rate that still has 12 sure digits there: a millionth of a unit.
 const FINE = 10n ** 12n;
 
-/** The market that prices such an asset: 'usd', 'usdt' or 'usdc', or null when none is needed. */
+/** The market that prices such an asset: 'usd' or 'usdt', or null when none is needed. */
 function marketOf(worth) {
 	const [kind, ...more] = Object.keys(worth || {});
 	if (kind === 'dollars' && !more.length) return 'usd';
 	if (kind === 'sats' && !more.length) return null;
 	if (kind === 'token' && !more.length && TOKENS.includes(worth.token)) return worth.token;
-	throw new Error('An asset is worth a number of dollars, a dollar token, or a number of sats.');
+	throw new Error('An asset is worth a number of dollars, one USDT, or a number of sats.');
 }
 
 /**

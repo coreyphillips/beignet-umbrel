@@ -83,7 +83,6 @@ test('an asset priced in its own market is not priced at a dollar', () => {
 	assert.equal(rateOf({ worth: { token: 'usdt' }, decimals: 6, price: price('50350.5', 'usdt') }), '50350500000');
 	for (const [worth, market] of [
 		[{ token: 'usdt' }, 'usd'],
-		[{ token: 'usdt' }, 'usdc'],
 		[{ dollars: '1' }, 'usdt']
 	]) {
 		assert.throws(() => rateOf({ worth, decimals: 6, price: price('50350.5', market) }), /market/);
@@ -93,7 +92,6 @@ test('an asset priced in its own market is not priced at a dollar', () => {
 test('what an asset is worth says which market has to be asked, if any', () => {
 	assert.equal(marketOf({ dollars: '1' }), 'usd');
 	assert.equal(marketOf({ token: 'usdt' }), 'usdt');
-	assert.equal(marketOf({ token: 'usdc' }), 'usdc');
 	assert.equal(marketOf({ sats: '100' }), null);
 	for (const bad of [null, undefined, {}, 'usd', { euros: '1' }, { token: 'usd' }, { token: 'dai' }, { dollars: '1', sats: '100' }]) {
 		assert.throws(() => marketOf(bad), /worth/, JSON.stringify(bad));

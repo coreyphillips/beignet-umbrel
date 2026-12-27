@@ -46,8 +46,7 @@ export function verdict({ sources, why, agreePercent }) {
 	const far = gave.filter((s) => !s.near);
 	const names = (list) => namesOf(list.map((s) => s.name));
 	if (why === 'apart') {
-		const middle = gave.length > 3 ? 'The two in the middle' : names(gave);
-		const text = gave.length === 3 ? `No two of them agree within ${agreePercent}%` : `${middle} are more than ${agreePercent}% apart`;
+		const text = gave.length > 2 ? `No two of them agree within ${agreePercent}%` : `${names(gave)} are more than ${agreePercent}% apart`;
 		return { good: false, text: `${text}, so there is no price.` };
 	}
 	if (why) return { good: false, text: gave.length ? `Only ${names(gave)} gave a price. Two have to agree, so there is no price.` : 'None of them gave a price.' };

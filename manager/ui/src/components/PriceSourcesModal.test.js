@@ -11,7 +11,7 @@ import { click, render, settle } from '../../test/render.mjs';
 import { manager } from '../api.js';
 import PriceSourcesModal from './PriceSourcesModal.jsx';
 
-const NAMES = ['Kraken', 'Coinbase', 'Bitstamp'];
+const NAMES = ['Kraken', 'Coinbase', 'Bitfinex'];
 const GOOD = {
 	market: 'usd',
 	price: '50025',
@@ -20,7 +20,7 @@ const GOOD = {
 	sources: [
 		{ id: 'kraken', name: 'Kraken', price: '50005', ageMs: 850, tookMs: 1240, near: true, error: null },
 		{ id: 'coinbase', name: 'Coinbase', price: '50025', ageMs: 3100, tookMs: 960, near: true, error: null },
-		{ id: 'bitstamp', name: 'Bitstamp', price: null, ageMs: null, tookMs: 20_003, near: false, error: { code: 'slow' } }
+		{ id: 'bitfinex', name: 'Bitfinex', price: null, ageMs: null, tookMs: 20_003, near: false, error: { code: 'slow' } }
 	]
 };
 
@@ -40,7 +40,7 @@ test('it says who will be asked and what they see, and asks nobody', async () =>
 	const restore = stub(async () => (asked += 1));
 	const r = await mount();
 	try {
-		assert.match(r.text(), /asks Kraken, Coinbase and Bitstamp once/i);
+		assert.match(r.text(), /asks Kraken, Coinbase and Bitfinex once/i);
 		assert.match(r.text(), /a Tor exit, not your home/);
 		assert.match(r.text(), /nothing about you, your wallets or this app/);
 		assert.equal(ask(r).textContent, 'Ask them now');
@@ -76,7 +76,7 @@ test('one press asks once; each then has its price, its age and its time, or wha
 			[
 				'Kraken$50,005.00Less than a second old. Answered in 1.2 seconds.',
 				'Coinbase$50,025.003 seconds old. Answered in 1.0 seconds.',
-				'BitstampIt did not answer in time.'
+				'BitfinexIt did not answer in time.'
 			]
 		);
 		assert.equal(

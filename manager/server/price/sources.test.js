@@ -27,23 +27,17 @@ const refusal = (code, more = {}) => (e) => {
 	return true;
 };
 
-test('each exchange is asked the call its documentation names, for dollars and for the two dollar tokens', () => {
+test('each exchange is asked the call its documentation names, for dollars and for USDT', () => {
 	const url = (s, market) => `https://${s.host}${s.path(s.markets[market].ask)}`;
 	const calls = Object.fromEntries(SOURCES.map((s) => [s.id, Object.fromEntries(Object.keys(s.markets).map((m) => [m, url(s, m)]))]));
 	assert.deepEqual(calls, {
 		kraken: {
 			usd: 'https://api.kraken.com/0/public/Ticker?pair=XBTUSD',
-			usdt: 'https://api.kraken.com/0/public/Ticker?pair=XBTUSDT',
-			usdc: 'https://api.kraken.com/0/public/Ticker?pair=XBTUSDC'
+			usdt: 'https://api.kraken.com/0/public/Ticker?pair=XBTUSDT'
 		},
 		coinbase: {
 			usd: 'https://api.exchange.coinbase.com/products/BTC-USD/ticker',
 			usdt: 'https://api.exchange.coinbase.com/products/BTC-USDT/ticker'
-		},
-		bitstamp: {
-			usd: 'https://www.bitstamp.net/api/v2/ticker/btcusd/',
-			usdt: 'https://www.bitstamp.net/api/v2/ticker/btcusdt/',
-			usdc: 'https://www.bitstamp.net/api/v2/ticker/btcusdc/'
 		},
 		bitfinex: {
 			usd: 'https://api-pub.bitfinex.com/v2/ticker/tBTCUSD',
@@ -52,17 +46,19 @@ test('each exchange is asked the call its documentation names, for dollars and f
 	});
 });
 
-test('three are asked, and the one in reserve is not', () => {
-	const ids = (market) => sourcesFor(market).map((s) => s.id);
+test('whoever has the market is asked, and a market that fewer than two have is refused', () => {
+	const ids = (market, table) => sourcesFor(market, table).map((s) => s.id);
 	assert.deepEqual(ids('usd'), ['kraken', 'coinbase', 'bitfinex']);
 	assert.deepEqual(ids('usdt'), ['kraken', 'coinbase', 'bitfinex']);
 	assert.throws(() => sourcesFor('eur'), /in eur/);
-	assert.throws(() => sourcesFor('usdc'), /in usdc.*two have to agree/, 'Kraken alone could never make a price');
+	const poorer = SOURCES.map((s) => (s.id === 'kraken' ? { ...s, markets: { usd: s.markets.usd } } : s));
+	assert.deepEqual(ids('usdt', poorer), ['coinbase', 'bitfinex']);
+	assert.throws(() => sourcesFor('usdt', poorer.slice(0, 2)), /in usdt.*two have to agree/, 'Coinbase alone could never make a price');
 });
 
 test('a round every 30 seconds stays far inside the limit each exchange states', () => {
 	// Requests a minute, from their documentation.
-	const stated = { kraken: 60, coinbase: 600, bitstamp: 1000, bitfinex: 90 };
+	const stated = { kraken: 60, coinbase: 600, bitfinex: 90 };
 	for (const s of SOURCES) assert.ok((60_000 / limits.ROUND_MS) * 10 <= stated[s.id], s.id);
 });
 
@@ -79,13 +75,12 @@ test('a price is read from its text and written back digit for digit', () => {
 test("the middle of bid and ask is exact, from every exchange's answer as documented", () => {
 	const clock = handClock();
 	const at = clock.now() - 2000;
-	const mids = {
-		kraken: ['50278.98000', '50297.99000', '50288.485'],
-		coinbase: ['50288.98', '50288.99', '50288.985'],
-		bitstamp: ['123456789.12345678', '123456789.12345679', '123456789.123456785'],
-		bitfinex: ['50267.1', '50287', '50277.05']
-	};
-	for (const [id, [bid, ask, mid]] of Object.entries(mids)) {
+	for (const [id, bid, ask, mid] of [
+		['kraken', '50278.98000', '50297.99000', '50288.485'],
+		['coinbase', '50288.98', '50288.99', '50288.985'],
+		['coinbase', '123456789.12345678', '123456789.12345679', '123456789.123456785'],
+		['bitfinex', '50267.1', '50287', '50277.05']
+	]) {
 		const answer = take(id, BODY[id]({ bid, ask, at }), { clock });
 		assert.equal(decimal.write(answer.mid), mid, id);
 	}
@@ -109,7 +104,6 @@ test('an answer is as old as its own time says, or as long ago as it was asked f
 	assert.equal(age('kraken', 0, 1400), 1400, 'Kraken gives no time');
 	assert.equal(age('bitfinex', 0, 1400), 1400, 'nor does Bitfinex');
 	assert.equal(age('coinbase', clock.now() - 7300, 1400), 7300);
-	assert.equal(age('bitstamp', clock.now() - 7000, 1400), 7000);
 	// A little ahead is the two clocks, not the future.
 	assert.equal(age('coinbase', clock.now() + 4000, 1400), 0);
 	// What a cache on the way says of it counts too.
@@ -126,32 +120,22 @@ test('a time is old after 60 seconds and ahead after 5, to the millisecond', () 
 	assert.throws(() => at(5001), refusal('ahead', { by: 5001 }));
 	assert.throws(() => take('kraken', BODY.kraken(prices), { clock, took: 60_001 }), refusal('old', { by: 60_001 }));
 	assert.throws(() => take('kraken', BODY.kraken(prices), { clock, took: 1000, held: 59_001 }), refusal('old', { by: 60_001 }));
-	const stamp = (ms) => take('bitstamp', BODY.bitstamp({ ...prices, at: clock.now() + ms }), { clock });
-	assert.ok(stamp(-60_000));
-	assert.throws(() => stamp(-61_000), refusal('old', { by: 61_000 }));
 });
 
 test('a time that is missing or of another form is refused, not taken for now', () => {
 	const clock = handClock();
-	const change = (id, edit) => {
-		const body = JSON.parse(BODY[id]({ bid: '50000', ask: '50010', at: clock.now() }));
-		edit(body);
-		return () => take(id, JSON.stringify(body), { clock });
-	};
+	const at = (time) => () => take('coinbase', JSON.stringify({ ...JSON.parse(BODY.coinbase({ bid: '50000', ask: '50010', at: clock.now() })), time }), { clock });
 	for (const time of [undefined, null, '', 'now', '2026-12-27', '2026-12-27 18:00:00', String(clock.now()), clock.now(), '2026-12-27T18:00:00+09:00', '2026-13-41T18:00:00Z']) {
-		assert.throws(change('coinbase', (b) => (b.time = time)), refusal('unreadable'), `Coinbase, ${time}`);
-	}
-	for (const timestamp of [undefined, null, '', 'now', String(clock.now()), '1798394400.5', '-1']) {
-		assert.throws(change('bitstamp', (b) => (b.timestamp = timestamp)), refusal('unreadable'), `Bitstamp, ${timestamp}`);
+		assert.throws(at(time), refusal('unreadable'), String(time));
 	}
 	// Microseconds, as Coinbase writes them, are its form.
-	assert.ok(change('coinbase', (b) => (b.time = '2026-12-27T17:59:58.123456Z'))());
+	assert.ok(at('2026-12-27T17:59:58.123456Z')());
 });
 
 test('bid and ask have to fit together: over zero, not crossed, at most 1% apart', () => {
 	const at = handClock().now();
 	const both = (bid, ask) => {
-		for (const id of ['kraken', 'coinbase', 'bitstamp', 'bitfinex']) take(id, BODY[id]({ bid, ask, at }));
+		for (const { id } of SOURCES) take(id, BODY[id]({ bid, ask, at }));
 	};
 	both('50000', '50000');
 	both('50000', '50500');
@@ -162,7 +146,7 @@ test('bid and ask have to fit together: over zero, not crossed, at most 1% apart
 		['0', '0'],
 		['0.00', '0.00']
 	]) {
-		for (const id of ['kraken', 'coinbase', 'bitstamp', 'bitfinex']) {
+		for (const { id } of SOURCES) {
 			assert.throws(() => take(id, BODY[id]({ bid, ask, at })), refusal('bad-prices'), `${id}: ${bid} and ${ask}`);
 		}
 	}
@@ -177,15 +161,10 @@ test('an answer for another market is refused where the exchange names it', () =
 	const two = JSON.parse(BODY.kraken(prices));
 	two.result.XXBTZEUR = two.result.XXBTZUSD;
 	assert.throws(() => take('kraken', JSON.stringify(two)), refusal('wrong-market'), 'two markets are not the one asked for');
-	const future = JSON.parse(BODY.bitstamp(prices));
-	future.market_type = 'PERPETUAL';
-	assert.throws(() => take('bitstamp', JSON.stringify(future)), refusal('wrong-market'));
-	delete future.market_type;
-	assert.ok(take('bitstamp', JSON.stringify(future)));
 });
 
 test('anything else than the documented form is refused', () => {
-	const at = handClock().now();
+	const time = new Date(handClock().now()).toISOString();
 	const texts = [
 		'null',
 		'[]',
@@ -199,34 +178,33 @@ test('anything else than the documented form is refused', () => {
 		'{"message":"NotFound"}',
 		'["error",10020,"symbol: invalid"]',
 		'{"bid":null,"ask":null}',
-		`{"bid":["50000"],"ask":["50010"],"timestamp":"${Math.floor(at / 1000)}"}`,
-		`{"bid":"50,000","ask":"50,010","timestamp":"${Math.floor(at / 1000)}","time":"${new Date(at).toISOString()}"}`,
-		`{"bid":"5e4","ask":"5e4","timestamp":"${Math.floor(at / 1000)}","time":"${new Date(at).toISOString()}"}`,
+		`{"bid":["50000"],"ask":["50010"],"time":"${time}"}`,
+		`{"bid":"50,000","ask":"50,010","time":"${time}"}`,
+		`{"bid":"5e4","ask":"5e4","time":"${time}"}`,
 		'[5e4,1,5e4,1]',
 		'"5,5"',
 		'{"0":"50000","2":"50010"}',
 		'{"error":[],"result":{"XXBTZUSD":{"a":"50010","b":"50000"}}}',
 		'{"error":"","result":{"XXBTZUSD":{"a":["50010"],"b":["50000"]}}}'
 	];
-	for (const id of ['kraken', 'coinbase', 'bitstamp', 'bitfinex']) {
+	for (const { id } of SOURCES) {
 		for (const text of texts) {
 			assert.throws(() => take(id, text), (e) => e.code === 'unreadable' || e.code === 'wrong-market', `${id}: ${text}`);
 		}
 	}
 });
 
-test('"too many requests" is understood in each exchange\'s own words, with the time it names', () => {
-	const now = Date.UTC(2026, 11, 27, 18);
-	const busy = (id, text) => source(id).busy(parse(text), now);
-	assert.deepEqual(busy('kraken', '{"error":["EAPI:Rate limit exceeded"]}'), { wait: 0 });
-	assert.deepEqual(busy('kraken', '{"error":["EGeneral:Too many requests"]}'), { wait: 0 });
-	assert.deepEqual(busy('kraken', `{"error":["EService: Throttled: ${now / 1000 + 90}"]}`), { wait: 90_000 });
-	assert.equal(busy('kraken', '{"error":["EGeneral:Invalid arguments"]}'), null);
-	assert.equal(busy('kraken', BODY.kraken({ bid: '1', ask: '1' })), null);
-	assert.deepEqual(busy('bitstamp', '{"status":"error","reason":"Request rate limit exceeded","code":"400.002"}'), { wait: 0 });
-	assert.equal(busy('bitstamp', '{"status":"error","reason":"Market not found.","code":"404.007"}'), null);
-	assert.deepEqual(busy('bitfinex', '{"error":"ERR_RATE_LIMIT"}'), { wait: 0 });
-	assert.equal(busy('bitfinex', '["error",10020,"symbol: invalid"]'), null);
-	assert.equal(busy('coinbase', '{"message":"NotFound"}'), null);
-	for (const s of SOURCES) for (const text of ['null', '[]', '{}', '7', '"x"', '{"error":7}', '{"error":[null,7]}', '{"error":[{"toString":1},[{"toString":1}]]}']) assert.equal(s.busy(parse(text), now), null, `${s.id}: ${text}`);
+test('"too many requests" is understood in each exchange\'s own words', () => {
+	const busy = (id, text) => source(id).busy(parse(text));
+	assert.equal(busy('kraken', '{"error":["EAPI:Rate limit exceeded"]}'), true);
+	assert.equal(busy('kraken', '{"error":["EGeneral:Too many requests"]}'), true);
+	assert.equal(busy('kraken', '{"error":["EService: Throttled: 1798394490"]}'), true);
+	assert.equal(busy('kraken', '{"error":["EGeneral:Invalid arguments"]}'), false);
+	assert.equal(busy('kraken', BODY.kraken({ bid: '1', ask: '1' })), false);
+	assert.equal(busy('bitfinex', '{"error":"ERR_RATE_LIMIT"}'), true);
+	assert.equal(busy('bitfinex', '["error",10020,"symbol: invalid"]'), false);
+	assert.equal(busy('coinbase', '{"message":"NotFound"}'), false);
+	for (const { id } of SOURCES) {
+		for (const text of ['null', '[]', '{}', '7', '"x"', '{"error":7}', '{"error":[null,7]}', '{"error":[{"toString":1},[{"toString":1}]]}']) assert.equal(busy(id, text), false, `${id}: ${text}`);
+	}
 });

@@ -157,7 +157,7 @@ test('a Tor that is down, hangs up, refuses or says nothing is a failure, never 
 
 test('a redirect is not followed, wherever it leads', async (t) => {
 	for (const [status, location] of [
-		[301, 'https://bitstamp.price.test/api/v2/ticker/btcusd/'],
+		[301, 'https://coinbase.price.test/products/BTC-USD/ticker'],
 		[302, '/elsewhere'],
 		[307, 'http://127.0.0.1:1/'],
 		[308, 'https://api.example/']
@@ -175,12 +175,12 @@ test('a redirect is not followed, wherever it leads', async (t) => {
 });
 
 test("a guard's cookie test, which leads back to the same address, is a refusal", async (t) => {
-	const { asker, there, tor } = await world(t, 'bitstamp', (req, res) => {
+	const { asker, there, tor } = await world(t, 'kraken', (req, res) => {
 		res.writeHead(302, { location: `https://${req.headers.host}${req.url}`, 'set-cookie': 'visit=7' });
 		res.end('<html>Loading</html>');
 	});
-	assert.deepEqual((await asker.ask(source('bitstamp'), 'usd')).error, { code: 'refused', status: 302 });
-	await asker.ask(source('bitstamp'), 'usd');
+	assert.deepEqual((await asker.ask(source('kraken'), 'usd')).error, { code: 'refused', status: 302 });
+	await asker.ask(source('kraken'), 'usd');
 	assert.equal(there.requests.length, 2, 'it is not taken');
 	assert.ok(there.requests.every((r) => !r.headers.includes('cookie')));
 	assert.notEqual(tor.asked[0].user, tor.asked[1].user, 'another exit may not be tested');
@@ -374,8 +374,6 @@ test('"too many requests" is a rest nobody shortens, as long as the exchange say
 	clock.pass(120_000);
 	assert.equal(await busy((res) => sendJson(res, '', { status: 429, headers: { 'retry-after': '600' } })), 600_000);
 	clock.pass(600_000);
-	assert.equal(await busy((res) => sendJson(res, `{"error":["EService: Throttled: ${Math.floor(clock.now() / 1000) + 900}"]}`)), 900_000);
-	clock.pass(900_000);
 	assert.equal(await busy((res) => sendJson(res, '', { status: 429, headers: { 'retry-after': '86400' } })), 3_600_000, 'an hour at most');
 	clock.pass(3_600_000);
 	assert.equal(await busy((res) => sendJson(res, '', { status: 429, headers: { 'retry-after': '1' } })), 300_000, 'never shorter than our own');

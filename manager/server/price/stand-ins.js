@@ -58,11 +58,8 @@ function handClock({ now = Date.UTC(2026, 11, 27, 18), uptime = 500_000_000 } = 
 	};
 }
 
-/**
- * The shipped table, with every host moved under price.test and always the same
- * three switched on. Which ones the app asks is sources.test.js's business.
- */
-const TABLE = SOURCES.map((s) => ({ ...s, host: `${s.id}.price.test`, on: s.id !== 'bitfinex' }));
+/** The shipped table, with every host moved under price.test. */
+const TABLE = SOURCES.map((s) => ({ ...s, host: `${s.id}.price.test` }));
 
 /** Takes a socket's bytes in pieces of the size asked for. */
 function taker(socket) {
@@ -208,22 +205,6 @@ const BODY = {
 			size: '0.00698254',
 			time: new Date(at).toISOString(),
 			rfq_volume: '78.069651'
-		}),
-	bitstamp: ({ bid, ask, at }) =>
-		JSON.stringify({
-			timestamp: String(Math.floor(at / 1000)),
-			open: '49912',
-			high: '50550',
-			low: '49100',
-			last: ask,
-			volume: '213.26801100',
-			vwap: '50001.29',
-			bid,
-			ask,
-			side: '0',
-			open_24: '49571.02',
-			percent_change_24: '1.45',
-			market_type: 'SPOT'
 		}),
 	bitfinex: ({ bid, ask }) => `[${bid},11.39085837,${ask},10.6776026,582,0.01170202,${ask},586.93835523,50419,48976,1552298737974]`
 };
