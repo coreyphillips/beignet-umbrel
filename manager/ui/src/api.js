@@ -112,6 +112,9 @@ export const manager = {
 		return request(`/api/electrum/discover${qs ? `?${qs}` : ''}`, { timeoutMs: 8000 });
 	},
 	testElectrum: (body) => request('/api/electrum/test', { method: 'POST', body, timeoutMs: 8000 }),
+	// What bitcoin costs, asked of each exchange once over Tor. The manager
+	// gives up on one that takes too long, so this waits for its answer.
+	testPriceSources: () => request('/api/price/test', { method: 'POST' }),
 	listWallets: () => request('/api/wallets'),
 	getWallet: (id) => request(`/api/wallets/${id}`),
 	createWallet: (body) => request('/api/wallets', { method: 'POST', body }),

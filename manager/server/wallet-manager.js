@@ -112,6 +112,7 @@ const netmode = require('./network-mode');
 const { createOutbound } = require('./outbound');
 const { createLnurl } = require('./lnurl');
 const paykit = require('./paykit');
+const { createPrices } = require('./price');
 const { pubkyPhrase, pubkySecret, pubkyOf } = require('./derive');
 
 // Paykit's refresh watch: how often a wallet with published details checks
@@ -288,6 +289,8 @@ class WalletManager {
 		this.outbound = createOutbound({ torProxy: config.torProxy });
 		this.lnurl = createLnurl({ outbound: this.outbound });
 		this.paykit = paykit.createPaykit({ torProxy: config.torProxy });
+		// What bitcoin is worth, always over Tor. Asks nobody by itself.
+		this.prices = createPrices({ torProxy: config.torProxy });
 		// Each wallet's pubky, worked out from its seed once: it is public.
 		this.pubkys = new Map();
 	}

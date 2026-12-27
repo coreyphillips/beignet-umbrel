@@ -1994,6 +1994,13 @@ function wrongChain(electrum, network, body, subject = 'this wallet is on') {
 	throw e;
 }
 
+// "Test price sources": invented prices that agree. The demo asks nobody.
+const PRICE_SOURCES = [
+	{ id: 'kraken', name: 'Kraken', price: '50005', ageMs: 850, tookMs: 1240, near: true, error: null },
+	{ id: 'coinbase', name: 'Coinbase', price: '50025', ageMs: 3100, tookMs: 960, near: true, error: null },
+	{ id: 'bitfinex', name: 'Bitfinex', price: '50040.5', ageMs: 1900, tookMs: 1410, near: true, error: null }
+];
+
 function managerRequest(path, method, body) {
 	if (path.startsWith('/electrum/discover')) {
 		const q = new URLSearchParams(path.split('?')[1] || '');
@@ -2010,6 +2017,9 @@ function managerRequest(path, method, body) {
 		const network = body.network || null;
 		return { electrum: body, ...r, network, chainMatches: network && r.chain !== 'unknown' ? r.chain === network : null };
 	}
+	if (path === '/price/test' && method === 'POST') {
+		return { market: 'usd', price: '50025', why: null, agreePercent: 0.5, sources: PRICE_SOURCES };
+	}
 	if (path === '/config') {
 		return {
 			defaultNetwork: store.settings.defaultNetwork,
@@ -2020,6 +2030,7 @@ function managerRequest(path, method, body) {
 			electrumPublicServers: PUBLIC_ELECTRUM_SERVERS,
 
 			torAvailable: true,
+			priceSources: PRICE_SOURCES.map((s) => s.name),
 			onionAvailable: true,
 			torProxyScopeAvailable: true,
 			irohAvailable: true,

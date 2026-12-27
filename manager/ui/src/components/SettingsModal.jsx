@@ -6,9 +6,11 @@ import Sections, { Section } from './Sections.jsx';
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
 import { ChainMismatchNote, chainKey } from './ElectrumStatus.jsx';
 import BackupStatus from './BackupStatus.jsx';
+import PriceSourcesModal from './PriceSourcesModal.jsx';
 import WallpaperPicker from './WallpaperPicker.jsx';
 import { guardianEntryLabel, isNodeUri } from '../lib/recovery.js';
 import { openBackup } from '../lib/backup.js';
+import { namesOf } from '../lib/price-sources.js';
 
 /** What new wallets start out with, the guardians they share, and the backup of all of them. */
 export default function SettingsModal({ config, onClose, onSaved }) {
@@ -27,6 +29,8 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 		return list;
 	});
 	const [busy, setBusy] = useState(false);
+	// Where the button of the price test was pressed, while its dialog is open.
+	const [priceTest, setPriceTest] = useState(null);
 	// The default server is held to the default network by the manager; a
 	// refusal sits under the fields with a way through. It is filed under the
 	// server and network it was for and shown only while the dialog still
@@ -137,6 +141,7 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 	};
 
 	return (
+		<>
 		<Modal
 			title="Settings"
 			help="Defaults for new wallets (each wallet can override). No full node required, point at any Electrum server, or use a preset if you run Electrs/Fulcrum here."
@@ -253,6 +258,17 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 					)}
 				</Section>
 			)}
+			<Section title="Bitcoin price">
+				<div className="field-hint">
+					Checks whether {namesOf(config.priceSources)} tell this Umbrel what bitcoin costs, over Tor. Nobody is
+					asked until you start the test.
+				</div>
+				<div className="center-actions">
+					<Button data-testid="settings-price" onClick={(e) => setPriceTest({ x: e.clientX, y: e.clientY })}>
+						Test price sources
+					</Button>
+				</div>
+			</Section>
 			<Section
 				title="Backup"
 				help="An encrypted archive of every wallet's recovery phrase, API token and record, with the defaults above. It is what a fresh box needs to become this one."
@@ -277,5 +293,16 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 			</Section>
 			</Sections>
 		</Modal>
+		{/* Beside the settings, not in them: a press next to the inner dialog
+		    would close both. */}
+		{priceTest && (
+			<PriceSourcesModal
+				names={config.priceSources}
+				torAvailable={config.torAvailable}
+				origin={priceTest}
+				onClose={() => setPriceTest(null)}
+			/>
+		)}
+		</>
 	);
 }

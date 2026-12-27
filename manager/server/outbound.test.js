@@ -147,9 +147,11 @@ test('getJson turns a transport failure into a plain reason naming the host', as
 function fakeSocks() {
 	const net = require('net');
 	const targets = [];
+	const offered = [];
 	const server = net.createServer((client) => {
 		client.once('data', (greeting) => {
 			if (greeting[0] !== 5) return client.destroy();
+			offered.push(...greeting.subarray(2, 2 + greeting[1]));
 			client.write(Buffer.from([5, 0]));
 			client.once('data', (req) => {
 				// VER CMD RSV ATYP ...
@@ -174,7 +176,7 @@ function fakeSocks() {
 		});
 		client.on('error', () => {});
 	});
-	return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, targets, port: server.address().port })));
+	return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, targets, offered, port: server.address().port })));
 }
 
 test('a Tor wallet goes out through the SOCKS proxy, and a Clearnet wallet does not', async () => {
@@ -192,6 +194,7 @@ test('a Tor wallet goes out through the SOCKS proxy, and a Clearnet wallet does 
 		const viaTor = await outbound.getJson(url, { rec: { network: 'regtest', networkMode: 'tor' } });
 		assert.equal(viaTor.json.tag, 'payRequest');
 		assert.deepEqual(socks.targets, [`localhost:${servicePort}`], 'the name went to the proxy unresolved, as Tor needs it');
+		assert.deepEqual(socks.offered, [0], 'and without a user name, which would ask for a circuit of its own');
 
 		const direct = await outbound.getJson(url, { rec: { network: 'regtest', networkMode: 'clearnet' } });
 		assert.equal(direct.json.tag, 'payRequest');
