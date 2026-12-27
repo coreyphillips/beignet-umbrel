@@ -26,6 +26,6 @@ export function heldReason(c, where) {
 	return `On hold: a splice this channel took in can never confirm, because another transaction spent one of its coins. The channel takes no payments, and its figures still count that splice. ${
 		heldExit(c)
 			? `Force close it${where ? ` (${where})` : ''} to get its balance back on-chain.`
-			: `No force close of it is safe${why ? `: ${why}` : ''}. Its balance waits for the peer to close the channel.`
+			: `No force close of it is safe${why ? `: ${why}` : ''}. Its balance waits until one is, or until the peer closes the channel.`
 	}`;
 }

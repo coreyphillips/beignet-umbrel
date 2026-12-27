@@ -213,9 +213,9 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 				{status.previousChannels.length > 0 && (
 					<Card title="Channel with your previous primary" className="grid-full">
 						<div className="wallet-meta" style={{ marginBottom: 10 }}>
-							You changed your primary node. This channel stays open with the previous one, and its
-							balance is part of your Total; it moves into your new channel once the channel below is
-							closed and the payout confirms.
+							{status.previousChannels.every(isHeldChannel)
+								? 'You changed your primary node. This channel stays with the previous one, and its balance is not part of your Total while it is on hold.'
+								: 'You changed your primary node. This channel stays open with the previous one, and its balance is part of your Total; it moves into your new channel once the channel below is closed and the payout confirms.'}
 						</div>
 						{status.previousChannels.map((c) => {
 							const open = c.htlcUsable ?? c.state === 'NORMAL';
@@ -363,7 +363,7 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 				<Modal title="Move funds to the new primary" onClose={() => setConfirmMoveHome(false)}>
 					<p className="wallet-meta">
 						This cooperatively closes your channel with the previous primary, which pays an on-chain
-						fee. The balance ({fmtSats(status.previousChannels.reduce((s, c) => s + (c.localBalanceSats || 0), 0))})
+						fee. The balance ({fmtSats(status.previousChannels.filter((c) => !isHeldChannel(c)).reduce((s, c) => s + (c.localBalanceSats || 0), 0))})
 						returns to this wallet on-chain and moves into your channel with the new primary by itself
 						once the close confirms.
 					</p>

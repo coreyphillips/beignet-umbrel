@@ -126,6 +126,7 @@ export function explainNoRoute(facts) {
 	const payee = f.decoded?.payeeNodeKey || null;
 	const graph = f.graph || {};
 	const answer = (code, message, remedy = null) => ({ code, message, remedy });
+	const onHold = (c) => heldReason(c, f.lightningFirst ? 'Advanced view, Channels' : 'Channels tab');
 
 	if (!(amount > 0) || !payee) {
 		return answer('INVALID_INVOICE', 'The wallet could not read the amount or the recipient of this invoice.');
@@ -147,7 +148,7 @@ export function explainNoRoute(facts) {
 		// A channel on hold does not come back by itself, so it is spoken of only when there is no other.
 		const waiting = open.filter((c) => !isHeldChannel(c));
 		if (waiting.length === 0) {
-			return answer('CHANNEL_NOT_READY', heldReason(open[0], f.lightningFirst ? 'Advanced view, Channels' : 'Channels tab'));
+			return answer('CHANNEL_NOT_READY', onHold(open[0]));
 		}
 		const down = waiting.find((c) => !connected(f.peers, c.peerPubkey));
 		if (down) {
@@ -230,7 +231,9 @@ export function explainNoRoute(facts) {
 	}
 
 	if (viaOpen.length > 0) {
-		const stuck = viaOpen[0];
+		// One on hold is spoken of last here too.
+		const stuck = viaOpen.find((c) => !isHeldChannel(c));
+		if (!stuck) return answer('CHANNEL_NOT_READY', `${head} ${reachedThrough}. ${onHold(viaOpen[0])}`);
 		const why = connected(f.peers, stuck.peerPubkey) ? inWords(stuck.state) : 'its peer is not connected';
 		const which = direct ? 'and it' : `and this wallet's channel with ${those}`;
 		return answer(

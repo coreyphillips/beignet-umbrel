@@ -27,6 +27,7 @@ import { LnurlAuth, LnurlFrom, LnurlSuccess, LnurlWithdraw, lnurlInvoice } from 
 import { usePubkyLookup } from '../../hooks/usePubkyLookup.js';
 import { manager, walletApi } from '../../api.js';
 import { bitcoinChannels } from '../../lib/channels.js';
+import { heldReason, isHeldChannel } from '../../lib/held-channel.js';
 
 // Headroom over the quoted routing fee when a payment is held to its estimate,
 // the same figure the shared wallet client uses.
@@ -78,6 +79,9 @@ export default function SendTab({ id, api, info, rec, tick, bump, lastReceive, r
 	const canLightning =
 		!rec?.onchainOnly &&
 		(channels ? channels.some(usable) : (info?.channelCount ?? 0) > 0);
+	// With nothing else to send from, a channel on hold is the reason, and not that there is none.
+	const onHold = channels && !canLightning && !splicingOnly ? channels.find(isHeldChannel) : null;
+	const notYet = splicingOnly ? 'A splice is confirming' : onHold ? 'Your channel is on hold' : isLfbw ? 'Nothing to send yet' : 'Open a channel first';
 
 	// Demote to the on-chain rail only once the channel list has answered:
 	// before it loads canLightning reads false for every wallet, and a
@@ -191,13 +195,13 @@ export default function SendTab({ id, api, info, rec, tick, bump, lastReceive, r
 				options={
 					isLfbw
 						? [
-								['lightning', 'Lightning', !canLightning, splicingOnly ? 'A splice is confirming' : 'Nothing to send yet'],
+								['lightning', 'Lightning', !canLightning, notYet],
 								['onchain', 'Bitcoin address']
 						  ]
 						: [
 								['onchain', 'On-chain'],
-								['lightning', 'Lightning', !canLightning, splicingOnly ? 'A splice is confirming' : 'Open a channel first'],
-								['keysend', 'Keysend', !canLightning, splicingOnly ? 'A splice is confirming' : 'Open a channel first']
+								['lightning', 'Lightning', !canLightning, notYet],
+								['keysend', 'Keysend', !canLightning, notYet]
 						  ]
 				}
 			/>
@@ -205,6 +209,8 @@ export default function SendTab({ id, api, info, rec, tick, bump, lastReceive, r
 				<div className="info-note" style={{ marginBottom: 14 }}>
 					{splicingOnly
 						? 'Your channel is mid-splice. Its funds are safe, and Lightning payments resume when the splice transaction confirms and locks.'
+						: onHold
+						? heldReason(onHold, isLfbw ? 'Advanced view, Channels' : 'Channels tab')
 						: isLfbw
 						? 'Nothing to send yet. Deposit bitcoin or receive a Lightning payment on the Receive tab, and your channel appears by itself.'
 						: 'Lightning payments need an open channel. Open one in the Channels tab.'}

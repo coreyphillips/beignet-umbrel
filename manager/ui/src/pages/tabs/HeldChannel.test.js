@@ -16,6 +16,7 @@ import { ToastProvider } from '../../components/Toast.jsx';
 import WalletsPage from '../WalletsPage.jsx';
 import ChannelsTab from './ChannelsTab.jsx';
 import OverviewTab from './OverviewTab.jsx';
+import SendTab from './SendTab.jsx';
 import LfbwOverviewTab from './lfbw/LfbwOverviewTab.jsx';
 
 const PK = '03' + '22'.repeat(32);
@@ -36,6 +37,7 @@ const STUCK = row({ ...CONFLICT, exit: 'none', exitBlockedBy: 'a later commitmen
 /** 60,000 sats were in the channel; the splice that cannot confirm brought 30,000. */
 const BALANCE = { onchain: 5_000, lightning: 0, total: 5_000, splicingSats: 0, conflictedSats: 60_000 };
 const INFO = { onchainBalanceSats: 5_000, lightningBalanceSats: 0, channelCount: 1, peerCount: 1, blockHeight: 210 };
+const lfRec = (more) => ({ id: 'w1', network: 'mainnet', lfbw: { enabled: true, mode: 'external', primaryPubkey: PK, trusted: true, setup: 'ready', ...more } });
 
 function stubApi({ channels = [HELD], balance = BALANCE } = {}) {
 	const calls = [];
@@ -160,7 +162,7 @@ test('a held channel says in its row why it takes no payments and that a force c
 test('a held channel without a safe force close says so, with the engine\'s reason, and offers none', async () => {
 	const view = await show(ChannelsTab, { id: 'w1', api: stubApi({ channels: [STUCK] }), rec: {}, tick: 0, bump: () => {} });
 	try {
-		assert.match(view.$('.channel-held').textContent, /No force close of it is safe: a later commitment was signed after the adoption\. Its balance waits for the peer to close the channel\.$/);
+		assert.match(view.$('.channel-held').textContent, /No force close of it is safe: a later commitment was signed after the adoption\. Its balance waits until one is, or until the peer closes the channel\.$/);
 		await click(view.$('tr.row-clickable'));
 		await settle(60);
 		await click(button(view, 'Close channel'));
@@ -193,8 +195,7 @@ test('a closed channel that was held is history, and an ordinary one offers both
 });
 
 test('a lightning-first wallet names the held sum instead of calling it a channel that is confirming', async () => {
-	const rec = { id: 'w1', network: 'mainnet', lfbw: { enabled: true, mode: 'external', primaryPubkey: PK, trusted: true, setup: 'ready' } };
-	const view = await show(LfbwOverviewTab, { id: 'w1', api: stubApi(), info: INFO, rec, tick: 0, bump: () => {} });
+	const view = await show(LfbwOverviewTab, { id: 'w1', api: stubApi(), info: INFO, rec: lfRec(), tick: 0, bump: () => {} });
 	try {
 		const said = view.text();
 		assert.match(said, /60,000 sats are on hold in a channel, and in no balance here\./);
@@ -207,5 +208,51 @@ test('a lightning-first wallet names the held sum instead of calling it a channe
 		assert.equal(view.$$('.card').find((c) => /^Your channel/.test(c.textContent)).querySelector('.badge').textContent, 'on hold');
 	} finally {
 		await view.unmount();
+	}
+});
+
+test('Send names the hold when nothing else can send, and asks for no channel and no deposit', async () => {
+	for (const [rec, where] of [[{ network: 'mainnet' }, /Force close it \(Channels tab\)/], [lfRec(), /Force close it \(Advanced view, Channels\)/]]) {
+		const view = await show(SendTab, { id: 'w1', api: stubApi(), info: INFO, rec, tick: 0, bump: () => {} });
+		try {
+			assert.match(view.$('.info-note').textContent, WHY);
+			assert.match(view.$('.info-note').textContent, where);
+			assert.equal(button(view, 'Lightning').title, 'Your channel is on hold');
+			if (rec.lfbw) assert.match(view.text(), /the channel with your primary node, and it is on hold\./);
+			assert.doesNotMatch(view.text(), /Open one in the Channels tab|Deposit bitcoin|there is none open/);
+		} finally {
+			await view.unmount();
+		}
+	}
+	const well = await show(SendTab, { id: 'w1', api: stubApi({ channels: [HELD, { ...row(), channelId: 'e'.repeat(64) }] }), info: INFO, rec: { network: 'mainnet' }, tick: 0, bump: () => {} });
+	try {
+		assert.doesNotMatch(well.text(), /on hold/i, 'another channel sends');
+	} finally {
+		await well.unmount();
+	}
+});
+
+test('the channel with the previous primary, on hold, is said to be in no total and is not offered to be moved', async () => {
+	const OLD = '02' + '33'.repeat(32), old = { ...HELD, channelId: 'd'.repeat(64), peerPubkey: OLD };
+	const rec = lfRec({ previousPrimary: { pubkey: OLD, walletId: null, at: 1 } }), balance = { ...BALANCE, lightning: 90_000, total: 95_000 };
+	const card = async (channels) => {
+		const view = await show(LfbwOverviewTab, { id: 'w1', api: stubApi({ channels, balance }), info: INFO, rec, tick: 0, bump: () => {} });
+		return { view, text: view.$$('.card').find((c) => /^Channel with your previous primary/.test(c.textContent)).textContent };
+	};
+	const one = await card([row(), old]);
+	try {
+		assert.match(one.text, /This channel stays with the previous one, and its balance is not part of your Total while it is on hold\./);
+		assert.equal(offers(one.view, 'Move funds to the new primary'), false);
+	} finally {
+		await one.view.unmount();
+	}
+	const two = await card([row(), old, { ...row(), channelId: 'e'.repeat(64), peerPubkey: OLD, localBalanceSats: 40_000 }]);
+	try {
+		assert.match(two.text, /its balance is part of your Total/);
+		await click(button(two.view, 'Move funds to the new primary'));
+		await settle(20);
+		assert.match(two.view.text(), /The balance \(40,000 sats\)/, 'the held one is not promised');
+	} finally {
+		await two.view.unmount();
 	}
 });

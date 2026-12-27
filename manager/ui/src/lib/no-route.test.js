@@ -140,6 +140,17 @@ test('a channel on hold does not resume by itself, so its own reason is given, u
 	assert.equal(other.message, 'Your channel cannot send yet (awaiting funding confirmed). Payments resume once it is ready.');
 });
 
+test('the only way to the recipient on hold, beside a channel that sends: the hold is the reason, unless another way will resume', () => {
+	const held = chan(H, 60_000, { htlcUsable: false, fundingConflict: { exit: 'earlier-funding-close' } });
+	const out = explainNoRoute({ ...FIELD, channels: [held, chan(O, 86_680)] });
+	assert.equal(out.code, 'CHANNEL_NOT_READY');
+	assert.match(out.message, /^No route found for 50,000 sats\. This invoice can be reached only through Powdered Sugar \(025501…9bd99c\)\. On hold: .*Force close it \(Channels tab\)/);
+	assert.doesNotMatch(out.message, /resumes by itself/);
+	const away = chan(H, 60_000, { channelId: 'c2', state: 'AWAITING_REESTABLISH', htlcUsable: false });
+	const both = explainNoRoute({ ...FIELD, channels: [held, away, chan(O, 86_680)] });
+	assert.match(both.message, /cannot send right now \(awaiting reestablish\)\. It resumes by itself/);
+});
+
 test('too little to send at all, with and without the reserve figure', () => {
 	const short = explainNoRoute({ ...FIELD, liquidity: { sendableSats: 40_000, reserveSats: 2_522 } });
 	assert.equal(short.code, 'INSUFFICIENT_FUNDS');
