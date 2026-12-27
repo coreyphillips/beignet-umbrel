@@ -937,7 +937,23 @@ env:
   # (`channel export-earlier-signature` and `import-earlier-signature`, two
   # admin-only daemon routes) to take that exit. No schema change, and the
   # vendored adapter's range takes it.
-  BEIGNET_VERSION: "0.47.4"
+  # 0.47.5 to 0.47.11 (0.47.6 was not published) are mostly asset
+  # conversion, the private splice profile and final wallets, which a daemon
+  # has only by flags or a config file this app never gives it. What its
+  # wallets notice is little. A payment that failed for a reason of the
+  # engine's own names it, where it read "unknown"
+  # (coreyphillips/beignet#2287). When a channel is closed by force with
+  # parts of a payment in flight that share one hash, each output goes to the
+  # part the peer has signed (#2295). The keys of a commitment are derived
+  # once, not every time it is built, so a payment takes less work (#2296).
+  # POST /keysend answers 409 for a payment that cannot succeed (#2298); the
+  # app calls /keysend/safe, which is unchanged. Nothing is stored in
+  # another form for these wallets, so each opens on 0.47.4 again. No schema
+  # change: it stays 21. The routes, the environment settings and the
+  # runtime dependencies are unchanged since 0.47.4, and the capability
+  # probes in server/engine.js answer as for it. The vendored adapter still
+  # accepts Beignet from 0.45.1 up to, but excluding, 0.48.0.
+  BEIGNET_VERSION: "0.47.11"
 
 jobs:
   build:
