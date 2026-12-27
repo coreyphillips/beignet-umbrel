@@ -79,7 +79,10 @@ test('one press asks once; each then has its price, its age and its time, or wha
 				'BitstampIt did not answer in time.'
 			]
 		);
-		assert.match(r.$('[data-testid="price-verdict"]').textContent, /Kraken and Coinbase agree within 0\.5%, and two are enough\..*\$50,025\.00/);
+		assert.equal(
+			r.$('[data-testid="price-verdict"]').textContent,
+			'A bitcoin costs $50,025.00. Kraken and Coinbase are within 0.5% of that, and two are enough.'
+		);
 		assert.equal(ask(r).textContent, 'Ask again');
 		await click(ask(r));
 		assert.equal(asked, 2);
@@ -122,19 +125,25 @@ test('without Tor the button is off, and it says that nobody is asked another wa
 	}
 });
 
-test('a manager that cannot be reached is said, and it can be tried again', async () => {
-	const restore = stub(async () => {
-		throw new Error('The manager is not there');
-	});
-	const r = await mount();
-	try {
-		await click(ask(r));
-		await settle(20);
-		assert.match(r.$('.error-note').textContent, /The manager is not there/);
-		assert.equal(ask(r).disabled, false);
-		assert.equal(r.$$('.detail-row').length, 0);
-	} finally {
-		await r.unmount();
-		restore();
+test('a manager that cannot be reached is said in plain words, and it can be tried again', async () => {
+	const failures = [
+		[new TypeError('Failed to fetch'), 'The app did not answer. Try again in a moment.'],
+		[Object.assign(new Error('Request failed (500)'), { status: 500 }), 'Request failed (500)']
+	];
+	for (const [failure, said] of failures) {
+		const restore = stub(async () => {
+			throw failure;
+		});
+		const r = await mount();
+		try {
+			await click(ask(r));
+			await settle(20);
+			assert.equal(r.$('.error-note').textContent, said);
+			assert.equal(ask(r).disabled, false);
+			assert.equal(r.$$('.detail-row').length, 0);
+		} finally {
+			await r.unmount();
+			restore();
+		}
 	}
 });

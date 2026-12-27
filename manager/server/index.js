@@ -105,6 +105,8 @@ async function main() {
 				electrumPublicServers: PUBLIC_ELECTRUM_SERVERS,
 
 				torAvailable: !!config.torProxy,
+				// The exchanges "Test price sources" asks, by name.
+				priceSources: manager.prices.names(),
 				onionAvailable: manager.onionAvailable(),
 				// The Tor proxy scoped to .onion peers (beignet #963): without it a
 				// Clearnet or Hybrid wallet dials with no proxy at all.
@@ -204,6 +206,16 @@ async function main() {
 		asyncHandler(async (req, res) => {
 			res.setHeader('Cache-Control', 'no-store');
 			res.json({ ok: true, result: await manager.testElectrum(req.body || {}) });
+		})
+	);
+
+	// What bitcoin is worth, asked of each exchange once, over this box's Tor.
+	// Only ever on a press.
+	api.post(
+		'/price/test',
+		asyncHandler(async (req, res) => {
+			res.setHeader('Cache-Control', 'no-store');
+			res.json({ ok: true, result: await manager.prices.test() });
 		})
 	);
 

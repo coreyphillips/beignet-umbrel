@@ -10,13 +10,14 @@ import assert from 'node:assert/strict';
 import { fmtDollars, namesOf, verdict, whyNone } from './price-sources.js';
 
 const NAMES = ['Kraken', 'Coinbase', 'Bitstamp'];
+const FOUR = [...NAMES, 'Bitfinex'];
 
 /** The manager's answer: per exchange a price that agrees, one that is far off (`!`), or none. */
 const answer = (prices, why = null) => ({
 	why,
 	price: why ? null : '50000',
 	agreePercent: 0.5,
-	sources: prices.map((p, i) => ({ name: NAMES[i], price: p && p.replace('!', ''), near: !why && !!p && !p.endsWith('!'), error: p ? null : { code: 'slow' } }))
+	sources: prices.map((p, i) => ({ name: FOUR[i], price: p && p.replace('!', ''), near: !why && !!p && !p.endsWith('!'), error: p ? null : { code: 'slow' } }))
 });
 
 test('names are listed the way they are said', () => {
@@ -60,17 +61,25 @@ test('every failure the manager knows has a sentence, with its numbers', () => {
 });
 
 test('what they came to together', () => {
-	assert.deepEqual(verdict(answer(['50000', '50010', '50020'])), { good: true, text: 'All of them agree within 0.5%.' });
-	assert.deepEqual(verdict(answer(['50000', '50010', null])), { good: true, text: 'Kraken and Coinbase agree within 0.5%, and two are enough.' });
+	assert.deepEqual(verdict(answer(['50000', '50010', '50020'])), { good: true, text: 'All of them are within 0.5% of that.' });
+	assert.deepEqual(verdict(answer(['50000', '50010', null])), {
+		good: true,
+		text: 'Kraken and Coinbase are within 0.5% of that, and two are enough.'
+	});
 	assert.deepEqual(verdict(answer(['50000', '51000!', '50020'])), {
 		good: true,
-		text: 'Kraken and Bitstamp agree within 0.5%, and two are enough. Coinbase is further off.'
+		text: 'Kraken and Bitstamp are within 0.5% of that, and two are enough. Coinbase is further off.'
 	});
 	assert.deepEqual(verdict(answer(['50000', '51000', '52000'], 'apart')), { good: false, text: 'No two of them agree within 0.5%, so there is no price.' });
 	assert.deepEqual(verdict(answer(['50000', null, '52000'], 'apart')), {
 		good: false,
 		text: 'Kraken and Bitstamp are more than 0.5% apart, so there is no price.'
 	});
+	assert.deepEqual(
+		verdict(answer(['50000', '50010', '51000', '51010'], 'apart')),
+		{ good: false, text: 'The two in the middle are more than 0.5% apart, so there is no price.' },
+		'of four, others may well agree'
+	);
 	assert.deepEqual(verdict(answer([null, '50000', null], 'few')), { good: false, text: 'Only Coinbase gave a price. Two have to agree, so there is no price.' });
 	assert.deepEqual(verdict(answer([null, null, null], 'few')), { good: false, text: 'None of them gave a price.' });
 });
