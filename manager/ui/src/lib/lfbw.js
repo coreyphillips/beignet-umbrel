@@ -80,12 +80,14 @@ export function planInvoice({
  * What to say when a payment is larger than Can send but not larger than
  * Total: the difference is arriving, and the figures say how (umbrel #89).
  * Null when the amount is payable now or exceeds Total, which stays the
- * plain refusal. `status` is lfbwStatus().
+ * plain refusal, and when more is missing than is arriving: then the channel
+ * itself cannot send, as while its peer is away. `status` is lfbwStatus().
  */
 export function arrivingFundsNote(amountSats, status) {
 	if (!status || !(amountSats > 0) || status.homeHeld) return null;
 	if (amountSats <= status.canSend || amountSats > status.total) return null;
 	const short = amountSats - status.canSend;
+	if (short > status.pending) return null;
 	const parts = [];
 	if (status.unconfirmed > 0) {
 		parts.push(
@@ -125,7 +127,9 @@ export function lfbwStatus({ rec, info, balance, liquidity, channels, utxos, pee
 	const primaryPubkey = (lf && lf.primaryPubkey) || null;
 	const withPrimary = primaryChannels(channels, primaryPubkey);
 	const home = withPrimary.find(usable) || null;
-	const pendingChannels = withPrimary.filter((c) => !usable(c) && !isHeldChannel(c));
+	// One that was open stays in the engine's `lightning` (a splice in `splicingSats`) while its peer is away.
+	const phase = (c) => (c.state === 'AWAITING_REESTABLISH' ? c.preReestablishState : c.state);
+	const pendingChannels = withPrimary.filter((c) => !usable(c) && !isHeldChannel(c) && !['NORMAL', 'SPLICING'].includes(phase(c)));
 	// On hold, the home channel takes no deposit either, and the manager opens no second one beside it.
 	const homeHeld = !home && withPrimary.some(isHeldChannel);
 

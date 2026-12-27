@@ -305,7 +305,7 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 							<div key={c.channelId} style={{ marginBottom: 12 }}>
 								<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
 									<Badge tone={isHeldChannel(c) ? 'red' : c.htlcUsable ?? c.state === 'NORMAL' ? 'green' : 'yellow'}>
-										{isHeldChannel(c) ? 'on hold' : c.htlcUsable ?? c.state === 'NORMAL' ? 'active' : c.state === 'SPLICING' ? 'splicing' : 'confirming'}
+										{isHeldChannel(c) ? 'on hold' : c.htlcUsable ?? c.state === 'NORMAL' ? 'active' : c.state === 'SPLICING' ? 'splicing' : c.state === 'AWAITING_REESTABLISH' ? 'reconnecting' : 'confirming'}
 									</Badge>
 									<span className="wallet-meta">capacity {fmtSats(c.capacitySats)}</span>
 								</div>

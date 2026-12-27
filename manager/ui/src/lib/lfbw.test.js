@@ -163,6 +163,30 @@ test('previous-primary channels are listed on the status and excluded from the h
 	assert.deepEqual(previousPrimaryChannels(channels, null), []);
 });
 
+test('the home channel is counted once in every state it can be in, its peer there or away', () => {
+	const away = (preReestablishState) => ({ state: 'AWAITING_REESTABLISH', preReestablishState, htlcUsable: false });
+	// The channel, what GET /balance then says beside 5,000 sats on-chain, and the total that makes.
+	const cases = [
+		['open', {}, { lightning: 200_000 }, 205_000],
+		['open, its peer away', away('NORMAL'), { lightning: 200_000 }, 205_000],
+		['open, a coin of its splice just spent elsewhere', { htlcUsable: false }, { lightning: 200_000 }, 205_000],
+		['opening', { state: 'AWAITING_FUNDING_CONFIRMED', htlcUsable: false }, { lightning: 0 }, 205_000],
+		['opening, its peer away', away('AWAITING_FUNDING_CONFIRMED'), { lightning: 0 }, 205_000],
+		['splicing in, and sending meanwhile', { state: 'SPLICING' }, { lightning: 200_000, splicingSats: 50_000 }, 255_000],
+		['splicing in, its peer away', away('SPLICING'), { lightning: 200_000, splicingSats: 50_000 }, 255_000],
+		['splicing, and parked for it', { state: 'SPLICING', htlcUsable: false }, { lightning: 0, splicingSats: 200_000 }, 205_000],
+		['closing', { state: 'SHUTTING_DOWN', htlcUsable: false }, { lightning: 0 }, 205_000],
+		['closing, its peer away', away('NEGOTIATING_CLOSING'), { lightning: 0 }, 205_000],
+		['on hold', { htlcUsable: false, fundingConflict: { exit: 'none' } }, { lightning: 0, conflictedSats: 200_000 }, 5_000],
+		['on hold, its peer away', { ...away('NORMAL'), fundingConflict: { exit: 'none' } }, { lightning: 0, conflictedSats: 200_000 }, 5_000]
+	];
+	const seen = cases.map(([name, channel, balance]) => {
+		const s = lfbwStatus({ rec: rec(), balance: { onchain: 5_000, splicingSats: 0, ...balance }, channels: [home(channel)], utxos: [{ valueSats: 5_000, height: 100 }], peers: [] });
+		return [name, s.total, s.notes.some((note) => /still confirming/.test(note)) && !/^closing/.test(name)];
+	});
+	assert.deepEqual(seen, cases.map(([name, , , total]) => [name, total, /^opening/.test(name)]));
+});
+
 test('a home channel on hold is no channel that is confirming: its sats leave the figures, and deposits are said to stay', () => {
 	const held = home({ htlcUsable: false, fundingConflict: { exit: 'earlier-funding-close' } });
 	const at = { rec: rec(), balance: { onchain: 40_000, lightning: 0, total: 40_000, conflictedSats: 170_000 }, utxos: [{ valueSats: 30_000, height: 100 }, { valueSats: 10_000, height: null }] };
@@ -192,6 +216,7 @@ test('arrivingFundsNote explains the shortfall from what is arriving, and only b
 	assert.equal(arrivingFundsNote(90_000, status()), null, 'payable now');
 	assert.equal(arrivingFundsNote(250_000, status()), null, 'above Total stays the plain refusal');
 	assert.equal(arrivingFundsNote(0, status()), null);
+	assert.equal(arrivingFundsNote(150_000, status({ canSend: 0, pending: 5_000, confirmedOnchain: 5_000 })), null, 'the primary is away: what is arriving is not what is missing');
 
 	const moving = arrivingFundsNote(150_000, status({ confirmedOnchain: 100_000 }));
 	assert.match(moving, /asks for 50,000 sats more than you can send right now/);
