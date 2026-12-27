@@ -17,9 +17,10 @@ module.exports = Object.freeze({
 	// from a price somebody offers, as far as two exchanges may be apart.
 	SPREAD_THOUSANDTHS: 10n,
 	// A price further than this from a good one of the last HOLD_MS, or from the
-	// last good one, is a jump: 3%. Ten years of one exchange's trades, looked at
-	// every 30 seconds, would have had no price for 3 to 71 minutes a year since
-	// 2022, for 3 to 6 hours a year before, and for at most 24 minutes at a time.
+	// last good one, is a jump: 3%. Ten years of one exchange's one-minute prices,
+	// looked at every 30 seconds, would have had no price for about 3 to 71 minutes
+	// a year since 2022, for 3 to 6 hours a year before, and for less than half an
+	// hour at a time.
 	JUMP_THOUSANDTHS: 30n,
 	// How long a jump, or two exchanges alone after a start, have to hold, and how
 	// long a good price is what a jump is measured from.
