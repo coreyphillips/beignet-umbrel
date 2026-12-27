@@ -124,6 +124,9 @@ test('a price from before the box restarted is refused, also when both clocks ma
 	clock.reboot(0);
 	clock.pass(15 * SECOND);
 	assert.equal(readRate(file, ASSET, clock).why, 'restarted');
+	// And one whose uptime has not come yet, whatever the wall clock says of it.
+	writeRate(file, asked(clock, '5028848.5', 0, { up: clock.uptime() + SECOND }), clock);
+	assert.equal(readRate(file, ASSET, clock).why, 'ahead');
 });
 
 test("another asset's rate is no rate for this one", (t) => {

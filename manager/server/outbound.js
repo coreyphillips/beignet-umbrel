@@ -13,6 +13,9 @@
  *   clearnet   direct           over Tor
  *   hybrid     direct           over Tor
  *
+ * The exchanges asked for the price (price/ask.js) are always reached over
+ * Tor, whatever the mode.
+ *
  * A Tor wallet on an Umbrel without Tor is refused rather than sent direct:
  * the owner chose Tor, and an IP address handed to a stranger's server
  * cannot be taken back.

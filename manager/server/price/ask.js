@@ -6,7 +6,7 @@
  *
  * There is no other way out of here. Without Tor nothing is opened; the name
  * is Tor's to look up; a redirect is not followed and a failure not repeated.
- * Each exchange has a circuit of its own, so that nothing ties the questions
+ * Each exchange has a circuit of its own, so that the questions do not travel
  * together, and a new one after a failure: some exchanges refuse some of Tor's
  * exits, and the same exit would be refused again.
  */

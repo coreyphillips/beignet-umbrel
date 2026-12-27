@@ -174,6 +174,7 @@ test('anything else than the documented form is refused', () => {
 		'true',
 		'{"error":[]}',
 		'{"error":["EGeneral:Internal error"],"result":{}}',
+		'{"error":["EGeneral:Internal error"],"result":{"XXBTZUSD":{"a":["50010"],"b":["50000"]}}}',
 		'{"error":[],"result":null}',
 		'{"message":"NotFound"}',
 		'["error",10020,"symbol: invalid"]',
