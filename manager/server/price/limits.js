@@ -10,7 +10,8 @@ const MINUTE = 60 * SECOND;
 
 module.exports = Object.freeze({
 	// Two prices agree when they are at most this far apart, in thousandths of
-	// the lower: 0.5%. Honest exchanges are within a tenth of that.
+	// the lower: 0.5%. On a calm day Kraken and Coinbase were at most 0.02%
+	// apart, and Bitfinex at most 0.1% from both.
 	AGREE_THOUSANDTHS: 5n,
 	// How far ask may be over bid: 1%. The middle is then at most half a percent
 	// from a price somebody offers, as far as two exchanges may be apart.

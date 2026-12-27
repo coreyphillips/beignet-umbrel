@@ -174,6 +174,18 @@ test('a redirect is not followed, wherever it leads', async (t) => {
 	}
 });
 
+test("a guard's cookie test, which leads back to the same address, is a refusal", async (t) => {
+	const { asker, there, tor } = await world(t, 'bitstamp', (req, res) => {
+		res.writeHead(302, { location: `https://${req.headers.host}${req.url}`, 'set-cookie': 'visit=7' });
+		res.end('<html>Loading</html>');
+	});
+	assert.deepEqual((await asker.ask(source('bitstamp'), 'usd')).error, { code: 'refused', status: 302 });
+	await asker.ask(source('bitstamp'), 'usd');
+	assert.equal(there.requests.length, 2, 'it is not taken');
+	assert.ok(there.requests.every((r) => !r.headers.includes('cookie')));
+	assert.notEqual(tor.asked[0].user, tor.asked[1].user, 'another exit may not be tested');
+});
+
 test('only the exchange itself can answer: another certificate is refused before anything is asked', async (t) => {
 	const forged = { key: electrum.KEY, cert: electrum.CERT };
 	const { asker, there } = await world(t, 'kraken', null, { exchange: forged });

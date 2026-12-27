@@ -110,11 +110,13 @@ class Asker {
 				return way;
 			}
 		});
-		const client = new Client(`https://${source.host}`, { connect, maxResponseSize: ANSWER_BYTES });
+		const origin = `https://${source.host}`;
+		const path = source.path(source.markets[market].ask);
+		const client = new Client(origin, { connect, maxResponseSize: ANSWER_BYTES });
 		let answer;
 		let text;
 		try {
-			answer = await client.request({ method: 'GET', path: source.path(source.markets[market].ask), headers: HEADERS, reset: true, signal });
+			answer = await client.request({ method: 'GET', path, headers: HEADERS, reset: true, signal });
 			text = await answer.body.text();
 		} catch (e) {
 			throw new Refusal(failure(e, through, signal.aborted));
@@ -130,8 +132,11 @@ class Asker {
 		const { statusCode: status, headers } = answer;
 		const busy = source.busy(said, this.clock.now());
 		if (busy || status === 429 || status === 418) throw new Refusal('busy', { wait: Math.max(busy ? busy.wait : 0, seconds(headers['retry-after'])) });
+		// Back to where it came from is a guard's test for a cookie, which some
+		// exits are put to. No cookie is kept here, so it is a refusal.
+		const tested = headers.location === origin + path;
+		if (tested || status === 401 || status === 403 || status === 451) throw new Refusal('refused', { status });
 		if (status >= 300 && status < 400) throw new Refusal('redirect', { status });
-		if (status === 401 || status === 403 || status === 451) throw new Refusal('refused', { status });
 		if (status !== 200) throw new Refusal('http', { status });
 		if (said === undefined) throw new Refusal('unreadable');
 		return { said, held: seconds(headers.age) };
