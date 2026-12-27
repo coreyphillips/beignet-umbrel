@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.47.0"
+version: "0.48.0"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -32,7 +32,20 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/4.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/5.png
 releaseNotes: >-
-  Pick your own background. Settings opens on a new Background section
+  Press your total balance to change how amounts are shown. It goes from
+  sats to ₿ to BTC with all eight decimals, and back to sats. Every amount
+  in the app follows, and the choice stays in the browser you made it in.
+  Amounts you type are still in sats.
+
+
+  A large balance now shrinks to fit its card on very narrow phones.
+
+
+  The engine is the same as in 0.45.1, 0.46.0 and 0.47.0, so the advice
+  below about going back to an older version still applies.
+
+
+  From app 0.47.0: Pick your own background. Settings opens on a new Background section
   with eight to choose from: Dusk, the one the app comes with, then Bayou,
   Iris, Dunes, Aurora, Contour, Sugar and Plain. Each has a dark and a
   light version. A pick applies right away, and it stays in the browser
@@ -42,10 +55,6 @@ releaseNotes: >-
   Two small fixes for phones: Settings no longer scrolls sideways when a
   guardian has a long address, and the balance figures on Overview no
   longer run off the edge of very narrow screens.
-
-
-  The engine is the same as in 0.45.1 and 0.46.0, so the advice below
-  about going back to an older version still applies.
 
 
   From app 0.46.0: A new dashboard, rebuilt from the ground up with an Umbrel look: a
