@@ -39,14 +39,19 @@ RUN cd /vendor && sha256sum -c SHA256SUMS
 # better-sqlite3 needs its install script (a prebuilt binary, or node-gyp with
 # the toolchain above). The npm in node:24 runs dependency install scripts that
 # no `allowScripts` entry covers but warns about them, and skips them once
-# strict-allow-scripts is on, so approve it by name before installing.
-RUN mkdir -p /opt/beignet && echo '{"private":true,"allowScripts":{"better-sqlite3":true}}' > /opt/beignet/package.json
+# strict-allow-scripts is on, so approve it by name before installing. The
+# prefix has no lock file, so the version the sums below are for is held here.
+RUN mkdir -p /opt/beignet && echo '{"private":true,"allowScripts":{"better-sqlite3":true},"overrides":{"better-sqlite3":"12.11.1"}}' > /opt/beignet/package.json
 # One install for the engine and the assets packages, so npm resolves a single
 # copy of the engine for both: the adapter takes values from the engine at run
 # time, and a second copy would hand it a different one. An engine release
 # outside the range the vendored adapter was built for fails here, on purpose.
 RUN if [ -f /vendor/beignet-local.tgz ]; then ENGINE=/vendor/beignet-local.tgz; else ENGINE="beignet@${BEIGNET_VERSION}"; fi; \
     npm install --prefer-dedupe --omit=dev --no-audit --no-fund --prefix /opt/beignet "$ENGINE" $(awk '{ print "/vendor/" $2 }' /vendor/SHA256SUMS)
+# npm checks what it downloads itself, not the binary that better-sqlite3's
+# script takes from GitHub. These sums change with that package's version and
+# with Node's major version.
+RUN echo "$(node -p "({ arm64: '9205c98574900414ce2f9c74b1c3b77054c99e90eef1bd23e44a8854e347ce18', x64: '45cb92a176fb758533db6d9a343acdfc73e4de27ac4c20a0cb2a6fb5be3e84f2' })[process.arch]")  /opt/beignet/node_modules/better-sqlite3/build/Release/better_sqlite3.node" | sha256sum -c
 # Fail the build, not the first wallet start, if the native module is missing,
 # the prefix holds two of what must be one, or the assets packages do not load.
 RUN node /usr/local/lib/check-engine-prefix.js /opt/beignet

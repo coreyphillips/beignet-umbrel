@@ -49,8 +49,9 @@ else
 	echo "vendor/SHA256SUMS is missing: installing the engine alone, so assets will be off" >&2
 fi
 
-# better-sqlite3 needs its install script, approved by name as in the image.
-echo '{"private":true,"allowScripts":{"better-sqlite3":true}}' > "$PREFIX/package.json"
+# better-sqlite3 needs its install script, approved by name as in the image,
+# and is held to the version the image holds it to.
+echo '{"private":true,"allowScripts":{"better-sqlite3":true},"overrides":{"better-sqlite3":"12.11.1"}}' > "$PREFIX/package.json"
 rm -rf "$PREFIX/node_modules" "$PREFIX/package-lock.json"
 npm install --prefer-dedupe --omit=dev --no-audit --no-fund --prefix "$PREFIX" "$ENGINE" ${TARBALLS[@]+"${TARBALLS[@]}"}
 node "$ROOT/scripts/check-engine-prefix.js" "$PREFIX"
