@@ -240,6 +240,21 @@ test('an answer that is too big, cut short, garbled or no answer at all is a fai
 	}
 });
 
+test('a body that breaks the reading of it is a failure like any other', async (t) => {
+	for (const body of ['{"error":[{"toString":1}]}', '{"error":[[{"toString":1}]]}', '{"error":[{"toString":"x","valueOf":"y"}]}']) {
+		const { asker, tor } = await world(t, 'kraken', (req, res) => sendJson(res, body));
+		const s = source('kraken');
+		assert.equal((await asker.ask(s, 'usd')).error.code, 'unreadable', body);
+		await asker.ask(s, 'usd');
+		assert.ok(asker.restMs(s) > 0, 'and it is left alone after the second');
+		assert.notEqual(tor.asked[0].user, tor.asked[1].user);
+	}
+	// Whatever else may throw while an answer is read.
+	const { asker } = await world(t, 'kraken');
+	const odd = { ...source('kraken'), busy: () => null.x };
+	assert.equal((await asker.ask(odd, 'usd')).error.code, 'unreadable');
+});
+
 test('an exchange that is slow is given up on after the time limit, wherever it stalls, and let go of', async (t) => {
 	const drip = (req, res) => {
 		res.writeHead(200);

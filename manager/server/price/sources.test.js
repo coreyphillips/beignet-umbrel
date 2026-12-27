@@ -228,5 +228,5 @@ test('"too many requests" is understood in each exchange\'s own words, with the 
 	assert.deepEqual(busy('bitfinex', '{"error":"ERR_RATE_LIMIT"}'), { wait: 0 });
 	assert.equal(busy('bitfinex', '["error",10020,"symbol: invalid"]'), null);
 	assert.equal(busy('coinbase', '{"message":"NotFound"}'), null);
-	for (const s of SOURCES) for (const text of ['null', '[]', '{}', '7', '"x"', '{"error":7}', '{"error":[null,7]}']) assert.equal(s.busy(parse(text), now), null, `${s.id}: ${text}`);
+	for (const s of SOURCES) for (const text of ['null', '[]', '{}', '7', '"x"', '{"error":7}', '{"error":[null,7]}', '{"error":[{"toString":1},[{"toString":1}]]}']) assert.equal(s.busy(parse(text), now), null, `${s.id}: ${text}`);
 });

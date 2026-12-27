@@ -83,6 +83,13 @@ test('it says who is too far off, who failed and why, and that this makes no pri
 	assert.deepEqual(three.sources.map((s) => s.price), ['50005', null, '51005']);
 });
 
+test('one whose answer breaks the reading of it does not take the others along', async (t) => {
+	const { prices } = await world(t, { ...HONEST, kraken: (req, res) => sendJson(res, '{"error":[{"toString":1}]}') });
+	const { price, why, sources } = await prices.test();
+	assert.deepEqual(sources.map((s) => s.error && s.error.code), ['unreadable', null, null]);
+	assert.deepEqual([price, why], ['50032.7625', null]);
+});
+
 test('an answer that grew too old while the others were waited for is not counted, and it says so', async (t) => {
 	const w = await world(t, { ...HONEST, bitstamp: (req, res) => {
 		// Coinbase spoke at once, of 3 seconds before; Bitstamp takes its time.

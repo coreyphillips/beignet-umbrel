@@ -175,6 +175,35 @@ test('a jump takes the last price back at once and hands over the new one after 
 	assert.deepEqual([w.feed.state().price, w.feed.state().why, w.feed.state().waitsUntil], ['45000', null, null]);
 });
 
+test('a round that breaks takes the last price back, in the file and in the state, and the next one is made', async (t) => {
+	const w = world(t);
+	w.feed.need();
+	await w.settle();
+	assert.equal(w.read(), 50010);
+	const { ask } = w.feed.asker;
+	w.feed.asker.ask = async () => {
+		throw new Error('never thought of');
+	};
+	await w.pass(30 * SECOND);
+	assert.equal(w.read(), 'none');
+	const s = w.feed.state();
+	assert.deepEqual([s.price, s.why, s.fault], [null, 'few', 'never thought of']);
+	w.feed.asker.ask = ask;
+	await w.pass(30 * SECOND);
+	assert.equal(w.read(), 50010);
+	assert.equal(w.feed.state().fault, null);
+
+	// One that breaks after the asking has begun anew takes nothing back.
+	let fail;
+	w.feed.asker.ask = () => new Promise((resolve, reject) => (fail = reject));
+	await w.pass(30 * SECOND);
+	w.feed.choose(typePrice('48000', w.clock));
+	await w.settle();
+	fail(new Error('too late'));
+	await w.settle();
+	assert.deepEqual([w.read(), w.feed.state().fault], [48000, null]);
+});
+
 test('stopping forgets the last good price', async (t) => {
 	const w = world(t);
 	const release = w.feed.need();
