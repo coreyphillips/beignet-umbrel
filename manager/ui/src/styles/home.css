@@ -72,6 +72,7 @@
 	flex: 1 1 460px;
 	max-width: 660px;
 	min-width: 0;
+	container-type: inline-size;
 }
 
 .figure-label {
@@ -90,7 +91,8 @@
 	gap: 0 14px;
 	margin: 2px 0 20px;
 	font-family: var(--font-display);
-	font-size: clamp(44px, 7.2vw, 84px);
+	--size: clamp(44px, 7.2vw, 84px);
+	font-size: var(--size);
 	font-weight: 640;
 	letter-spacing: -0.035em;
 	line-height: 1.1;
@@ -103,6 +105,61 @@
 	font-size: max(15px, 0.32em);
 	font-weight: 500;
 	letter-spacing: 0;
+}
+
+/* The total is a button that switches the unit. It reads as the figure it is
+   until it is pointed at. */
+.total {
+	width: fit-content;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 12px;
+	background: none;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	transform-origin: 0 60%;
+}
+
+.total-figure {
+	display: inline-flex;
+	align-items: baseline;
+}
+
+/* Geist has no bitcoin sign, so the system's font draws it. The line height
+   keeps that font from making the line taller. */
+.total-sign {
+	margin-right: -0.02em;
+	line-height: 1;
+}
+
+/* The figure gives way before it runs out of its card, and the page under it
+   stays where it is whichever unit it is in. */
+@supports (width: 1cqi) {
+	.home-total .total.figure,
+	.hero-stat .total.stat-value {
+		align-content: center;
+		min-height: calc(var(--size) * 1.1);
+		font-size: min(var(--size), calc((100cqi - 46px) / var(--ems)));
+	}
+
+	.home-total .total[data-unit='symbol'],
+	.hero-stat .total[data-unit='symbol'] {
+		font-size: min(var(--size), calc(100cqi / var(--ems)));
+	}
+}
+
+.total .unit,
+.total .stat-unit {
+	transition: color 160ms;
+}
+
+@media (hover: hover) {
+	.total:hover .unit,
+	.total:hover .stat-unit {
+		color: var(--ink);
+	}
 }
 
 /* Digits as strips of ten that slide to the one they show. */

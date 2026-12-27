@@ -157,11 +157,11 @@ export default function HoldingsView({ id, status, holdings, btc, rows, network,
 					<Stat
 						label="Locked with assets"
 						num={btc?.anchorSats ?? status?.lockedSats ?? 0}
-						suffix=" sats"
+						sats
 						sub={`in ${btc?.anchorCount ?? status?.anchorCount ?? 0} output${(btc?.anchorCount ?? status?.anchorCount) === 1 ? '' : 's'}`}
 					/>
 				</div>
-				<Stat key="fees" label="Available for fees" num={btc?.spendableSats ?? 0} suffix=" sats" sub="on-chain" />
+				<Stat key="fees" label="Available for fees" num={btc?.spendableSats ?? 0} sats sub="on-chain" />
 			</StatRow>
 
 			{active.length > 0 && (

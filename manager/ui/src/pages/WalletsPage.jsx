@@ -6,15 +6,15 @@ import { usePoll } from '../hooks/usePoll.js';
 import { describeReceive, useReceiveWatch } from '../hooks/useReceiveWatch.js';
 import { useToast } from '../components/Toast.jsx';
 import {
-	AnimatedNumber,
+	AnimatedSats,
 	Button,
 	Field,
 	Help,
 	Modal,
-	RollingNumber,
 	SeedWords,
 	Segmented,
 	Skeleton,
+	Total,
 	staggerContainer,
 	staggerItem
 } from '../components/ui.jsx';
@@ -159,10 +159,7 @@ function WalletCard({ wallet: w, info, received, onOpen, onStart, onStop, onDele
 
 			<div className="wcard-balance">
 				{total !== null ? (
-					<>
-						<AnimatedNumber value={total} />
-						<span className="unit">sats</span>
-					</>
+					<AnimatedSats sats={total} />
 				) : w.status === 'running' ? (
 					<Skeleton height={30} width={150} />
 				) : (
@@ -387,10 +384,7 @@ export default function WalletsPage() {
 							</div>
 							{real.length > 0 && (
 								<>
-									<div className="figure">
-										<RollingNumber value={onchain + lightning} />
-										<span className="unit">sats</span>
-									</div>
+									<Total sats={onchain + lightning} className="figure" />
 									<RailSplit onchain={onchain} lightning={lightning} />
 									<div className="rail-legend">
 										<span className="rail-key onchain">

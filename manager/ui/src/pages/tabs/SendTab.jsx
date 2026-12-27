@@ -1707,17 +1707,18 @@ function Lightning({ id, api, rec, info, channels, value, onChange, onOnchain, o
 									// mentioned only when they, not the link, are what stops
 									// the amount going higher.
 									lnurlLink && outbound >= lnurlLink.maxSats
-										? `${lnurlLink.domain} takes ${fmtSats(lnurlLink.minSats)} to ${fmtSats(lnurlLink.maxSats)}, so the amount is yours to choose within that.`
+										? `${lnurlLink.domain} takes ${fmtSats(lnurlLink.minSats, 'sats')} to ${fmtSats(lnurlLink.maxSats, 'sats')}, so the amount is yours to choose within that.`
 										: `${
 												lnurlLink
-													? `${lnurlLink.domain} takes ${fmtSats(lnurlLink.minSats)} to ${fmtSats(lnurlLink.maxSats)}. `
+													? `${lnurlLink.domain} takes ${fmtSats(lnurlLink.minSats, 'sats')} to ${fmtSats(lnurlLink.maxSats, 'sats')}. `
 													: ''
 										  }This ${
 												lnurlLink ? 'payment' : offer ? 'offer' : 'invoice'
 										  } names no amount, so it is yours to choose${
 												outbound > 0
 													? `, up to the ${fmtSats(
-															outbound
+															outbound,
+															'sats'
 													  )} your channels can send right now. That is your Lightning balance less the channel reserve, and a routing fee comes out of it too.`
 													: ', but your channels cannot send anything right now: what they hold has not yet filled the channel reserve.'
 										  }`
@@ -1733,7 +1734,7 @@ function Lightning({ id, api, rec, info, channels, value, onChange, onOnchain, o
 					)}
 					{lnurlOutOfRange && (
 						<div className="error-note" role="alert" style={{ marginTop: 12 }}>
-							{lnurlLink.domain} takes {fmtSats(lnurlLink.minSats)} to {fmtSats(lnurlLink.maxSats)}.
+							{lnurlLink.domain} takes {fmtSats(lnurlLink.minSats, 'sats')} to {fmtSats(lnurlLink.maxSats, 'sats')}.
 						</div>
 					)}
 					{!expired && arriving && (

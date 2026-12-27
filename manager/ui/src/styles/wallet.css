@@ -78,6 +78,7 @@
 }
 
 .hero-stat {
+	container-type: inline-size;
 	gap: 0;
 	margin-bottom: 18px;
 }
@@ -89,7 +90,8 @@
 .hero-stat .stat-value {
 	flex-wrap: wrap;
 	gap: 0 12px;
-	font-size: clamp(40px, 5.6vw, 68px);
+	--size: clamp(40px, 5.6vw, 68px);
+	font-size: var(--size);
 	letter-spacing: -0.035em;
 	line-height: 1.12;
 }

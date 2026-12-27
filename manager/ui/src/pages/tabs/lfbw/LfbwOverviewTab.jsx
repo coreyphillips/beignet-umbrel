@@ -184,9 +184,9 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 				lightning={lightning}
 			>
 				{[
-					<Stat key="send" label="Can send" num={status.canSend} suffix=" sats" />,
-					<Stat key="recv" label="Can receive" num={status.canReceive} suffix=" sats" sub={lf?.setup === 'ready' ? 'more is provisioned as needed' : undefined} />,
-					<Stat key="pending" label="Pending" num={status.pending} suffix=" sats" sub={status.pending > 0 ? 'arriving' : undefined} />
+					<Stat key="send" label="Can send" num={status.canSend} sats />,
+					<Stat key="recv" label="Can receive" num={status.canReceive} sats sub={lf?.setup === 'ready' ? 'more is provisioned as needed' : undefined} />,
+					<Stat key="pending" label="Pending" num={status.pending} sats sub={status.pending > 0 ? 'arriving' : undefined} />
 				]}
 			</WalletHero>
 

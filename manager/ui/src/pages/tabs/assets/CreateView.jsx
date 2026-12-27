@@ -8,7 +8,7 @@ import { fmtAsset, fmtUnits, isZero, parseAmountInput, readsAsBitcoin, smallestA
 import { onHandShortage, sentence, submitOnce } from '../../../lib/assets.js';
 import { idempotencyKey } from '../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../lib/fees.js';
-import { fmtSats } from '../../../lib/format.js';
+import { fmtSats, fmtSatsAgain } from '../../../lib/format.js';
 import { FeePresets, NoBumpNote, ProofLateNote, RowTimeline } from './shared.jsx';
 
 /** One asset being described, as the form holds it. */
@@ -605,7 +605,7 @@ export default function CreateView({ api, state, patch, holdings, rows, status, 
 									) : (
 										<>
 											This needs {fmtSats(quote.totalSats)} on-chain and the wallet has{' '}
-											{Number(quote.spendableSats).toLocaleString('en-US')}. Deposit bitcoin on the Receive tab first.
+											{fmtSatsAgain(quote.spendableSats)}. Deposit bitcoin on the Receive tab first.
 										</>
 									))}
 							</div>

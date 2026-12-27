@@ -1,3 +1,5 @@
+import { fmtSats } from './format.js';
+
 export const ACTIVITY_PAGE_SIZE = 50;
 
 export const ACTIVITY_COLUMNS = [
@@ -13,7 +15,7 @@ export const ACTIVITY_COLUMNS = [
 /** An amount with the way it went in front of it: what came in is a plus. */
 export function signedSats(amount, type) {
 	if (amount == null) return '-';
-	const figure = `${Number(amount).toLocaleString('en-US')} sats`;
+	const figure = fmtSats(amount);
 	return Number(amount) === 0 ? figure : `${type === 'received' ? '+' : '\u2212'}${figure}`;
 }
 

@@ -1,12 +1,19 @@
-export function fmtSats(n) {
+import { amountParts } from './units.js';
+
+/**
+ * An amount given in sats, written in the unit that is picked (lib/units.js).
+ * `as` names one instead, for the limits of a field that is typed in sats.
+ */
+export function fmtSats(n, as) {
 	if (n === null || n === undefined) return '-';
-	return Number(n).toLocaleString('en-US') + ' sats';
+	const { prefix, figures, suffix } = amountParts(n, as);
+	return `${prefix}${figures}${suffix && ` ${suffix}`}`;
 }
 
-export function fmtBtc(sats) {
-	if (sats === null || sats === undefined) return '-';
-	const btc = Number(sats) / 1e8;
-	return `${btc.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 8 })} BTC`;
+/** The same without the word after it, for a second amount in a sentence that has just said it. */
+export function fmtSatsAgain(n) {
+	const { prefix, figures } = amountParts(n);
+	return `${prefix}${figures}`;
 }
 
 export function shortId(hex, n = 6) {
