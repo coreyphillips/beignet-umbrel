@@ -4,7 +4,7 @@
  */
 import { fmtDuration } from './format.js';
 
-/** "Kraken, Coinbase and Bitstamp" */
+/** "Kraken, Coinbase and Bitfinex" */
 export const namesOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });

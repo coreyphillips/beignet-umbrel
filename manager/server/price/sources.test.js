@@ -52,14 +52,12 @@ test('each exchange is asked the call its documentation names, for dollars and f
 	});
 });
 
-test('three are asked, two for USDC, and the one in reserve is not', () => {
+test('three are asked, and the one in reserve is not', () => {
 	const ids = (market) => sourcesFor(market).map((s) => s.id);
-	assert.deepEqual(ids('usd'), ['kraken', 'coinbase', 'bitstamp']);
-	assert.deepEqual(ids('usdt'), ['kraken', 'coinbase', 'bitstamp']);
-	assert.deepEqual(ids('usdc'), ['kraken', 'bitstamp']);
+	assert.deepEqual(ids('usd'), ['kraken', 'coinbase', 'bitfinex']);
+	assert.deepEqual(ids('usdt'), ['kraken', 'coinbase', 'bitfinex']);
 	assert.throws(() => sourcesFor('eur'), /in eur/);
-	const alone = SOURCES.map((s) => ({ ...s, on: s.id !== 'bitstamp' }));
-	assert.throws(() => sourcesFor('usdc', alone), /in usdc.*two have to agree/, 'one alone could never make a price');
+	assert.throws(() => sourcesFor('usdc'), /in usdc.*two have to agree/, 'Kraken alone could never make a price');
 });
 
 test('a round every 30 seconds stays far inside the limit each exchange states', () => {

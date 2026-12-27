@@ -1998,7 +1998,7 @@ function wrongChain(electrum, network, body, subject = 'this wallet is on') {
 const PRICE_SOURCES = [
 	{ id: 'kraken', name: 'Kraken', price: '50005', ageMs: 850, tookMs: 1240, near: true, error: null },
 	{ id: 'coinbase', name: 'Coinbase', price: '50025', ageMs: 3100, tookMs: 960, near: true, error: null },
-	{ id: 'bitstamp', name: 'Bitstamp', price: '50040.5', ageMs: 1900, tookMs: 1410, near: true, error: null }
+	{ id: 'bitfinex', name: 'Bitfinex', price: '50040.5', ageMs: 1900, tookMs: 1410, near: true, error: null }
 ];
 
 function managerRequest(path, method, body) {

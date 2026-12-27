@@ -70,7 +70,7 @@ const SOURCES = [
 	{
 		id: 'bitstamp',
 		name: 'Bitstamp',
-		on: true,
+		on: false, // in reserve: its guard refuses Tor's exits (December 2026)
 		host: 'www.bitstamp.net',
 		path: (market) => `/api/v2/ticker/${market}/`,
 		markets: { usd: { ask: 'btcusd' }, usdt: { ask: 'btcusdt' }, usdc: { ask: 'btcusdc' } },
@@ -83,7 +83,7 @@ const SOURCES = [
 	{
 		id: 'bitfinex',
 		name: 'Bitfinex',
-		on: false, // in reserve
+		on: true,
 		host: 'api-pub.bitfinex.com',
 		path: (market) => `/v2/ticker/${market}`,
 		markets: { usd: { ask: 'tBTCUSD' }, usdt: { ask: 'tBTCUST' } },
