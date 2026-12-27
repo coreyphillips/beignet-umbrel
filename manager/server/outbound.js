@@ -171,9 +171,11 @@ function vettedLookup(lookup = dns.lookup) {
 
 /**
  * An undici connector that opens every connection through a SOCKS5 proxy,
- * handing it the host name so Tor resolves it (and reaches onions).
+ * handing it the host name so Tor resolves it (and reaches onions). Tor gives
+ * connections that name a different `circuit` circuits of their own. An abort
+ * of `signal` also ends a TLS handshake that hangs.
  */
-function socksConnector(torProxy, timeoutMs = TOR_TIMEOUT_MS, createConnection = SocksClient.createConnection) {
+function socksConnector(torProxy, { timeoutMs = TOR_TIMEOUT_MS, createConnection = SocksClient.createConnection, circuit, signal } = {}) {
 	const [proxyHost, proxyPortRaw] = String(torProxy).split(':');
 	const proxyPort = Number(proxyPortRaw);
 	return (opts, callback) => {
@@ -187,7 +189,7 @@ function socksConnector(torProxy, timeoutMs = TOR_TIMEOUT_MS, createConnection =
 		const port = Number(opts.port) || (https ? 443 : 80);
 		const hostname = String(opts.hostname).replace(/^\[(.*)\]$/, '$1');
 		createConnection({
-			proxy: { host: proxyHost, port: proxyPort, type: 5 },
+			proxy: { host: proxyHost, port: proxyPort, type: 5, ...(circuit && { userId: circuit, password: circuit }) },
 			command: 'connect',
 			destination: { host: hostname, port },
 			timeout: timeoutMs
@@ -197,11 +199,13 @@ function socksConnector(torProxy, timeoutMs = TOR_TIMEOUT_MS, createConnection =
 				const secure = tls.connect({
 					socket,
 					servername: opts.servername || (net.isIP(hostname) ? undefined : hostname),
-					ALPNProtocols: ['http/1.1']
+					ALPNProtocols: ['http/1.1'],
+					signal
 				});
 				secure.once('secureConnect', () => finish(null, secure));
 				secure.once('error', (e) => {
 					socket.destroy();
+					e.badCertificate = !!secure.authorizationError;
 					finish(e);
 				});
 			},
