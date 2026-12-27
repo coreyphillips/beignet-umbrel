@@ -50,7 +50,7 @@ const SOURCES = [
 			return { bid: item(result[key].b, 0), ask: item(result[key].a, 0) };
 		},
 		busy(answer, now) {
-			const said = Array.isArray(answer?.error) ? answer.error.find((e) => /rate limit|too many|throttled/i.test(e)) : null;
+			const said = Array.isArray(answer?.error) ? answer.error.find((e) => typeof e === 'string' && /rate limit|too many|throttled/i.test(e)) : null;
 			if (!said) return null;
 			const until = /throttled: (\d{10})\b/i.exec(said);
 			return { wait: until ? until[1] * 1000 - now : 0 };

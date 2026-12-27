@@ -73,8 +73,8 @@ class Asker {
 			Object.assign(own, { fails: 0, until: 0, told: false });
 			return result(answer, null);
 		} catch (e) {
-			if (!(e instanceof Refusal)) throw e;
-			return result(null, this._failed(own, askedUp, { ...e }));
+			// What an answer does to the code that reads it is this exchange's failure, not the others'.
+			return result(null, this._failed(own, askedUp, e instanceof Refusal ? { ...e } : { code: 'unreadable' }));
 		}
 	}
 

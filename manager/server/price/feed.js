@@ -78,7 +78,11 @@ class PriceFeed {
 			}
 			this.found = this._find();
 		} catch (e) {
-			if (round === this.round) this.fault = e.message;
+			if (round !== this.round) return;
+			// Nothing above should throw. If it does, nobody has compared anything, and the last price may be wrong.
+			this.found = { why: 'few' };
+			this._try(() => clearRate(this.file));
+			this.fault = e.message;
 			return;
 		}
 		if (!this.found.why) this._try(() => this._handOver(this.found));
