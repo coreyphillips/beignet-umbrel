@@ -5,6 +5,7 @@ import { manager } from './api.js';
 import { BACKUP_EVENT } from './lib/backup.js';
 import { NEW_WALLET_EVENT, PALETTE_EVENT, SETTINGS_EVENT, openPalette } from './lib/app-events.js';
 import { curves, durations } from './lib/motion.js';
+import { useUnit } from './hooks/useUnit.js';
 import { useToast } from './components/Toast.jsx';
 import BackupModal from './components/BackupModal.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
@@ -27,6 +28,9 @@ export default function App() {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const toast = useToast();
+	// Amounts are written by plain functions (lib/format.js) all over the app, so
+	// a change of unit draws everything again from here.
+	useUnit();
 	// The dialogs any page can ask for (lib/app-events.js). They are held here,
 	// over whatever page is showing, so one can be open while the page changes.
 	const [settings, setSettings] = useState(null); // the app's config, while it is open

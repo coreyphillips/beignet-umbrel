@@ -49,6 +49,12 @@ Use Playwright (chromium) headless. Install into the scratchpad, not the repo.
   page behind Settings clears while focus is on the picker. After a change to
   one, or to the glass, look at the wallet list and an open wallet in both
   themes: the crisp picture is behind the list, the soft one behind a wallet.
+- Units: pressing the total (`.total`, on the wallet list and on Overview) takes
+  every amount from sats to ₿ to BTC and round again. The pick is kept in
+  `localStorage['beignet-unit']` as `sats`, `symbol` or `btc` (set it before
+  load to start on one). Fields are typed in sats whatever is picked, and their
+  limits stay in sats. After adding an amount anywhere, look at it in BTC, the
+  longest of the three, at 320 px.
 - Money arriving rolls the total and dusts the wallet's card, or the top of its
   Overview, with sugar (`.sugar`, gone after 3 s). The demo's own receives come
   every 45 s once a wallet has been opened, mostly to the open one. With

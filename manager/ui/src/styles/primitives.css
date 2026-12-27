@@ -123,6 +123,19 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* Eight decimals are more than a tile on a phone has room for at full size. */
+@media (max-width: 480px) {
+	.stat-value {
+		flex-wrap: wrap;
+		row-gap: 0;
+	}
+
+	.stat-value[data-unit='btc'] {
+		font-size: 18px;
+		line-height: 1.66;
+	}
+}
+
 /* A value made of words, such as a range or a fee, breaks between them. */
 .stat-value.wraps {
 	flex-wrap: wrap;

@@ -225,8 +225,8 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 				{onchainOnly
 					? [<Stat key="height" label="Block height" num={info?.blockHeight} />]
 					: [
-							<Stat key="on" label="On-chain" rail="onchain" num={onchain} suffix=" sats" sub={lockedSub} />,
-							<Stat key="ln" label="Lightning" rail="lightning" num={lightning} suffix=" sats" sub={lightningSub} />,
+							<Stat key="on" label="On-chain" rail="onchain" num={onchain} sats sub={lockedSub} />,
+							<Stat key="ln" label="Lightning" rail="lightning" num={lightning} sats sub={lightningSub} />,
 							<Stat key="ch" label="Channels" num={openCount} sub={`${info?.peerCount ?? 0} peer${info?.peerCount === 1 ? '' : 's'}`} />
 					  ]}
 			</WalletHero>
@@ -253,11 +253,11 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 								<span>Inbound {pct(inBarPct)}</span>
 							</div>
 							<div className="grid cols-2" style={{ marginTop: 12 }}>
-								<Stat label="Can send" num={sendable} suffix=" sats" sub="outbound" />
+								<Stat label="Can send" num={sendable} sats sub="outbound" />
 								<Stat
 									label="Can receive"
 									num={liq.totalRemoteBalanceSats}
-									suffix=" sats"
+									sats
 									sub="inbound"
 								/>
 							</div>
@@ -547,8 +547,8 @@ function ProviderCard({ jit, rec }) {
 			) : (
 				<>
 					<StatRow>
-						<Stat label="Fronted so far" num={lsp.frontedSats} suffix=" sats" sub="across restarts" />
-						<Stat label="Committed now" num={lsp.reservedSats} suffix=" sats" sub={`${lsp.fundingsInFlight} funding${lsp.fundingsInFlight === 1 ? '' : 's'} in flight`} />
+						<Stat label="Fronted so far" num={lsp.frontedSats} sats sub="across restarts" />
+						<Stat label="Committed now" num={lsp.reservedSats} sats sub={`${lsp.fundingsInFlight} funding${lsp.fundingsInFlight === 1 ? '' : 's'} in flight`} />
 						<Stat label="Live intents" num={lsp.liveIntents} sub={`${lsp.heldParts} payment${lsp.heldParts === 1 ? '' : 's'} held`} />
 						<Stat label="Fee" value={feeValue(lsp.flatFeeSat, lsp.feePpm)} sub="taken from each delivery" />
 					</StatRow>
@@ -651,7 +651,7 @@ function SwapsCard({ swaps, rec }) {
 // one, each an amount of its own so a narrow tile breaks the line between them.
 const feeValue = (flatSat, ppm) => (
 	<>
-		<StatAmount n={flatSat} unit="sats" />
+		<StatAmount n={flatSat} />
 		{Number(ppm) > 0 && (
 			<>
 				+
@@ -710,18 +710,18 @@ function SwapBudget({ reverse, submarine }) {
 				<Stat
 					label="Committed now"
 					num={exposedSat}
-					suffix=" sats"
+					sats
 					sub={`over ${exposedCount} swap${exposedCount === 1 ? '' : 's'}, both directions`}
 				/>
 				<Stat
 					label="Caps"
-					value={<StatAmount n={maxSat} unit="sats" />}
+					value={<StatAmount n={maxSat} />}
 					sub={`at once, ${limits.maxConcurrentSwaps ?? '-'} swap${maxCount === 1 ? '' : 's'} at most`}
 				/>
 				<Stat
 					label="Room left"
 					num={Math.max(0, maxSat - exposedSat)}
-					suffix=" sats"
+					sats
 					sub={
 						slotsLeft === null
 							? 'for either direction'
@@ -754,13 +754,13 @@ function SwapDirection({ label, status, sharing }) {
 				<Stat
 					label="Committed now"
 					num={exposedSat}
-					suffix=" sats"
+					sats
 					sub={`${exposedCount} swap${exposedCount === 1 ? '' : 's'} in flight${sharing ? ', of the shared budget' : ''}`}
 				/>
 				{!sharing && (
 					<Stat
 						label="Caps"
-						value={<StatAmount n={Number(limits.maxTotalExposureSat || 0)} unit="sats" />}
+						value={<StatAmount n={Number(limits.maxTotalExposureSat || 0)} />}
 						sub={`at once, ${limits.maxConcurrentSwaps ?? '-'} swap${limits.maxConcurrentSwaps === 1 ? '' : 's'} at most`}
 					/>
 				)}
@@ -768,9 +768,9 @@ function SwapDirection({ label, status, sharing }) {
 					label="Swap size"
 					value={
 						<>
-							<StatAmount n={Number(limits.minSwapSat || 0)} unit="sats" />
+							<StatAmount n={Number(limits.minSwapSat || 0)} />
 							to
-							<StatAmount n={Number(limits.maxSwapSat || 0)} unit="sats" />
+							<StatAmount n={Number(limits.maxSwapSat || 0)} />
 						</>
 					}
 					sub="per swap"

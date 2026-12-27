@@ -188,7 +188,7 @@ export function LnurlPay({ id, api, link, input, outbound, bump }) {
 						max={ceiling}
 						onMax={() => setAmount(String(ceiling))}
 						isMax={ceiling > 0 && typed === ceiling}
-						hint={`${link.domain} takes ${fmtSats(link.minSats)} to ${fmtSats(link.maxSats)}.`}
+						hint={`${link.domain} takes ${fmtSats(link.minSats, 'sats')} to ${fmtSats(link.maxSats, 'sats')}.`}
 					/>
 				</div>
 			)}
@@ -204,7 +204,7 @@ export function LnurlPay({ id, api, link, input, outbound, bump }) {
 			)}
 			{outOfRange && (
 				<div className="error-note" role="alert" style={{ marginTop: 12 }}>
-					{link.domain} takes {fmtSats(link.minSats)} to {fmtSats(link.maxSats)}.
+					{link.domain} takes {fmtSats(link.minSats, 'sats')} to {fmtSats(link.maxSats, 'sats')}.
 				</div>
 			)}
 			<div className="center-actions">
@@ -326,7 +326,7 @@ export function LnurlWithdraw({ id, api, rec, link, lastReceive, onDone, actions
 			)}
 			{outOfRange && (
 				<div className="error-note" role="alert" style={{ marginTop: 12 }}>
-					{link.domain} pays out {fmtSats(link.minSats)} to {fmtSats(link.maxSats)}.
+					{link.domain} pays out {fmtSats(link.minSats, 'sats')} to {fmtSats(link.maxSats, 'sats')}.
 				</div>
 			)}
 			<div className="center-actions">

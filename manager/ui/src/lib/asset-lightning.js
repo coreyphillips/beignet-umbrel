@@ -342,7 +342,7 @@ export function lightningRefusal(error, { asset } = {}) {
 			};
 		}
 		case 'FUNDING_INPUTS': {
-			const sats = (value) => (/^\d+$/.test(String(value ?? '')) ? `${Number(value).toLocaleString('en-US')} sats` : null);
+			const sats = (value) => (/^\d+$/.test(String(value ?? '')) ? fmtSats(value) : null);
 			const [has, needs, other] = [sats(details.eligibleSats), sats(details.neededSats), sats(details.otherSats)];
 			if (!has || !needs) return { code, text: error.message };
 			const elsewhere = other && Number(details.otherSats) > 0 ? ` Another ${other} are on addresses of other types, which cannot be used for it.` : '';

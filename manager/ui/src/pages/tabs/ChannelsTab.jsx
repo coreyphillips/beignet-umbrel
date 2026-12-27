@@ -638,7 +638,7 @@ function OpenChannelModal({ id, api, rec, origin, onClose, onDone }) {
 			)}
 			{belowCommonMin && (
 				<div className="info-note" style={{ marginBottom: 12 }}>
-					Many nodes reject channels under {fmtSats(COMMON_MIN_CHANNEL_SATS)}.
+					Many nodes reject channels under {fmtSats(COMMON_MIN_CHANNEL_SATS, 'sats')}.
 				</div>
 			)}
 		</Modal>

@@ -448,7 +448,7 @@ export default function AddressSend({ id, api, rec, channels, bump, state, patch
 					/>
 					{overCeiling && (
 						<div className="error-note" role="alert">
-							That is more than the channel can release right now ({fmtSats(ceiling)} at this fee rate).
+							That is more than the channel can release right now ({fmtSats(ceiling, 'sats')} at this fee rate).
 						</div>
 					)}
 					<FeeField

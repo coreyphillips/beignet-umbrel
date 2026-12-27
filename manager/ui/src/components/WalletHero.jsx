@@ -14,7 +14,7 @@ export default function WalletHero({ id, burst, label, num, sub, onchain, lightn
 		<section className="hero" aria-label={label}>
 			<m.span layoutId={`wallet-surface-${id}`} className="hero-surface" style={{ borderRadius: 28 }} transition={springs.pane} />
 			<Sugar burst={burst} />
-			<Stat hero label={label} num={num} suffix=" sats" sub={sub} />
+			<Stat hero label={label} num={num} sub={sub} />
 			<RailSplit onchain={onchain} lightning={lightning} />
 			<m.div className="hero-stats" variants={staggerContainer} initial="hidden" animate="show">
 				{children.map((stat) => (

@@ -2,8 +2,10 @@ import { Children, Component, useEffect, useId, useLayoutEffect, useRef, useStat
 import { createPortal } from 'react-dom';
 import { m, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
+import { useUnit } from '../hooks/useUnit.js';
 import { copy, fmtSats } from '../lib/format.js';
 import { springs, staggerContainer, staggerItem } from '../lib/motion.js';
+import { amountParts, setUnit, unitAfter } from '../lib/units.js';
 import Icon from './Icon.jsx';
 import { useToast } from './Toast.jsx';
 
@@ -28,8 +30,13 @@ export function Card({ title, help, actions, children, className = '' }) {
 	);
 }
 
-/** Spring count-up for numeric values; renders plain text under reduced motion. */
-export function AnimatedNumber({ value, suffix = '' }) {
+const grouped = (n) => n.toLocaleString('en-US');
+
+/**
+ * Spring count-up for numeric values; renders plain text under reduced motion.
+ * `format` writes the whole number it has reached.
+ */
+export function AnimatedNumber({ value, format = grouped }) {
 	const reduced = useReducedMotion();
 	const n = Number(value);
 	const valid = Number.isFinite(n);
@@ -41,8 +48,25 @@ export function AnimatedNumber({ value, suffix = '' }) {
 	}, [n, valid, mv]);
 	useMotionValueEvent(spring, 'change', (v) => setDisplay(v));
 	if (!valid) return <>-</>;
-	if (reduced) return <>{n.toLocaleString('en-US') + suffix}</>;
-	return <>{Math.round(display).toLocaleString('en-US') + suffix}</>;
+	return <>{format(reduced ? n : Math.round(display))}</>;
+}
+
+/**
+ * An amount of bitcoin given in sats, in the unit that is picked: the figure,
+ * counting up to a new one, with its unit small beside it.
+ */
+export function AnimatedSats({ sats, unitClass = 'unit' }) {
+	const unit = useUnit();
+	const { prefix, suffix } = amountParts(sats, unit);
+	return (
+		<>
+			<span>
+				{prefix}
+				<AnimatedNumber value={sats} format={(n) => amountParts(n, unit).figures} />
+			</span>
+			{suffix && <span className={unitClass}>{suffix}</span>}
+		</>
+	);
 }
 
 /**
@@ -50,44 +74,79 @@ export function AnimatedNumber({ value, suffix = '' }) {
  * about. Every digit is a strip of ten drawn by the stylesheet, so the text on
  * the page is the number itself, once.
  */
-export function RollingNumber({ value }) {
-	const n = Number(value);
-	if (value === null || value === undefined || !Number.isFinite(n)) return <>-</>;
-	const text = n.toLocaleString('en-US');
+function RollingFigure({ text }) {
 	const chars = [...text];
+	// How many digits stand to the right of each place.
+	const after = chars.map((_, i) => chars.slice(i + 1).filter((c) => /\d/.test(c)).length);
 	return (
 		<span className="roll">
 			<span className="visually-hidden">{text}</span>
 			<span className="roll-cells" aria-hidden="true">
-				{/* Keyed from the right, so a longer number grows on its left and
-				    the digits that were there keep their place. */}
-				{chars.map((c, i) => {
-					const place = chars.length - i;
-					return /\d/.test(c) ? (
-						<span key={place} className="roll-cell" style={{ '--d': Number(c), '--i': i }} />
+				{/* Digits are keyed from the right, so a longer number grows on its
+				    left and the digits that were there keep their place. The same
+				    amount in BTC has the same digits, so they stay put too. */}
+				{chars.map((c, i) =>
+					/\d/.test(c) ? (
+						<span key={after[i]} className="roll-cell" style={{ '--d': Number(c), '--i': i }} />
 					) : (
-						<span key={place} className="roll-sep" data-c={c} />
-					);
-				})}
+						<span key={`sep${after[i]}`} className="roll-sep" data-c={c} />
+					)
+				)}
 			</span>
 		</span>
 	);
 }
 
 /**
- * One figure under its name. `rail` marks it with a rail's color, and `hero`
- * makes it the figure the page is about, with digits that roll.
+ * The total a page is about. Pressing it moves on to the next unit, from sats
+ * to the bitcoin sign to BTC and round again, for every amount in the app.
  */
-export function Stat({ label, value, num, suffix = '', sub, rail, hero = false }) {
+export function Total({ sats, className = '', unitClass = 'unit' }) {
+	const unit = useUnit();
+	const next = unitAfter(unit);
+	const { prefix, figures, suffix } = amountParts(sats, unit);
+	// About how wide it is drawn, in ems, for the stylesheet to fit it to the
+	// room there is: a digit, a separator and the sign each have their own width.
+	const digits = figures.replace(/\D/g, '').length;
+	const ems = (digits * 0.61 + (figures.length - digits) * 0.2 + prefix.length * 0.72).toFixed(2);
+	return (
+		<m.button
+			type="button"
+			className={`total ${className}`}
+			data-unit={unit}
+			style={{ '--ems': ems }}
+			title={`Show amounts in ${next.name}`}
+			whileTap={{ scale: 0.98 }}
+			transition={springs.snap}
+			onClick={() => setUnit(next.id)}
+		>
+			<span className="total-figure">
+				{prefix && <span className="total-sign">{prefix}</span>}
+				<RollingFigure text={figures} />
+			</span>
+			{suffix && <span className={unitClass}>{suffix}</span>}
+		</m.button>
+	);
+}
+
+/**
+ * One figure under its name. `sats` says the number is an amount of bitcoin,
+ * `rail` marks it with a rail's color, and `hero` makes it the total the page
+ * is about, with digits that roll.
+ */
+export function Stat({ label, value, num, sats = false, sub, rail, hero = false }) {
 	const hasNum = num !== null && num !== undefined && Number.isFinite(Number(num));
-	const Figure = hero ? RollingNumber : AnimatedNumber;
+	const unit = useUnit();
 	return (
 		<div className={`stat${hero ? ' hero-stat' : ''}`}>
 			<div className={`stat-label${rail ? ` rail-key ${rail}` : ''}`}>{label}</div>
-			<div className={hasNum ? 'stat-value' : 'stat-value wraps'}>
-				{hasNum ? <Figure value={num} /> : value ?? '-'}
-				{hasNum && suffix.trim() && <span className="stat-unit">{suffix.trim()}</span>}
-			</div>
+			{hasNum && hero ? (
+				<Total sats={num} className="stat-value" unitClass="stat-unit" />
+			) : (
+				<div className={hasNum ? 'stat-value' : 'stat-value wraps'} data-unit={hasNum && sats ? unit : undefined}>
+					{!hasNum ? value ?? '-' : sats ? <AnimatedSats sats={num} unitClass="stat-unit" /> : <AnimatedNumber value={num} />}
+				</div>
+			)}
 			{sub && <div className="stat-sub">{sub}</div>}
 		</div>
 	);
@@ -95,17 +154,20 @@ export function Stat({ label, value, num, suffix = '', sub, rail, hero = false }
 
 /**
  * One amount in a Stat value made of several, such as a range or a fee: the
- * figure with its unit small beside it, the way a lone number reads. The value
- * breaks between amounts first, and inside one only when it alone is wider
- * than the tile.
+ * figure with its unit small beside it, the way a lone number reads. It is an
+ * amount of bitcoin given in sats, unless `unit` names something else. The
+ * value breaks between amounts first, and inside one only when it alone is
+ * wider than the tile.
  */
 export function StatAmount({ n, unit }) {
 	const v = Number(n);
+	const picked = useUnit();
 	if (n === null || n === undefined || !Number.isFinite(v)) return <span className="stat-amount">-</span>;
+	const { prefix, figures, suffix } = unit ? { prefix: '', figures: grouped(v), suffix: unit } : amountParts(v, picked);
 	return (
 		<span className="stat-amount">
-			{v.toLocaleString('en-US')}
-			<span className="stat-unit">{unit}</span>
+			{prefix + figures}
+			{suffix && <span className="stat-unit">{suffix}</span>}
 		</span>
 	);
 }
@@ -395,7 +457,7 @@ export function AmountField({
 			<div className="amount-scale">
 				<span>0</span>
 				<span>{pct}%</span>
-				<span>{ceiling > 0 ? fmtSats(ceiling) : '-'}</span>
+				<span>{ceiling > 0 ? fmtSats(ceiling, 'sats') : '-'}</span>
 			</div>
 			{hint && <span className="field-hint">{hint}</span>}
 		</div>

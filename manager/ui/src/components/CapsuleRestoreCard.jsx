@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Card, Field } from './ui.jsx';
-import { shortId } from '../lib/format.js';
+import { fmtSats, shortId } from '../lib/format.js';
 import { assetRestoreRefusal, refusedAssetChannels, restoreAssetChannels, skippedAssetChannels, unresolvedPayments, OMIT_ASSET_CHANNELS_PHRASE } from '../lib/recovery.js';
 
 /**
@@ -42,7 +42,7 @@ function AssetChannelList({ channels, testId }) {
 			{channels.map((c) => (
 				<li key={c.channelId}>
 					with <code>{shortId(c.peerPubkey)}</code>
-					{c.capacitySats != null ? `, ${c.capacitySats.toLocaleString('en-US')} sats` : ''}
+					{c.capacitySats != null ? `, ${fmtSats(c.capacitySats)}` : ''}
 				</li>
 			))}
 		</ul>

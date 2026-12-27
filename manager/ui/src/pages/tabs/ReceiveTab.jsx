@@ -257,7 +257,7 @@ export default function ReceiveTab({ id, api, rec, tick, lastReceive, config, in
 		// invoice) and no terms, which is not what this box promises.
 		if (q.mode === 'direct-funding')
 			return block(
-				`No channel with your ${nodeLabel} has room to receive ${wantedSats.toLocaleString()} sats offline yet, and receiving offline never opens one. Untick Receive offline for an ordinary invoice, which your ${nodeLabel} provisions just in time.`
+				`No channel with your ${nodeLabel} has room to receive ${fmtSats(wantedSats)} offline yet, and receiving offline never opens one. Untick Receive offline for an ordinary invoice, which your ${nodeLabel} provisions just in time.`
 			);
 		return {
 			tone: 'info',

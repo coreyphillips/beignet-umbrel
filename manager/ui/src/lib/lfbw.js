@@ -10,6 +10,7 @@
  * apart, so every card reads them the same way.
  */
 
+import { fmtSats } from './format.js';
 import { channelSendableSats, liquiditySendableSats } from './sendable.js';
 
 // The manager moves confirmed on-chain funds into the home channel at or
@@ -87,30 +88,30 @@ export function arrivingFundsNote(amountSats, status) {
 	const parts = [];
 	if (status.unconfirmed > 0) {
 		parts.push(
-			`${fmt(status.unconfirmed)} sats are arriving on-chain: they need one confirmation, and then a move into your channel, so about two blocks`
+			`${fmtSats(status.unconfirmed)} are arriving on-chain: they need one confirmation, and then a move into your channel, so about two blocks`
 		);
 	}
 	if (status.confirmedOnchain > 0) {
 		parts.push(
 			status.feeWait
-				? `${fmt(status.confirmedOnchain)} sats have confirmed and are waiting on the fee rate; "Move now anyway" on the Overview moves them at today's fee, about one block`
+				? `${fmtSats(status.confirmedOnchain)} have confirmed and are waiting on the fee rate; "Move now anyway" on the Overview moves them at today's fee, about one block`
 				: status.confirmedOnchain >= CHANNELIZE_FLOOR_SATS
-				? `${fmt(status.confirmedOnchain)} sats are moving into your channel, about one block from now`
-				: `${fmt(status.confirmedOnchain)} sats are waiting for more to arrive before they move (amounts under ${fmt(CHANNELIZE_FLOOR_SATS)} sats stay put)`
+				? `${fmtSats(status.confirmedOnchain)} are moving into your channel, about one block from now`
+				: `${fmtSats(status.confirmedOnchain)} are waiting for more to arrive before they move (amounts under ${fmtSats(CHANNELIZE_FLOOR_SATS)} stay put)`
 		);
 	}
 	const openingSats = status.pendingChannels
 		? status.pendingChannels.reduce((s, c) => s + (c.localBalanceSats || 0), 0)
 		: 0;
 	if (openingSats > 0) {
-		parts.push(`${fmt(openingSats)} sats are in a channel that is still confirming, about one block from now`);
+		parts.push(`${fmtSats(openingSats)} are in a channel that is still confirming, about one block from now`);
 	}
 	const splicing = Math.max(0, status.pending - status.unconfirmed - status.confirmedOnchain - openingSats);
 	if (splicing > 0) {
-		parts.push(`${fmt(splicing)} sats rejoin your balance when the current splice locks, about one block from now`);
+		parts.push(`${fmtSats(splicing)} rejoin your balance when the current splice locks, about one block from now`);
 	}
-	const arriving = parts.length > 0 ? parts.join('; ') : `${fmt(status.pending)} sats are on their way into your channel`;
-	return `This asks for ${fmt(short)} sats more than you can send right now, but it is within your total balance. ${arriving}. Once that lands, you can pay this; the request stays here so you can try again.`;
+	const arriving = parts.length > 0 ? parts.join('; ') : `${fmtSats(status.pending)} are on their way into your channel`;
+	return `This asks for ${fmtSats(short)} more than you can send right now, but it is within your total balance. ${arriving}. Once that lands, you can pay this; the request stays here so you can try again.`;
 }
 
 /**
@@ -153,26 +154,26 @@ export function lfbwStatus({ rec, info, balance, liquidity, channels, utxos, pee
 	if (lf && lf.setup === 'ready') {
 		if (unconfirmed > 0) {
 			notes.push(
-				`${fmt(unconfirmed)} sats are arriving on-chain and move into your Lightning balance once the deposit confirms (about one block). Until then the sender could still replace their transaction, so nothing is spent against it.`
+				`${fmtSats(unconfirmed)} are arriving on-chain and move into your Lightning balance once the deposit confirms (about one block). Until then the sender could still replace their transaction, so nothing is spent against it.`
 			);
 		}
 		if (confirmedOnchain > 0) {
 			notes.push(
 				feeWait
-					? `${fmt(confirmedOnchain)} sats have confirmed and are waiting for the fee rate to come down, or for more to arrive: moving them now would pay about ${fmt(feeWait.feeSats)} sats in fees, more than a twentieth of the amount.`
+					? `${fmtSats(confirmedOnchain)} have confirmed and are waiting for the fee rate to come down, or for more to arrive: moving them now would pay about ${fmtSats(feeWait.feeSats)} in fees, more than a twentieth of the amount.`
 					: confirmedOnchain >= CHANNELIZE_FLOOR_SATS
-					? `${fmt(confirmedOnchain)} sats have confirmed and are moving into your Lightning balance.`
-					: `${fmt(confirmedOnchain)} sats are waiting: amounts under ${fmt(CHANNELIZE_FLOOR_SATS)} sats stay put until more arrives, because a channel has minimums and an on-chain fee to cover.`
+					? `${fmtSats(confirmedOnchain)} have confirmed and are moving into your Lightning balance.`
+					: `${fmtSats(confirmedOnchain)} are waiting: amounts under ${fmtSats(CHANNELIZE_FLOOR_SATS)} stay put until more arrives, because a channel has minimums and an on-chain fee to cover.`
 			);
 		}
 		if (openingSats > 0) {
-			notes.push(`${fmt(openingSats)} sats are in a channel that is still confirming.`);
+			notes.push(`${fmtSats(openingSats)} are in a channel that is still confirming.`);
 		}
 		if (splicingSats > 0) {
 			notes.push(
 				lf.unpairedFunding
-					? `${fmt(splicingSats)} sats rejoin your balance when the current splice locks. A payer's transaction is growing your channel; it locks once the chain has confirmed it (three blocks by default), and the sats it brings show up then.`
-					: `${fmt(splicingSats)} sats rejoin your balance when the current splice locks.`
+					? `${fmtSats(splicingSats)} rejoin your balance when the current splice locks. A payer's transaction is growing your channel; it locks once the chain has confirmed it (three blocks by default), and the sats it brings show up then.`
+					: `${fmtSats(splicingSats)} rejoin your balance when the current splice locks.`
 			);
 		}
 		// A stranger's coin spent elsewhere before its splice confirmed
@@ -219,8 +220,4 @@ export function lfbwStatus({ rec, info, balance, liquidity, channels, utxos, pee
 		primaryConnected,
 		setup: lf ? lf.setup : null
 	};
-}
-
-function fmt(n) {
-	return Number(n || 0).toLocaleString('en-US');
 }

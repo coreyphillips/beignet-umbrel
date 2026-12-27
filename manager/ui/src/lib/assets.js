@@ -9,7 +9,7 @@
 import { cmpUnits, decimalsOf, fmtAsset, fmtUnits, isZero, unitOf } from './asset-amount.js';
 import { amountOf, canRebroadcast, invoiceLost, isFailed, isPending, namesOf, stuckNote } from './asset-progress.js';
 import { timeAgo } from './backup.js';
-import { fmtSats, shortId } from './format.js';
+import { fmtSats, fmtSatsAgain, shortId } from './format.js';
 
 export { isPending, isFailed };
 
@@ -444,7 +444,7 @@ export function sendRefusal({ decoded, holdings, error } = {}) {
 			if (held) return { code: 'INSUFFICIENT_SATS', text: held };
 			const split =
 				d.feeSats != null && d.anchorSats != null
-					? ` (${Number(d.feeSats).toLocaleString('en-US')} for the miner fee and ${Number(d.anchorSats).toLocaleString('en-US')} that travel with the asset)`
+					? ` (${fmtSatsAgain(d.feeSats)} for the miner fee and ${fmtSatsAgain(d.anchorSats)} that travel with the asset)`
 					: ' for the miner fee and the sats that travel with the asset';
 			const needs = d.needed != null ? `Sending needs ${fmtSats(d.needed)} in bitcoin${split}` : 'Sending needs bitcoin for the miner fee and the sats that travel with the asset';
 			const has = d.spendable != null ? `, and this wallet has ${fmtSats(d.spendable)} on-chain` : ', and this wallet does not have enough on-chain';
