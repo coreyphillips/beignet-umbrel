@@ -188,6 +188,13 @@ test('a jump that goes back, breaks off or moves on starts its wait again', () =
 	for (let i = 0; i < 9; i += 1) off.look(off.all('55000'));
 	for (let i = 0; i < 10; i += 1) assert.equal(off.look(off.all('56650.01')), 'waits');
 	assert.equal(off.look(off.all('56650.01')), '56650.01');
+
+	// On by small steps: each is near the last, and the fourth is not near the first.
+	const walks = looker();
+	walks.look(walks.all('50000'));
+	for (const price of ['55000', '55600', '56200']) assert.equal(walks.look(walks.all(price)), 'waits');
+	for (let i = 0; i < 10; i += 1) assert.equal(walks.look(walks.all('56800')), 'waits', `look ${i} after the wait began again`);
+	assert.equal(walks.look(walks.all('56800')), '56800');
 });
 
 test('nobody looking is not holding: a gap of over 60 seconds starts the wait again', () => {
@@ -292,6 +299,7 @@ function run(seed, steps, { liars }) {
 	let truth = 5_000_000_000_000n; // 50,000 dollars, in hundred-millionths
 	const mood = Object.fromEntries(table.map((s) => [s.id, 'honest']));
 	let lie = 1;
+	let drift = 1; // what the truth is multiplied by from one step to the next
 	const lied = new Map();
 	for (let step = 0; step < steps; step += 1) {
 		clock.pass(Math.round(d.chance(0.03) ? d.between(30, 400) * SECOND : d.between(5, 40) * SECOND));
@@ -299,7 +307,8 @@ function run(seed, steps, { liars }) {
 			clock.set(Math.round(d.pick([-1, 1]) * d.pick([2, 50, 3000, 90_000]) * SECOND * d.next()));
 			tally.sets += 1;
 		}
-		truth = scaled(truth, d.chance(0.01) ? d.between(0.93, 1.07) : d.between(0.9995, 1.0005));
+		if (d.chance(0.05)) drift = d.chance(0.3) ? d.between(0.98, 1.02) : 1;
+		truth = scaled(truth, d.chance(0.01) ? d.between(0.93, 1.07) : drift * d.between(0.9995, 1.0005));
 		if (truth < 100_000_000n || truth > 90_000_000_000_000_000n) truth = 5_000_000_000_000n;
 		if (d.chance(0.05)) lie = d.pick([0.5, 0.9, 0.98, 0.996, 1.004, 1.02, 1.1, 3]);
 		if (d.chance(0.08)) {
