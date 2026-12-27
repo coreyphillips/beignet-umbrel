@@ -131,7 +131,7 @@ function looker(clock = handClock()) {
 	return { rule, clock, look, all, two };
 }
 
-test('up to 3% from the last good price counts at once, a hair more waits', () => {
+test('up to 3% from every good price of the last 5 minutes counts at once, a hair more waits', () => {
 	for (const [next, says] of [
 		['51500', '51500'],
 		['51500.00000001', 'waits'],
@@ -234,15 +234,71 @@ test('after a start three that agree count at once, and two have to hold for 5 m
 	assert.equal(far.look({ kraken: '50000', coinbase: '50010', bitstamp: '50250' }), '50010');
 });
 
-test('known limit: two that lie together walk the price away 3% a look', () => {
-	const { look, two, all } = looker();
-	look(all('50000'));
+test('small steps are no way around the wait: 3% in 5 minutes, however many looks it takes', () => {
+	const { look, all, clock } = looker();
+	const story = [];
 	let price = 50000;
-	for (let i = 0; i < 10; i += 1) {
-		price = Math.floor(price * 1.03);
-		assert.equal(look({ ...two(String(price)), bitstamp: '50000' }), String(price));
+	const step = (by) => {
+		price = Math.floor(price * by);
+		const says = look(all(String(price)));
+		if (says !== 'waits') story.push({ up: clock.uptime(), price });
+		return says;
+	};
+	assert.equal(step(1), '50000');
+	assert.equal(step(1.03), '51500');
+	assert.equal(step(1.001), 'waits', '3.1% over the price of a minute ago');
+	// An hour of steps that each stay under 3%.
+	for (let i = 0; i < 120; i += 1) step(1 + (i % 7) / 1000);
+	assert.ok(story.length > 10, `${story.length} prices`);
+	for (const a of story) {
+		for (const b of story) if (b.up > a.up && b.up - a.up <= 5 * MINUTE) assert.ok(100 * Math.abs(b.price - a.price) <= 3 * a.price, `${a.price} and ${b.price}`);
 	}
-	assert.ok(price > 67_000, 'a third more in five minutes');
+});
+
+test('a market that moves less than 3% in 5 minutes never waits', () => {
+	const { look, all } = looker();
+	let price = 50000;
+	for (let i = 0; i < 120; i += 1) {
+		price = Math.floor(price * 1.0028);
+		assert.equal(look(all(String(price))), String(price), `look ${i}`);
+	}
+	assert.ok(price > 69_000, 'and is followed as far as it goes');
+});
+
+test('a wait ends before its 5 minutes once every good price of the last 5 is near again', () => {
+	const { rule, look, all } = looker();
+	for (const price of ['50000', '50500', '51000', '51400']) assert.equal(look(all(price)), price);
+	assert.equal(look(all('51600')), 'waits', '3.2% over the first one');
+	assert.ok(rule.waitsUntil());
+	// The first look was 2 minutes ago. It counts for 3 more, and to the end of them.
+	for (let i = 0; i < 6; i += 1) assert.equal(look(all('51600')), 'waits', `look ${i}`);
+	assert.equal(look(all('51600')), '51600');
+	assert.equal(rule.waitsUntil(), null);
+});
+
+test('after a silence of any length the last good price is what a jump is measured from', () => {
+	for (const [next, says] of [
+		['51500', '51500'],
+		['51500.01', 'waits']
+	]) {
+		const { look, all } = looker();
+		look(all('49000'));
+		look(all('50000'));
+		for (let i = 0; i < 120; i += 1) assert.equal(look({}), 'few');
+		assert.equal(look(all(next)), says, next);
+	}
+});
+
+test('known limit: two that lie together get 3% in 5 minutes, and any price after them', () => {
+	const walk = looker();
+	walk.look(walk.all('50000'));
+	assert.equal(walk.look({ ...walk.two('51500'), bitstamp: '50000' }), '51500');
+	assert.equal(walk.look({ ...walk.two('53000'), bitstamp: '50000' }), 'waits');
+
+	const wait = looker();
+	wait.look(wait.all('50000'));
+	for (let i = 0; i < 10; i += 1) assert.equal(wait.look({ ...wait.two('500000'), bitstamp: '50000' }), 'waits');
+	assert.equal(wait.look({ ...wait.two('500000'), bitstamp: '50000' }), '500000');
 });
 
 // --- random runs ---
@@ -271,17 +327,19 @@ function expected(taken, clock) {
 	};
 }
 
-/** When a price counts, written down again: from the whole story of looks since the last good one. */
+/** Whether `a` is over 3% from `b`. */
+const far = (a, b) => 100n * (a > b ? a - b : b - a) > 3n * b;
+
+/** When a price counts, written down again: from the whole story of looks. */
 function counts(story) {
 	const good = story.findLastIndex((l) => l.good);
 	const now = story.at(-1);
-	const last = good < 0 ? null : story[good].mid;
-	const far = (a, b) => 100n * (a > b ? a - b : b - a) > 3n * b;
-	if (last === null ? now.near >= 3 : !far(now.mid, last)) return true;
+	const near = (l, i) => !l.good || (i !== good && now.up - l.up > 5 * MINUTE) || !far(now.mid, l.mid);
+	if (good < 0 ? now.near >= 3 : story.every(near)) return true;
 	let from = null;
 	for (let i = good + 1; i < story.length; i += 1) {
 		const l = story[i];
-		if (l.mid === null || (last !== null && !far(l.mid, last))) from = null;
+		if (l.mid === null) from = null;
 		else if (from === null || l.up - story[i - 1].up > MINUTE || far(l.mid, from.mid)) from = l;
 	}
 	return now.up - from.up >= 5 * MINUTE;
@@ -355,11 +413,9 @@ function run(seed, steps, { liars }) {
 		tally[got.why || 'prices'] += 1;
 		if (got.why) continue;
 		assert.deepEqual([got.mid, got.at, got.up, got.near.length], [want.mid, want.at, want.up, want.near], at);
-		const before = story.findLast((l) => l.good);
-		if (before && 100n * (got.mid > before.mid ? got.mid - before.mid : before.mid - got.mid) > 3n * before.mid) {
-			tally.jumps += 1;
-			assert.ok(clock.uptime() - before.up > 5 * MINUTE, `${at}: a jump within five minutes`);
-		}
+		const before = story.filter((l) => l.good);
+		if (before.length && far(got.mid, before.at(-1).mid)) tally.jumps += 1;
+		for (const l of before) assert.ok(clock.uptime() - l.up > 5 * MINUTE || !far(got.mid, l.mid), `${at}: over 3% within five minutes`);
 		story.at(-1).good = true;
 		// Said without the rule: never old, and never outside what honest exchanges said.
 		assert.ok(clock.uptime() - got.up <= MINUTE, at);
