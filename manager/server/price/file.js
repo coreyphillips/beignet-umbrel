@@ -62,10 +62,11 @@ const whole = (r) =>
 	(r.typed === null || (typeof r.typed === 'object' && !r.from.length));
 
 /**
- * The asset's rate as the wallet host asks for it, `{ why: null, rate, time }`,
- * or `{ why }` when there is no price: 'none', 'unreadable', 'wrong-asset',
- * 'restarted' (from before the machine did), 'ahead' (its time has not come: a
- * clock was set back), 'old', or 'ended' (it was typed and is over).
+ * The asset's rate as the wallet host asks for it, `{ why: null, rate, time,
+ * typed }`, or `{ why }` when there is no price: 'none', 'unreadable',
+ * 'wrong-asset', 'restarted' (from before the machine did), 'ahead' (its time
+ * has not come: a clock was set back), 'old', or 'ended' (it was typed and is
+ * over).
  *
  * `time` is how old the price is, counted back from now. For one that was asked
  * for that is the time of its oldest answer, however often it is read; only a
@@ -85,7 +86,7 @@ function readRate(file, asset, clock = systemClock) {
 	const age = ageOf(r, clock);
 	if (age > PRICE_LIVES_MS) return { why: 'old' };
 	if (r.typed && !typedEnd(r.typed, clock)) return { why: 'ended' };
-	return { why: null, rate: numberOf(r.rate), time: clock.now() - (r.typed ? 0 : age) };
+	return { why: null, rate: numberOf(r.rate), time: clock.now() - (r.typed ? 0 : age), typed: !!r.typed };
 }
 
 module.exports = { writeRate, clearRate, readRate };

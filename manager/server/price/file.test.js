@@ -58,7 +58,7 @@ test('what is written is read back as the host asks for it: a number, and the ti
 	const file = path.join(folder(t), 'deeper', 'rate.json');
 	const given = asked(clock, '16666.666666666666666666', 7 * SECOND);
 	writeRate(file, given, clock);
-	assert.deepEqual(readRate(file, ASSET, clock), { why: null, rate: 16666.666666666668, time: clock.now() - 7 * SECOND });
+	assert.deepEqual(readRate(file, ASSET, clock), { why: null, rate: 16666.666666666668, time: clock.now() - 7 * SECOND, typed: false });
 	assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { version: 1, ...given, boot: clock.boot() }, 'and in the file it is exact, with its price and its sources');
 	assert.equal(fs.statSync(file).mode & 0o077, 0, 'nobody else on the box reads it');
 	assert.deepEqual(fs.readdirSync(path.dirname(file)), ['rate.json'], 'and nothing is left beside it');
@@ -83,7 +83,7 @@ test('a price is good for 120 seconds and no longer, and reading it does not ren
 	clock.pass(30 * SECOND);
 	assert.equal(readRate(file, ASSET, clock).time, time);
 	clock.pass(50 * SECOND);
-	assert.deepEqual(readRate(file, ASSET, clock), { why: null, rate: 5_000_000, time });
+	assert.deepEqual(readRate(file, ASSET, clock), { why: null, rate: 5_000_000, time, typed: false });
 	clock.pass(1);
 	assert.equal(readRate(file, ASSET, clock).why, 'old');
 });
@@ -139,7 +139,7 @@ test('a typed price is as new as each reading, for 24 hours and while it is writ
 	const typed = typePrice('50000', clock);
 	writeRate(file, byHand(clock, typed), clock);
 	clock.pass(20 * SECOND);
-	assert.deepEqual(readRate(file, ASSET, clock), { why: null, rate: 5_000_000, time: clock.now() });
+	assert.deepEqual(readRate(file, ASSET, clock), { why: null, rate: 5_000_000, time: clock.now(), typed: true });
 	clock.pass(100 * SECOND + 1);
 	assert.equal(readRate(file, ASSET, clock).why, 'old', 'whoever wrote it has stopped');
 
