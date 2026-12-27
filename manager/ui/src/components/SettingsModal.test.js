@@ -15,7 +15,7 @@ import { ToastProvider } from './Toast.jsx';
 import SettingsModal from './SettingsModal.jsx';
 
 test('the price sources open over the settings, ask nobody, and close alone', async () => {
-	const config = await mockRequest('/api/config');
+	const config = { ...(await mockRequest('/api/config')), priceSources: ['One', 'Another', 'A Third'] };
 	const asked = [];
 	const before = { ...manager };
 	Object.assign(manager, {
@@ -31,12 +31,13 @@ test('the price sources open over the settings, ask nobody, and close alone', as
 	const dialogs = () => r.$$('[role="dialog"] h3').map((h) => h.firstChild.textContent);
 	try {
 		const row = r.$('[data-section="bitcoin-price"]');
-		assert.match(row.textContent, /Kraken, Coinbase and Bitstamp/);
+		assert.match(row.textContent, /whether One, Another and A Third tell/, 'whoever the manager says it asks');
 		assert.match(row.textContent, /Nobody is asked until you start the test/);
 		await select(r.$('[data-section="network"] select'), 'testnet');
 
 		await click(r.$('[data-testid="settings-price"]'));
 		assert.deepEqual(dialogs(), ['Settings', 'Test price sources']);
+		assert.match(r.text(), /This asks One, Another and A Third once/);
 		assert.deepEqual(asked, []);
 
 		// A press beside the dialog, the way a mouse makes it, closes it alone.
