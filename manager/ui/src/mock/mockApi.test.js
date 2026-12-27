@@ -179,3 +179,13 @@ test('a wallet on a guardian backup that still has an asset channel is not start
 	assert.deepEqual([after.lastStartError.code, after.lastStartError.message], ['ASSET_CHANNELS_OPEN', said]);
 	assert.match(after.lastStartError.at, /^\d{4}-\d\d-\d\dT/);
 });
+
+test("the price test answers in the manager's shape, for the exchanges the config names", async () => {
+	const config = await mockRequest('/api/config');
+	const result = await mockRequest('/api/price/test', { method: 'POST' });
+	assert.deepEqual(result.sources.map((s) => s.name), config.priceSources);
+	assert.deepEqual(Object.keys(result).sort(), ['agreePercent', 'market', 'price', 'sources', 'why']);
+	for (const s of result.sources) {
+		assert.deepEqual(Object.keys(s).sort(), ['ageMs', 'error', 'id', 'name', 'near', 'price', 'tookMs']);
+	}
+});
