@@ -21,8 +21,8 @@ const { parse, readAnswer, Refusal } = require('./sources');
 // own fetch gives, whatever program uses it.
 const HEADERS = { accept: '*/*', 'user-agent': 'node' };
 
-/** A header that counts seconds, in milliseconds; 0 without one. */
-const seconds = (header) => (/^\d{1,9}$/.test(header) ? header * 1000 : 0);
+/** A header that counts seconds, in milliseconds: 0 without one, NaN for one that is no number. */
+const seconds = (header = '0') => (/^\d+$/.test(header) ? header * 1000 : NaN);
 
 /**
  * Why nothing was answered, from whatever was thrown on the way. `through` is
@@ -130,15 +130,18 @@ class Asker {
 			/* no JSON: a page that says no, or half an answer */
 		}
 		const { statusCode: status, headers } = answer;
-		if (status === 429 || source.busy(said)) throw new Refusal('busy', { wait: seconds(headers['retry-after']) });
+		// Its Retry-After may be a date, which is left to our own pause.
+		if (status === 429 || source.busy(said)) throw new Refusal('busy', { wait: seconds(headers['retry-after']) || 0 });
 		// Back to where it came from is a guard's test for a cookie, which some
 		// exits are put to. No cookie is kept here, so it is a refusal.
 		const tested = headers.location === origin + path;
 		if (tested || status === 401 || status === 403 || status === 451) throw new Refusal('refused', { status });
 		if (status >= 300 && status < 400) throw new Refusal('redirect', { status });
 		if (status !== 200) throw new Refusal('http', { status });
-		if (said === undefined) throw new Refusal('unreadable');
-		return { said, held: seconds(headers.age) };
+		const held = seconds(headers.age);
+		// An Age that cannot be read may be any age.
+		if (said === undefined || Number.isNaN(held)) throw new Refusal('unreadable');
+		return { said, held };
 	}
 }
 
