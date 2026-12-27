@@ -41,14 +41,16 @@ function judge(answers, clock) {
 }
 
 /**
- * The price from one look to the next. A jump from the last good price waits
- * until it has held; so does the first price after a start, unless three agree
- * on it. What waits holds as long as every look has a price near the one the
- * wait began with, and no two looks are further apart than an answer lives.
+ * The price from one look to the next. It counts at once when it is near every
+ * good price of the last HOLD_MS, so that a jump cannot be made of small steps,
+ * and near the last one, however old that is. Any other price waits until it
+ * has held; so does the first one after a start, unless three agree on it. What
+ * waits holds as long as every look has a price near the one the wait began
+ * with, and no two looks are further apart than an answer lives.
  */
 class PriceRule {
 	constructor() {
-		this.last = null; // the last good price
+		this.good = []; // the good prices of the last HOLD_MS, and always the last one: { mid, up }
 		this.wait = null; // { from: the price it began with, since, seen }
 	}
 
@@ -60,9 +62,11 @@ class PriceRule {
 			return found;
 		}
 		const { mid } = found;
-		const calm = this.last === null ? found.near.length >= ENOUGH_AT_START : within(mid, this.last, JUMP_THOUSANDTHS, this.last);
-		if (!calm && !this._held(mid, clock.uptime())) return { ...found, why: 'waits' };
-		this.last = mid;
+		const up = clock.uptime();
+		this.good = this.good.filter((g, i, all) => up - g.up <= HOLD_MS || i === all.length - 1);
+		const calm = this.good.length ? this.good.every((g) => within(mid, g.mid, JUMP_THOUSANDTHS, g.mid)) : found.near.length >= ENOUGH_AT_START;
+		if (!calm && !this._held(mid, up)) return { ...found, why: 'waits' };
+		this.good.push({ mid, up });
 		this.wait = null;
 		return found;
 	}
