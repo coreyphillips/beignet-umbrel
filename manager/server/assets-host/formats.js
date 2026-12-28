@@ -221,7 +221,7 @@ const notSent = () => ({
 /** A transfer whose units an earlier one took, which was cancelled as not out and is in a block all the same. */
 const overtaken = (kind) => ({
 	code: 'OVERTAKEN',
-	message: `Not ${kind === 'burn' ? 'burned' : 'sent'}: an earlier transfer that this wallet had given up went through after all and used the same units. Your balance is up to date.`,
+	message: `Not ${kind === 'burn' ? 'burned' : 'sent'}: an earlier transfer that this wallet had given up went through after all and used the same units or the same bitcoin. Your balance is up to date.`,
 	retrying: false
 });
 
