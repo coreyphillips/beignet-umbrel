@@ -876,7 +876,8 @@ const formatOf = (cfg) => (cfg.formatHeight ? { splitTreeActivationHeight: cfg.f
  *     waiting, worded OPENING and never MISSING (views.channelWord).
  * 44. A quote can be refused with ERR_LIGHTNING_TOO_MANY_REQUESTS, as its
  *     own code or as the cause: a peer keeps at most eight live unused
- *     quotes for a wallet. The host says TOO_MANY_QUOTES (429). * 45. The node dials a peer it has a channel with by itself, at its start
+ *     quotes for a wallet. The host says TOO_MANY_QUOTES (429).
+ * 45. The node dials a peer it has a channel with by itself, at its start
  *     and when a connection breaks, but not after it ended the connection
  *     over a message it refused. A close of a channel of the older proof
  *     format is such a message for an updated side while the other is not
