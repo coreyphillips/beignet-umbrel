@@ -14,7 +14,8 @@
  *    no wallet (`refused` on the library's record). They are in no balance.
  *  - A transfer in it that is not out is not sent any more. It is cancelled
  *    once it has not been out for GIVE_UP_BLOCKS blocks, and followed again
- *    should it turn up on the chain after that.
+ *    should it turn up on the chain after that. If its units were sent again
+ *    in between, the second transfer is over then.
  *  - An open begun in it that is not in a block yet is taken back.
  *  - A channel opened in it carries nothing any more. While both sides hold
  *    units it is closed together, once both wallets make the current format:
@@ -217,6 +218,13 @@ const notSent = () => ({
 	retrying: false
 });
 
+/** A transfer whose units an earlier one took, which was cancelled as not out and is in a block all the same. */
+const overtaken = (kind) => ({
+	code: 'OVERTAKEN',
+	message: `Not ${kind === 'burn' ? 'burned' : 'sent'}: an earlier transfer that this wallet had given up went through after all and used the same units. Your balance is up to date.`,
+	retrying: false
+});
+
 /** What a transfer in the older format says once it is in a block that does not take it: a row's `notice`. */
 const notAccepted = (since, kind) => ({
 	code: 'OLD_FORMAT',
@@ -258,6 +266,7 @@ module.exports = {
 	forceLosesUnits,
 	notSentYet,
 	notSent,
+	overtaken,
 	notAccepted,
 	notSentAgain,
 	receivedText,

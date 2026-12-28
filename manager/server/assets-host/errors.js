@@ -35,6 +35,8 @@ const isFenced = (err) => /database connection is not open/i.test(String((err &&
  * is one look at the chain, and this is what "not yet" looks like.
  */
 const isNotYet = (err) => ['ERR_BEIGNET_TIMEOUT', 'ERR_TAPGARDEN_NOT_BURIED'].includes(codeOf(err));
+/** Whether a transfer never can be in a block, since another one of this wallet's that is spent the same units. */
+const isOvertaken = (err) => codeOf(err) === 'ERR_TAPFREIGHTER_PARCEL_OVERTAKEN';
 
 /** Trouble reaching or talking to a proof server, as opposed to a refusal of ours. */
 function isCourierTrouble(err) {
@@ -541,6 +543,7 @@ module.exports = {
 	codeOf,
 	isFenced,
 	isNotYet,
+	isOvertaken,
 	isCourierTrouble,
 	isProofMissing,
 	isProofInvalid,

@@ -13,7 +13,8 @@
  *     channel, their output stays protected, and the rest works as before
  *   - a transfer that is not out is not sent any more. It is cancelled after
  *     six blocks and not before, never without the server's answer, and is
- *     followed again if it turns up on the chain after all
+ *     followed again if it turns up on the chain after all, which ends a
+ *     second one of the same units
  *   - a channel says what to do, carries nothing, is closed together once the
  *     other side is updated, and is closed by force only for a request that
  *     says it knows what is lost
@@ -259,6 +260,7 @@ test('a payment whose sender is not updated is not credited: the row says why, t
 const NOT_YET =
 	'This was prepared before the update, in the older proof format, which the network no longer takes. The wallet does not send it. If it is not on the chain after about an hour, its units are free again and you can send them again.';
 const NOT_SENT = 'This was prepared before the update, in the older proof format, which the network no longer takes. It was not sent, and nothing was spent. Do it again.';
+const OVERTAKEN = 'Not sent: an earlier transfer that this wallet had given up went through after all and used the same units. Your balance is up to date.';
 
 /** A send of the earlier version whose transaction never reached the network, and the update after the block. */
 async function unsent(make = send) {
@@ -367,6 +369,54 @@ test('a transfer that was cancelled and is on the chain after all goes on to its
 	assert.match(end.notice.message, /^This confirmed after block 110 in the older proof format, which no wallet accepts from that block on\./);
 	assert.deepEqual((await assetOf(later, asset.key)).refused, { amount: '750', since: SINCE });
 	assert.equal((await assetOf(later, asset.key)).balance.onchain, '0');
+});
+
+test('one that is in a block when it turns up is finished in the pass that sees it, so that no balance counts its units', async () => {
+	const { h, asset, row, parcel } = await outAndHidden();
+	const up = await update(h);
+	await mine(up, 6);
+	assert.deepEqual([parcel.state, (await assetOf(up, asset.key)).balance.onchain], [11, '1000']);
+	up.tap.chain.show(row.txid);
+	await up.confirm(row.txid);
+	assert.deepEqual([parcel.state, (await rowOf(up, row.id)).state], [10, 'complete']);
+	assert.deepEqual([(await assetOf(up, asset.key)).balance.onchain, (await assetOf(up, asset.key)).refused], ['0', { amount: '750', since: SINCE }]);
+	assert.deepEqual(codesOf((await up.get('/status')).warnings), ['UNITS_REFUSED']);
+});
+
+/** The first given up and sent again, and then in a block after all: the second never can be. */
+async function overtaken(make = send) {
+	const { h, asset, row, parcel } = await outAndHidden();
+	const up = await update(h);
+	await mine(up, 6);
+	const second = await make(up, asset);
+	const after = [...up.tap.parcels.values()].pop();
+	assert.deepEqual([parcel.state, after.state, second.state], [11, 7, 'broadcast']);
+	up.tap.chain.show(row.txid);
+	await up.confirm(row.txid);
+	return { up, asset, row, second, after };
+}
+
+test('a send of units whose first transfer went through after all ends by itself in the same pass, and says why', async () => {
+	const { up, asset, row, second, after } = await overtaken();
+	assert.equal((await rowOf(up, row.id)).state, 'complete');
+	const over = await rowOf(up, second.id);
+	assert.deepEqual([after.state, over.state, over.failure], [11, 'failed', { code: 'OVERTAKEN', message: OVERTAKEN, retrying: false }]);
+	assert.deepEqual([(await assetOf(up, asset.key)).balance.onchain, (await assetOf(up, asset.key)).refused.amount], ['0', '750']);
+	assert.deepEqual(Object.values((await up.get('/status')).pending).filter(Boolean), []);
+	// It stays so, also over a restart.
+	const again = await update(up);
+	await mine(again, 2);
+	assert.deepEqual([(await rowOf(again, second.id)).failure.message, (await rowOf(again, row.id)).state], [OVERTAKEN, 'complete']);
+});
+
+test('a burn that was overtaken says its own word, and one the chain takes in the end after a reorganisation goes on', async () => {
+	const { up, row, second, after } = await overtaken(burn);
+	assert.match((await rowOf(up, second.id)).failure.message, /^Not burned: an earlier transfer that this wallet had given up went through after all/);
+	up.tap.chain.drop(row.txid);
+	up.tap.chain.confirm(second.txid, up.wallet.data.header.height + 1);
+	await mine(up, 1);
+	const back = await rowOf(up, second.id);
+	assert.deepEqual([after.state, back.state, back.failure, back.notice || null], [10, 'complete', null, null]);
 });
 
 test('asked to send such a transfer again, the host hands nothing to the network', async () => {

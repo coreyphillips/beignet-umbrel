@@ -35,7 +35,7 @@ const fs = require('fs');
 const { hostRows, createHostLock, sha256Hex } = require('./store');
 const { STATES, ANCHOR_SATS, TAP_KEY_FAMILY, hex, unhex } = require('./adapter');
 const { restFor, parseCourier } = require('./config');
-const { refusal, isFenced, isNotYet, isCourierTrouble, isProofMissing, isProofInvalid, plainMessage, codeOf } = require('./errors');
+const { refusal, isFenced, isNotYet, isOvertaken, isCourierTrouble, isProofMissing, isProofInvalid, plainMessage, codeOf } = require('./errors');
 const views = require('./views');
 const formats = require('./formats');
 const backup = require('./backup');
@@ -636,6 +636,10 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 					await host.tap.freighter.advance(id);
 				} catch (err) {
 					if (lib.isOldFormat(err)) return giveUpOld(id, kind, err);
+					if (isOvertaken(err)) {
+						await giveUp(id, 'overtaken');
+						return say('info', `assets: ${kind}-${id} never can be in a block, since an earlier transfer that had been given up is and spent the same units: it was cancelled`);
+					}
 					if (isNotYet(err)) foundOut(id);
 					throw err;
 				}
@@ -653,10 +657,6 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 	 * kept with the row's marker, so that a restart does not begin again.
 	 * Until then, and while the server does not say how high the chain is, the
 	 * refusal stands and the row says what will become of it.
-	 *
-	 * The marker stays after the cancel, and says why there was one, written
-	 * before it: should the transaction turn up on the chain after all, the
-	 * library takes the transfer up again, and its row goes on (refreshTransfer).
 	 */
 	async function giveUpOld(id, kind, refused) {
 		const key = `committed/${id}`;
@@ -670,9 +670,20 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		if (!mark || !tip) throw refused;
 		if (!mark.refusedAt) rows.put(key, { ...mark, refusedAt: tip });
 		if (!mark.refusedAt || tip < mark.refusedAt + formats.GIVE_UP_BLOCKS) throw refused;
-		rows.put(key, { ...mark, oldFormat: true });
-		await host.tap.freighter.cancel(id);
+		await giveUp(id, 'oldFormat');
 		say('info', `assets: ${kind}-${id} was prepared in the older proof format by an earlier version and is not out: it was cancelled, and nothing was spent`);
+	}
+
+	/**
+	 * Cancel a transfer that was sent or was to be. The marker stays and says
+	 * why, written before the cancel: should the transaction be on the chain
+	 * after all, the library takes the transfer up again (its reconcile), and
+	 * the row goes on (refreshTransfer).
+	 */
+	async function giveUp(id, why) {
+		const key = `committed/${id}`;
+		rows.put(key, { ...rows.get(key), gaveUp: why });
+		await host.tap.freighter.cancel(id);
 	}
 
 	/** A transfer the library follows is out: one that is not later on is counted from then. */
@@ -842,17 +853,18 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		// server that takes only the current format never takes its proof.
 		let failure = row.state === 'complete' || row.notice ? null : mem.failures.get(rowId) || null;
 		if (row.state === 'failed') {
-			failure = (rows.get(`committed/${id}`) || {}).oldFormat
-				? formats.notSent()
-				: { code: 'CANCELLED', message: parcel.error ? plainMessage({ message: parcel.error }) : 'This was cancelled before it was sent', retrying: false };
+			const { gaveUp } = rows.get(`committed/${id}`) || {};
+			if (gaveUp === 'oldFormat') failure = formats.notSent();
+			else if (gaveUp === 'overtaken') failure = formats.overtaken(kind);
+			else failure = { code: 'CANCELLED', message: parcel.error ? plainMessage({ message: parcel.error }) : 'This was cancelled before it was sent', retrying: false };
 		}
 		settle(row, failure);
 		commitRow(prev, row);
 		return row;
 	};
 
-	/** Whether a finished row is one that was cancelled for its format, which the library takes up again if it turns up on the chain. */
-	const mayReturn = (row, mark) => row.state === 'failed' && !!mark && !!mark.oldFormat;
+	/** Whether a finished row is one that was given up, which the library takes up again if it turns up on the chain. */
+	const mayReturn = (row, mark) => row.state === 'failed' && !!mark && !!mark.gaveUp;
 
 	/** A transfer of the older proof format in a block that does not take it says so on its row, and one that is not says nothing. */
 	async function noteFormat(row, parcel) {
@@ -1342,11 +1354,19 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 				if (marks.has(b.id) && b.state >= B.Frozen && b.state < B.Finalized) await lock.run(() => host.stepBatch(b.id));
 			}
 			await publishPending();
-			for (const p of await host.tap.stores.parcels.listParcels()) {
-				if (mem.stopped) return;
-				const mark = marks.get(p.id);
-				if (mark && p.state < S.Complete) await lock.run(() => host.stepParcel(p.id, mark.kind));
-			}
+			const stepped = new Set();
+			const stepParcels = async () => {
+				const under = (await host.tap.stores.parcels.listParcels()).filter((p) => marks.has(p.id) && p.state < S.Complete);
+				// One that had been given up comes first: it ends a second one
+				// of the same units.
+				const again = under.filter((p) => (rows.get(`committed/${p.id}`) || {}).gaveUp);
+				for (const p of [...again, ...under.filter((x) => !again.includes(x))]) {
+					if (mem.stopped) return;
+					stepped.add(p.id);
+					await lock.run(() => host.stepParcel(p.id, marks.get(p.id).kind));
+				}
+			};
+			await stepParcels();
 			const receives = await host.tap.stores.receives.listReceives();
 			const active = views.activeReceives(receives, { now: now(), windowMs: cfg.receiveWindowMs, max: cfg.receiveSetMax });
 			mem.watched = new Set(active.map((r) => receiveRowId(r.id)));
@@ -1368,6 +1388,11 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 						if (!isNotYet(err)) say('debug', `assets: a chain check did not finish: ${plainMessage(err)}`);
 					}
 				}
+				// The last of these takes a transfer up again that had been given
+				// up and is out after all. It is stepped now: until its units are
+				// written off as spent, the balance counts them.
+				const back = (await host.tap.stores.parcels.listParcels()).some((p) => marks.has(p.id) && p.state < S.Complete && !stepped.has(p.id));
+				if (back && !mem.stopped) await stepParcels();
 			}
 		}
 		await refreshAll();

@@ -26,7 +26,7 @@ const path = require('path');
 const { ROUTES, routeKey } = require('./routes');
 const { STATES, loadLibrary, createLib, buildAdapter, loadLightning, createLightning } = require('./adapter');
 const { parseConfig } = require('./config');
-const { mapError } = require('./errors');
+const { mapError, isOvertaken } = require('./errors');
 const { memoryStorage, createHostLock } = require('./store');
 const { extensionsAvailable, assetChannelsAvailable } = require('../engine');
 
@@ -119,6 +119,8 @@ test('the installed library knows from which block each chain takes only the cur
 	assert.deepEqual(['mainnet', 'testnet3', 'testnet4', 'regtest'].map(lib.formatHeight), [978493, 5360000, 164500, null]);
 	assert.equal(lib.isOldFormat(new tap.TapError('ERR_VM_SPLIT_TREE_V1_REQUIRED', 'x')), true);
 	for (const code of ['ERR_VM_INVALID_SPLIT_COMMITMENT_PROOF', 'ERR_PROOF_INVALID_TX_MERKLE_PROOF']) assert.equal(lib.isOldFormat(new tap.TapError(code, 'x')), false, code);
+	// A transfer that another one of the same units overtook, by the code the host ends its row for.
+	assert.equal(isOvertaken(new tap.TapError(tap.tapfreighter.TapfreighterErrorCode.ParcelOvertaken, 'x')), true);
 	// What cannot be read says nothing about its format.
 	assert.equal(lib.oldPackets(['00']), false);
 	assert.equal(lib.oldProof(Buffer.from('00', 'hex')), false);

@@ -173,12 +173,22 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 		if ((await tap.chain.currentHeight()) + 1 < opts.formatHeight) return null;
 		return p.state >= 6 && shown(p.signedTx) ? 'out' : 'unsent';
 	};
+	/** The transfer in a block that spent what `p` spends, so that `p` never can be in one. */
+	const overtakenBy = (p) => (p.state > 7 ? undefined : [...parcels.values()].find((x) => x !== p && x.block && heights.has(x.signedTx) && (x.inputs || []).some((r) => (p.inputs || []).includes(r))));
 	const tap = { calls, opts, batches, parcels, receives, records, groups, proofPublisher: null };
 
 	tap.chain = {
 		confirm(txid, height) {
 			heights.set(txid, height);
+			// What spends the same is in no node's pool any more.
+			const it = [...parcels.values()].find((p) => p.signedTx === txid);
+			for (const p of parcels.values()) if (it && p !== it && (p.inputs || []).some((r) => it.inputs.includes(r))) out.delete(p.signedTx);
 			if (wallet && wallet.data.header.height < height) wallet.data.header.height = height;
+		},
+		/** The block of a transaction has left the chain, and the transaction with it. */
+		drop(txid) {
+			heights.delete(txid);
+			out.delete(txid);
 		},
 		/** `old`: the sender's wallet made it in the older proof format. */
 		pay(encoded, txid, { old = false } = {}) {
@@ -333,6 +343,8 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 					if (opts.fundFails) throw tapError('ERR_BEIGNET_FUNDING', 'wallet has no spendable fee input');
 					for (const r of coins) r.reservedBy = p.id;
 					Object.assign(p, { fee: opts.parcelFee, vsize: 250, signedTx: sha256Hex(`tx:${p.id}`), packets: [opts.formatHeight === null ? 'old' : 'new'], inputs: coins, state: 5 });
+				} else if (p.state >= 6 && overtakenBy(p)) {
+					throw Object.assign(tapError('ERR_TAPFREIGHTER_PARCEL_OVERTAKEN', `${parcelId} never can be in a block`), { details: { by: overtakenBy(p).id } });
 				} else if ((await outdated(p)) === 'unsent') {
 					throw tapError(OLD_FORMAT, 'the split tree of this transfer is of the older version');
 				} else if (p.state === 5) {
@@ -352,7 +364,8 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 					p.state = 8;
 				} else if (p.state === 8) {
 					const want = wanted(p, lib);
-					const coins = records.filter((r) => r.reservedBy === p.id);
+					// Whoever holds them now: this transfer is the one in the block.
+					const coins = p.inputs;
 					const total = coins.reduce((sum, r) => sum + BigInt(r.amount), 0n);
 					for (const r of coins) Object.assign(r, { spent: true, reservedBy: undefined });
 					const old = (p.packets || []).includes('old');
@@ -381,8 +394,12 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 		async cancel(parcelId) {
 			log('freighter.cancel', parcelId);
 			const p = await this.getParcel(parcelId);
-			// Past the network's door, only one of the older format that is not out.
-			if (p.state >= 6 && p.state !== 11 && (await outdated(p)) !== 'unsent') throw tapError('ERR_TAPFREIGHTER_NOT_CANCELLABLE', parcelId);
+			// Past the network's door, only one of the older format that is not
+			// out, and one that another transfer overtook. It may be out later.
+			if (p.state >= 6 && p.state !== 11) {
+				if (!overtakenBy(p) && (await outdated(p)) !== 'unsent') throw tapError('ERR_TAPFREIGHTER_NOT_CANCELLABLE', parcelId);
+				p.mayBeOut = true;
+			}
 			p.state = 11;
 			p.updatedAt = now();
 			for (const r of records) if (r.reservedBy === p.id) r.reservedBy = undefined;
@@ -430,14 +447,15 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 		},
 		async reconcile() {
 			log('freighter.reconcile');
-			for (const r of records) if (live(r)) mark(r);
 			// A transfer that was cancelled as not out, and is on the chain after
-			// all, is taken up again with what it spends.
+			// all, is taken up again with what it spends, unless another has that.
 			for (const p of parcels.values()) {
-				if (p.state !== 11 || !(p.packets || []).includes('old') || !shown(p.signedTx)) continue;
-				for (const r of p.inputs) if (!r.spent) r.reservedBy = p.id;
+				if (p.state !== 11 || !p.mayBeOut || !shown(p.signedTx)) continue;
 				p.state = 7;
+				delete p.mayBeOut;
+				if (p.inputs.every(live)) for (const r of p.inputs) r.reservedBy = p.id;
 			}
+			for (const r of records) if (live(r)) mark(r);
 		},
 		async repairProofs() {
 			log('freighter.repairProofs');
