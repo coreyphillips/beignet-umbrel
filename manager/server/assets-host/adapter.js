@@ -876,7 +876,14 @@ const formatOf = (cfg) => (cfg.formatHeight ? { splitTreeActivationHeight: cfg.f
  *     waiting, worded OPENING and never MISSING (views.channelWord).
  * 44. A quote can be refused with ERR_LIGHTNING_TOO_MANY_REQUESTS, as its
  *     own code or as the cause: a peer keeps at most eight live unused
- *     quotes for a wallet. The host says TOO_MANY_QUOTES (429).
+ *     quotes for a wallet. The host says TOO_MANY_QUOTES (429). * 45. The node dials a peer it has a channel with by itself, at its start
+ *     and when a connection breaks, but not after it ended the connection
+ *     over a message it refused. A close of a channel of the older proof
+ *     format is such a message for an updated side while the other is not
+ *     updated. node.getPeerAddress(pubkey) is where this node last dialed
+ *     the peer, { host, port, transport? }, in an earlier run included, and
+ *     undefined for one that only ever connected to it. A dial to a place
+ *     that is being dialed already joins that one.
  */
 
 /**
@@ -1475,6 +1482,16 @@ function createLightning({ entry, storage, cfg, now = null }) {
 		async connect({ pubkey, host, port }) {
 			live();
 			await node.connectPeer(pubkey, host, port);
+		},
+		// Connects again to a peer where this node last dialed it (45).
+		// Resolves false, and dials nothing, for one that only ever connected
+		// to this node.
+		async redial(pubkey) {
+			live();
+			const at = typeof node.getPeerAddress === 'function' ? node.getPeerAddress(pubkey) : undefined;
+			if (!at) return false;
+			await node.connectPeer(pubkey, at.host, at.port, at.transport);
+			return true;
 		},
 		peerSupports: (pubkey) => !!live().peerSupports(unhex(pubkey)),
 		// Why no asset channel can be opened with that peer now, as { code,

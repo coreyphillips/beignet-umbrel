@@ -532,7 +532,9 @@ const fakeInvoice = ({ msat, hash } = {}) =>
  * funding is negotiated and before the peer has signed), engineChannels
  * (channels the node holds that the service does not list, as { channelId,
  * temporaryChannelId }), offlinePeers (the peers that are not connected),
- * peerOffline (no channel's peer is connected), settleKeeps (the reason a
+ * peerOffline (no channel's peer is connected), peerAddress (where the node
+ * dialed its peers before, null for peers that only ever connected to it),
+ * dialed (what happens when a dial gets through), settleKeeps (the reason a
  * funding reservation with no flow is left reserved), rate, priced (whether
  * the peer sets a price), quoteMs, quoteFails, payStatus, payFailure (the
  * text a failed payment's record carries), payFails (a code the payment is
@@ -666,6 +668,8 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 		closeFails: null,
 		recoveryErrors: [],
 		peerOffline: false,
+		peerAddress: { host: 'peer.example.com', port: 9735 },
+		dialed: null,
 		settleKeeps: null,
 		rate: { coefficient: 100_000_000n, scale: 0 },
 		priced: null,
@@ -873,7 +877,10 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 			if (opts.connectGate) await opts.connectGate;
 			if (opts.connectFails) throw new Error('connection refused');
 			dialed.add(pubkey);
+			if (opts.dialed) opts.dialed(pubkey);
 		},
+		// Where it dialed a peer the last time a dial got through, if one ever did.
+		getPeerAddress: () => (opts.peerAddress ? { ...opts.peerAddress } : undefined),
 		// Every peer of a channel, and every peer that was dialed, unless a test says it is away.
 		listPeers() {
 			if (opts.peerOffline) return [];

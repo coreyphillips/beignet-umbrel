@@ -534,7 +534,10 @@ function channelView(c, reg, lookup) {
 		// `closing`, `update`, `close`, `failed`, `forced` or `lost` (formats.js
 		// channelOf), and the block from which the chain takes only the current
 		// format, or null.
-		...(c.old ? { oldFormat: c.old, oldFormatSince: c.oldSince || null } : {})
+		...(c.old ? { oldFormat: c.old, oldFormatSince: c.oldSince || null } : {}),
+		// Only for such a channel, while its peer is needed, away, and was not
+		// reached when this wallet last dialed it, or cannot be dialed.
+		...(c.peerUnreachable ? { peerUnreachable: true } : {})
 	};
 }
 

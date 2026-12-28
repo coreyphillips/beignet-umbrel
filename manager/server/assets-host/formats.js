@@ -104,6 +104,13 @@ function channelOf(host, c, word) {
 const FORCE_LOSES = Object.freeze(['update', 'closing', 'failed', 'lost']);
 const losesUnits = (old) => FORCE_LOSES.includes(old);
 
+/**
+ * Whether the two sides of such a channel have to meet: they do until it is
+ * closed, by both or by force, or the node has given it up.
+ */
+const MET = Object.freeze(['FORCE_CLOSING', 'ERRORED', 'MISSING', ...OVER_WORDS]);
+const needsPeer = (c, word) => !!c.oldFormat && !!c.confirmed && c.state !== 'CLOSED' && !MET.includes(word);
+
 /** Whether the units of a channel in this state are in no balance: no wallet accepts them. */
 const isLost = (old) => old === 'lost' || old === 'forced';
 
@@ -129,8 +136,10 @@ const CHANNEL_WARNINGS = Object.freeze([
 	[
 		'closing',
 		'CHANNEL_CLOSING_OUTDATED',
-		() =>
-			'An asset channel of this wallet is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, one of the two closes by force, and the units of both sides are lost.'
+		(since, unreachable) =>
+			unreachable
+				? 'An asset channel of this wallet is being closed, the close is not finished, and the wallet on the other side is not connected. Update that wallet if it is not updated yet, then start it, or connect to it, before about ten blocks have passed: after that one of the two closes by force, and the units of both sides are lost.'
+				: 'An asset channel of this wallet is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, one of the two closes by force, and the units of both sides are lost.'
 	],
 	[
 		'update',
@@ -152,7 +161,13 @@ const CHANNEL_WARNINGS = Object.freeze([
 ]);
 
 /** The warnings for the channels of a wallet, `list` as the host has it: one for each state there is, whatever the count. */
-const channelWarnings = (host, list) => CHANNEL_WARNINGS.filter(([state]) => list.some((c) => c.old === state)).map(([, code, text]) => ({ code, text: text(sinceOf(host)) }));
+function channelWarnings(host, list) {
+	const since = sinceOf(host);
+	return CHANNEL_WARNINGS.flatMap(([state, code, text]) => {
+		const those = list.filter((c) => c.old === state);
+		return those.length ? [{ code, text: text(since, those.some((c) => c.peerUnreachable)) }] : [];
+	});
+}
 
 /** The warning for units no wallet accepts. */
 const unitsWarning = (since) => ({
@@ -255,6 +270,7 @@ module.exports = {
 	appliesNext,
 	channelOf,
 	losesUnits,
+	needsPeer,
 	isLost,
 	channelWarnings,
 	unitsWarning,

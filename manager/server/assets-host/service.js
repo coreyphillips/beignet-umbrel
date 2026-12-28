@@ -173,6 +173,9 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		paying: new Set(),
 		accepted: new Map(),
 		dropping: new Set(),
+		// The dials to peers of channels in the older proof format, by peer:
+		// when the last was made, whether it runs, and whether it failed.
+		dials: new Map(),
 		// The closed channels whose assets could not be brought back at the
 		// last look, with since when.
 		recovery: new Map(),

@@ -18,6 +18,7 @@
  *   - a channel says what to do, carries nothing, is closed together once the
  *     other side is updated, and is closed by force only for a request that
  *     says it knows what is lost
+ *   - the peer such a channel needs is dialed until the two have met
  *   - a new channel is refused before anything moves with a peer that cannot
  *     have one
  *
@@ -628,6 +629,115 @@ test('a close under way is said first and on its card, also while the peer is aw
 	// Away with no close asked for, it is an open one.
 	h.ln.set(id, { preReestablishState: 'NORMAL' });
 	assert.equal((await h.get('/channels')).channels.find((c) => c.channelId === channel.channelId).oldFormat, 'update');
+});
+
+const dials = (h) => named(h.ln.calls, 'connect');
+/** What the loop does a minute later. */
+async function minutes(h, n = 1) {
+	for (let i = 0; i < n; i += 1) {
+		h.clock.t += 60_000;
+		await h.host.pass();
+	}
+}
+
+test('the two sides of an old channel find each other again: its peer is dialed at the start and then once a minute, for as long as the channel needs it', async () => {
+	const { h: before, asset, id } = await oldChannel({ state: 'SHUTTING_DOWN' });
+	// Its peer is there. From here on the dials are counted.
+	before.ln.calls.length = 0;
+	await minutes(before, 2);
+	assert.deepEqual(dials(before), []);
+	before.ln.opts.offlinePeers = [PEER.pubkey];
+	const h = await update(before);
+	assert.deepEqual(dials(h), [['connect', { pubkey: PEER.pubkey, host: PEER.host, port: PEER.port }]]);
+	// More passes in the same minute, a block among them, dial no second time.
+	await h.host.pass();
+	await mine(h);
+	assert.equal(dials(h).length, 1);
+	await minutes(h, 3);
+	assert.equal(dials(h).length, 4);
+	// It is there: nothing to dial. It ends the connection, as one that is
+	// not updated does each time: it is dialed again.
+	h.ln.opts.offlinePeers = [];
+	await minutes(h, 3);
+	assert.equal(dials(h).length, 4);
+	h.ln.opts.offlinePeers = [PEER.pubkey];
+	await minutes(h);
+	assert.equal(dials(h).length, 5);
+	// The same while no close was asked for.
+	h.ln.set(id, { state: 'NORMAL' });
+	await minutes(h);
+	assert.equal(dials(h).length, 6);
+	// A peer whose channel is of the current format is the node's to dial.
+	const other = `03${'cd'.repeat(32)}`;
+	h.ln.inbound({ assetId: asset.assetId, amount: 100n, peerPubkey: other });
+	h.ln.opts.offlinePeers = [PEER.pubkey, other];
+	await minutes(h);
+	assert.deepEqual(dials(h).slice(6).map(([, to]) => to.pubkey), [PEER.pubkey]);
+	// Nor is one dialed whose channel no longer needs it.
+	for (const fields of [{ state: 'ERRORED' }, { state: 'FORCE_CLOSED', recovery: 'pending' }, { state: 'CLOSED', recovery: 'pending' }, { state: 'CLOSED', recovery: 'complete' }]) {
+		h.ln.set(id, fields);
+		await minutes(h, 2);
+		assert.equal(dials(h).length, 7, fields.state);
+	}
+});
+
+test('a dial that takes long holds nothing up and is not made twice, and one under way ends with the host', async () => {
+	const { h: before } = await oldChannel({ state: 'SHUTTING_DOWN' });
+	before.ln.calls.length = 0;
+	let go;
+	Object.assign(before.ln.opts, { offlinePeers: [PEER.pubkey], connectGate: new Promise((resolve) => (go = resolve)) });
+	const h = await update(before);
+	assert.equal((await h.get('/status')).phase, 'ready');
+	await minutes(h, 3);
+	assert.equal(dials(h).length, 1);
+	go();
+	h.ln.opts.connectGate = null;
+	await new Promise((resolve) => setImmediate(resolve));
+	await minutes(h);
+	assert.equal(dials(h).length, 2);
+	h.host.shutdown();
+	await minutes(h);
+	assert.equal(dials(h).length, 2);
+});
+
+test('a close under way whose peer cannot be connected to says that, until the peer is back', async () => {
+	const GENERAL =
+		'An asset channel of this wallet is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, one of the two closes by force, and the units of both sides are lost.';
+	const AWAY =
+		'An asset channel of this wallet is being closed, the close is not finished, and the wallet on the other side is not connected. Update that wallet if it is not updated yet, then start it, or connect to it, before about ten blocks have passed: after that one of the two closes by force, and the units of both sides are lost.';
+	const { h, id } = await oldChannel({ state: 'SHUTTING_DOWN' });
+	h.ln.calls.length = 0;
+	const says = async () => {
+		const status = await h.get('/status');
+		assert.deepEqual(codesOf(status.lightning.warnings), ['CHANNEL_CLOSING_OUTDATED']);
+		return [status.lightning.warnings[0].text, (await h.get('/channels')).channels[0].peerUnreachable];
+	};
+	assert.deepEqual(await says(), [GENERAL, undefined]);
+	// It only ever connected to this wallet, so there is nowhere to dial.
+	Object.assign(h.ln.opts, { offlinePeers: [PEER.pubkey], peerAddress: null });
+	h.events.length = 0;
+	await minutes(h);
+	assert.deepEqual([dials(h), await says()], [[], [AWAY, true]]);
+	assert.ok(h.events.some(([name, data]) => name === 'status' && data.lightning.warnings[0].text === AWAY), 'the dashboard is told');
+	// It is dialed where it was, and nobody answers there.
+	Object.assign(h.ln.opts, { peerAddress: { host: PEER.host, port: PEER.port }, connectFails: true });
+	await minutes(h);
+	assert.deepEqual([dials(h).length, await says()], [1, [AWAY, true]]);
+	// One that answers and ends the connection again is there, and not updated.
+	h.ln.opts.connectFails = false;
+	await minutes(h);
+	assert.deepEqual([dials(h).length, await says()], [2, [GENERAL, undefined]]);
+	h.ln.opts.connectFails = true;
+	await minutes(h);
+	assert.deepEqual(await says(), [AWAY, true]);
+	h.ln.opts.offlinePeers = [];
+	assert.deepEqual(await says(), [GENERAL, undefined]);
+	// An open channel says what to do first, whoever is connected.
+	h.ln.set(id, { state: 'NORMAL' });
+	h.ln.opts.offlinePeers = [PEER.pubkey];
+	await minutes(h);
+	assert.deepEqual(codesOf((await h.get('/status')).lightning.warnings), ['CHANNEL_OUTDATED']);
+	assert.equal((await h.get('/channels')).channels[0].peerUnreachable, true);
 });
 
 test('a failed one says that only a force close is left, and what it costs', async () => {

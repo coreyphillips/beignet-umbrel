@@ -176,6 +176,9 @@ const PEER_AWAY = 'ERR_BEIGNET_LN_PEER_OFFLINE';
 // What the library says when the channel a payment would go over was still
 // reconnecting at the end of its wait for it.
 const SETTLING = 'ERR_BEIGNET_LN_CHANNEL_SETTLING';
+// The peer of a channel in the older proof format is dialed at every full
+// turn of the loop, which comes once a minute, and not at those in between.
+const REDIAL_MS = 50 * 1000;
 const CLOSED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 // The phases of an open that came to nothing. They say so only of an open
 // that signed nothing: a signed funding transaction is a channel in being.
@@ -381,6 +384,8 @@ function channelList(host) {
 		const old = said === 'opening' && note.reclaim ? null : said;
 		// Its peer is there, and the two have agreed where the channel stands.
 		const peerConnected = connected(c.peerPubkey) && c.state !== 'AWAITING_REESTABLISH';
+		// The peer such a channel still needs is away: see redial.
+		const seeksPeer = formats.needsPeer(c, word) && !connected(c.peerPubkey);
 		// A channel the node holds, with no close asked for: all a payment
 		// needs of it but its peer. Only with the peer there does it carry one.
 		const steady = word === 'NORMAL' && c.engine === 'held' && c.recovery === 'none' && !c.oldFormat;
@@ -437,6 +442,8 @@ function channelList(host) {
 			outdated: !!c.oldFormat,
 			old,
 			oldSince: old ? formats.sinceOf(host) : null,
+			seeksPeer,
+			peerUnreachable: seeksPeer && (host.mem.dials.get(c.peerPubkey) || {}).failed === true,
 			fundingTxid: c.fundingTxid || null,
 			reclaimable: !!c.initiator && !!c.fundingTxid && !!c.fundingReservation && !c.confirmed && !isOver(word),
 			reclaimTxid: note.reclaim ? note.reclaim.txid : null,
@@ -2737,6 +2744,38 @@ async function settleReservations(host, { block = false } = {}) {
 }
 
 /**
+ * Connect again to the peers of channels from before the current proof
+ * format. While only one side is updated it refuses a close the other sends,
+ * and its node, having ended the connection over that, does not dial again
+ * (adapter.js, 45). The two have to meet once both are updated, and soon: a
+ * close that is not finished after about ten blocks is made by force.
+ *
+ * Nothing waits for a dial, which can take as long as a proxy lets it.
+ */
+function redial(host) {
+	const { mem } = host;
+	for (const pubkey of new Set(channelList(host).filter((c) => c.seeksPeer).map((c) => c.peerPubkey))) {
+		const last = mem.dials.get(pubkey);
+		if (last && (last.running || host.now() - last.at < REDIAL_MS)) continue;
+		const dial = { at: host.now(), running: true, failed: !!last && last.failed };
+		mem.dials.set(pubkey, dial);
+		host.lock.outside(async () => {
+			let why = null;
+			try {
+				if (!(await host.ln.redial(pubkey))) why = 'it only ever connected to this wallet, so there is no address to dial';
+			} catch (err) {
+				why = plainMessage(err);
+			}
+			dial.running = false;
+			if (mem.stopped || dial.failed === (why !== null)) return;
+			dial.failed = why !== null;
+			if (why) host.say('warn', `assets: the peer of a channel from before the current proof format could not be connected to: ${why}`);
+			host.emitStatus();
+		});
+	}
+}
+
+/**
  * The Lightning part of a pass of the loop. Nothing here runs under the
  * host's lock, and each step is one look: the library is told to carry on
  * what it has, and the rows are brought up to what the node says.
@@ -2779,6 +2818,7 @@ async function pass(host, { block = false } = {}) {
 	}
 	await quietly('a Lightning payment could not be settled', () => settleRows(host));
 	await quietly('the asset channels could not be read', () => noteChannels(host));
+	await quietly('the peers of older channels could not be connected to', async () => redial(host));
 	// The fee budget for channel fees: said for as long as a pass, or
 	// anything the library reported since the pass before, met it used up.
 	const out = host.mem.feeBudgetMet === true;

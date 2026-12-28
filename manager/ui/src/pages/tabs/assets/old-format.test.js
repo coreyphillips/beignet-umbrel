@@ -143,6 +143,30 @@ test('a channel with all its units on one side closes as any other, and a force 
 	}
 });
 
+test('a close under way says to update the other side, and that it has to be started where the wallet cannot connect to it', async () => {
+	const under = { state: 'SHUTTING_DOWN', oldFormat: 'closing', oldFormatSince: SINCE, sendable: '0', receivable: '0' };
+	const loses = 'one of the two closes by force, and the units of both sides are lost.';
+	for (const [change, text] of [
+		[
+			{ peerConnected: false },
+			`This channel is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, ${loses}`
+		],
+		[
+			{ peerConnected: false, peerUnreachable: true },
+			`This channel is being closed, the close is not finished, and the wallet on the other side is not connected. Update that wallet if it is not updated yet, then start it, or connect to it under Peers, before about ten blocks have passed: after that ${loses}`
+		]
+	]) {
+		const r = await channels({ change: { ...under, ...change } });
+		try {
+			const note = r.test('asset-channel-old');
+			assert.deepEqual([note.getAttribute('data-old'), note.className.includes('error-note')], ['closing', true]);
+			assert.deepEqual([...note.querySelectorAll('p')].map(words), [text]);
+		} finally {
+			await r.unmount();
+		}
+	}
+});
+
 test('a channel opened after the block, a failed one and one closing by force say what is lost and what is not', async () => {
 	const lost = await channels({ change: { oldFormat: 'lost', oldFormatSince: SINCE } });
 	try {

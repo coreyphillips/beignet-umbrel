@@ -124,11 +124,13 @@ const OLD_CHANNEL = {
 			'This channel is still being opened in the older proof format, which the network no longer takes: once its funding transaction is in a block, the units in it are lost. Take the funding back now, then open the channel again.'
 		]
 	}),
-	closing: () => ({
+	closing: (after, unreachable) => ({
 		tone: 'error',
 		loses: true,
 		text: [
-			'This channel is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, one of the two closes by force, and the units of both sides are lost.'
+			unreachable
+				? 'This channel is being closed, the close is not finished, and the wallet on the other side is not connected. Update that wallet if it is not updated yet, then start it, or connect to it under Peers, before about ten blocks have passed: after that one of the two closes by force, and the units of both sides are lost.'
+				: 'This channel is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, one of the two closes by force, and the units of both sides are lost.'
 		]
 	}),
 	update: () => ({
@@ -178,7 +180,7 @@ export function oldChannel(channel) {
 	if (typeof state !== 'string' || !Object.hasOwn(OLD_CHANNEL, state)) return null;
 	const since = channel.oldFormatSince;
 	const after = Number.isInteger(since) && since > 0 ? `after block ${since.toLocaleString('en-US')} ` : '';
-	return { loses: false, ...OLD_CHANNEL[state](after), state };
+	return { loses: false, ...OLD_CHANNEL[state](after, channel.peerUnreachable === true), state };
 }
 
 /** Whether both sides of a channel hold units. */

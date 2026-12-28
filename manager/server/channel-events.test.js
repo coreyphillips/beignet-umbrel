@@ -92,6 +92,26 @@ test('peer warnings, the all-zero channel id and refused HTLC adds stay out of t
 	);
 });
 
+test('an error a channel repeats is recorded once, until something else happened to it', (t) => {
+	const log = new ChannelEventLog(tmpdir(t));
+	const CH = 'e1'.repeat(32);
+	const OTHER = 'e2'.repeat(32);
+	const error = (message, channelId = CH) => log.record('node:error', { channelId, code: 'CHANNEL_ERROR', message });
+	assert.ok(error('close refused'));
+	assert.equal(error('close refused'), null);
+	// Another channel's error is its own, and does not come in between.
+	assert.ok(error('close refused', OTHER));
+	assert.equal(error('close refused'), null);
+	assert.ok(error('another'));
+	assert.ok(error('close refused'));
+	log.record('channel:pending-close', { channelId: CH });
+	assert.ok(error('close refused'));
+	assert.deepEqual(
+		log.list({ channelId: CH }).map((e) => e.message || e.event),
+		['close refused', 'another', 'close refused', 'channel:pending-close', 'close refused']
+	);
+});
+
 test('history survives a new instance, i.e. a manager restart', (t) => {
 	const dir = tmpdir(t);
 	const first = new ChannelEventLog(dir);
