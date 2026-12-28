@@ -227,6 +227,10 @@ function assetsEnv(rec, { available, modulesDir, hostModule = HOST_MODULE, mode,
 		out.BEIGNET_ASSETS_ALLOW_PRIVATE = 'true';
 		const local = publicUniverseServers('regtest', env).find((s) => s.ca);
 		if (local) out.BEIGNET_ASSETS_CA_FILE = local.ca;
+		// A regtest chain has no block of its own from which it takes only the
+		// current proof format. A test names one. The public chains have
+		// theirs in the library, which no setting changes.
+		if (env.BEIGNET_ASSETS_SPLIT_TREE_HEIGHT) out.BEIGNET_ASSETS_SPLIT_TREE_HEIGHT = env.BEIGNET_ASSETS_SPLIT_TREE_HEIGHT;
 	}
 	// Operator-level fee ceilings pass through; the host has its own defaults.
 	for (const name of ['BEIGNET_ASSETS_MAX_FEE_RATE', 'BEIGNET_ASSETS_MAX_FEE_SATS']) {

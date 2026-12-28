@@ -7,7 +7,7 @@
  * conditions can both be pinned by tests.
  */
 import { cmpUnits, decimalsOf, fmtAsset, fmtUnits, isZero, unitOf } from './asset-amount.js';
-import { amountOf, canRebroadcast, invoiceLost, isFailed, isPending, namesOf, stuckNote } from './asset-progress.js';
+import { amountOf, canRebroadcast, invoiceLost, isFailed, isPending, namesOf, notAccepted, stuckNote } from './asset-progress.js';
 import { timeAgo } from './backup.js';
 import { fmtSats, fmtSatsAgain, shortId } from './format.js';
 
@@ -166,15 +166,20 @@ export function lightningHeld(status) {
 }
 
 // A warning that is a wait or a thing said, not a loss: shown blue.
-const CHANNEL_NOTES = new Set(['RECOVERY_STUCK', 'FEE_BUDGET_EXHAUSTED', 'FEE_COINS_UNAVAILABLE']);
+const CHANNEL_NOTES = new Set(['RECOVERY_STUCK', 'FEE_BUDGET_EXHAUSTED', 'FEE_COINS_UNAVAILABLE', 'CHANNEL_OUTDATED_ONE_SIDE']);
+// One that has to be acted on within some blocks: said before everything else.
+const CHANNEL_URGENT = new Set(['CHANNEL_OPENING_OUTDATED', 'CHANNEL_CLOSING_OUTDATED']);
+
+const warningsIn = (list, notes = CHANNEL_NOTES) =>
+	(Array.isArray(list) ? list : [])
+		.filter((w) => w && typeof w.text === 'string' && w.text.trim())
+		.map((w) => ({ code: String(w.code || 'CHANNEL_WARNING'), tone: notes.has(w.code) ? 'info' : 'error', text: w.text.trim() }));
 
 export function channelWarnings(status) {
 	const ln = status && status.lightning;
 	if (!ln) return [];
-	const said = Array.isArray(ln.warnings) ? ln.warnings.filter((w) => w && typeof w.text === 'string' && w.text.trim()) : [];
-	if (said.length > 0) {
-		return said.map((w) => ({ code: String(w.code || 'CHANNEL_WARNING'), tone: CHANNEL_NOTES.has(w.code) ? 'info' : 'error', text: w.text.trim() }));
-	}
+	const said = warningsIn(ln.warnings);
+	if (said.length > 0) return said;
 	return typeof ln.warning === 'string' && ln.warning.trim() ? [{ code: 'CHANNEL_WARNING', tone: 'error', text: ln.warning.trim() }] : [];
 }
 
@@ -189,6 +194,12 @@ export function assetWarnings({ status, rec, info, health, btc, holdings, rows, 
 	const host = status.proofServer?.host || 'the proof server';
 	const holds = (holdings || []).length > 0 || !!status.holdsAssets;
 	const active = (rows || []).filter(isPending);
+	const ofChannels = channelWarnings(status);
+	const say = (w) => out.push({ code: w.code, tone: w.tone, parts: [w.text] });
+
+	ofChannels.filter((w) => CHANNEL_URGENT.has(w.code)).forEach(say);
+	// What the host says of the units it holds: some that no wallet accepts.
+	warningsIn(status.warnings).forEach(say);
 
 	if (status.proofServer && status.proofServer.reachable === false) {
 		out.push({
@@ -228,7 +239,7 @@ export function assetWarnings({ status, rec, info, health, btc, holdings, rows, 
 
 	// What is wrong with an asset channel is said here too: the assets in it
 	// are part of what this tab counts.
-	for (const w of channelWarnings(status)) out.push({ code: w.code, tone: w.tone, parts: [w.text] });
+	ofChannels.filter((w) => !CHANNEL_URGENT.has(w.code)).forEach(say);
 	// A node that does not offer asset channels: nothing new can be opened,
 	// invoiced or paid over them, in the host's own sentence.
 	const held = lightningHeld(status);
@@ -395,6 +406,42 @@ export function proofServersFor(config, network, chain = null) {
 		}));
 }
 
+/* ------------------------------------------------ units no wallet accepts */
+
+/** The host's sentence for an amount that needs units it cannot move yet (assets-host/formats.js). */
+export const HELD_BACK = 'That much cannot be sent yet: a part of the balance shares an output with units no wallet accepts.';
+
+const unitsIn = (value) => (typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : 0n);
+
+/** What of an asset's on-chain balance can be moved now: all of it, but for units that share an output with ones no wallet accepts. */
+export function movableOf(asset) {
+	const onchain = unitsIn(asset?.balance?.onchain);
+	const back = unitsIn(asset?.heldBack);
+	return (back < onchain ? onchain - back : 0n).toString();
+}
+
+/**
+ * What stands beside an asset's balance about units that were moved in the
+ * older proof format, which no wallet accepts from a block on (`refused`):
+ * { short, text }, a few words for a list and the sentence for the asset's
+ * own page. Null when there are none. They are in no figure of the balance.
+ */
+export function refusedNote(asset) {
+	const refused = asset?.refused;
+	if (unitsIn(refused?.amount) === 0n) return null;
+	const since = Number.isInteger(refused.since) && refused.since > 0 ? refused.since.toLocaleString('en-US') : null;
+	const when = since ? ` after block ${since}` : '';
+	const why = `it was moved${when} in the older proof format, which no wallet accepts ${since ? 'from that block on' : 'any more'}`;
+	if (asset.type === 'collectible') return { short: 'no wallet accepts it', text: `This cannot be sent and is not counted here: ${why}.` };
+	return { short: `${fmtUnits(refused.amount, decimalsOf(asset))} no wallet accepts`, text: `${fmtAsset(refused.amount, asset)} more cannot be sent and is not counted here: ${why}.` };
+}
+
+/** What the asset's own page says of units that cannot be moved yet, or null. */
+export function heldBackNote(asset) {
+	if (unitsIn(asset?.heldBack) === 0n) return null;
+	return `${fmtAsset(asset.heldBack, asset)} of this cannot be sent yet, because it shares an output with units no wallet accepts.`;
+}
+
 /* ------------------------------------------------------------ send refusal */
 
 /**
@@ -426,6 +473,9 @@ export function sendRefusal({ decoded, holdings, error } = {}) {
 		};
 	}
 	const onchain = held.balance?.onchain ?? '0';
+	if (cmpUnits(decoded.amount, onchain) <= 0 && cmpUnits(decoded.amount, movableOf(held)) > 0) {
+		return { code: 'HELD_BACK', text: HELD_BACK };
+	}
 	if (cmpUnits(decoded.amount, onchain) > 0) {
 		const inChannels = held.balance?.channelLocal;
 		const channelNote =
@@ -451,6 +501,7 @@ export function sendRefusal({ decoded, holdings, error } = {}) {
 			return { code: 'INSUFFICIENT_SATS', text: `${needs}${has}. Deposit bitcoin on the Receive tab first.` };
 		}
 		if (error.code === 'INSUFFICIENT_ASSET_BALANCE') {
+			if (error.details?.heldBack && error.message) return { code: 'HELD_BACK', text: sentence(error.message) };
 			return {
 				code: 'INSUFFICIENT_ASSET',
 				text: `This address asks for ${fmtAsset(decoded.amount, held)}, which is more than this wallet can send on-chain right now. Ask for an address for a smaller amount.`
@@ -533,6 +584,11 @@ export function describeAssetEvent(name, data) {
 	const done = row.state === 'complete';
 	if (!done && !failed) return null;
 	const what = amountOf(row);
+	// Over, and not what it was meant to be: the row says why.
+	if (done && notAccepted(row) && (name === 'assets:receive' || name === 'assets:transfer')) {
+		const moved = row.kind === 'burn' ? `Burned ${what}: no wallet accepts what it left` : `${row.kind === 'send' ? 'Sent' : 'Received'} ${what}, which no wallet accepts`;
+		return { text: `${moved}. Its details say why.`, tone: 'error', duration: 12000 };
+	}
 	switch (name) {
 		case 'assets:mint':
 			if (failed) return { text: `Minting ${namesOf(row)} failed${reason}`, tone: 'error', duration: 9000 };

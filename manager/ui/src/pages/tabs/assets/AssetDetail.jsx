@@ -4,7 +4,7 @@ import { AnimatedAssetAmount, AssetAmount } from '../../../components/AssetAmoun
 import { Badge, Button, Card, CopyText, DetailRow, Empty, ErrorNote, ExplorerLink, Skeleton } from '../../../components/ui.jsx';
 import { useAssetDetail } from '../../../hooks/useAssets.js';
 import { decimalsOf, fmtUnits, isZero, toUnits } from '../../../lib/asset-amount.js';
-import { describeSupply, describeType, fullName } from '../../../lib/assets.js';
+import { describeSupply, describeType, fullName, heldBackNote, movableOf, refusedNote } from '../../../lib/assets.js';
 import { kindWord, proofUnpublished } from '../../../lib/asset-progress.js';
 import { txUrl } from '../../../lib/explorer.js';
 import { fmtDate, fmtSats, shortId } from '../../../lib/format.js';
@@ -155,8 +155,10 @@ export default function AssetDetail({ api, assetKey, tick, rows, network, host, 
 
 	const collectible = asset.type === 'collectible';
 	const b = asset.balance;
-	const canBurn = !isZero(b.onchain);
+	const canBurn = !isZero(movableOf(asset));
 	const inChannels = !isZero(b.channelLocal);
+	const refused = refusedNote(asset);
+	const heldBack = heldBackNote(asset);
 
 	return (
 		<div data-testid="asset-detail" data-key={asset.key}>
@@ -182,6 +184,16 @@ export default function AssetDetail({ api, assetKey, tick, rows, network, host, 
 					{!collectible && inChannels && (
 						<div className="wallet-meta">
 							{fmtUnits(b.onchain, decimalsOf(asset))} on-chain · {fmtUnits(b.channelLocal, decimalsOf(asset))} in channels
+						</div>
+					)}
+					{refused && (
+						<div className="error-note" role="note" data-testid="asset-refused">
+							{refused.text}
+						</div>
+					)}
+					{heldBack && (
+						<div className="info-note" role="note" data-testid="asset-held-back">
+							{heldBack}
 						</div>
 					)}
 					<div className="field-hint">
@@ -212,7 +224,7 @@ export default function AssetDetail({ api, assetKey, tick, rows, network, host, 
 						<Button
 							variant="danger"
 							disabled={!canBurn}
-							title={canBurn ? undefined : 'There is nothing on-chain to burn'}
+							title={canBurn ? undefined : isZero(b.onchain) ? 'There is nothing on-chain to burn' : 'What is on-chain cannot be moved yet'}
 							data-testid="asset-action-burn"
 							onClick={(e) => setBurning({ x: e.clientX, y: e.clientY })}
 						>

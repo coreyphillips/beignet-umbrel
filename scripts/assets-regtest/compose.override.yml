@@ -1,18 +1,21 @@
-# Laid over ts-tap's docker/compose.yml by stack.sh. tapd is built from
-# ts-tap's pinned commit, which takes a while: when that repository's own
-# regtest run has already built the image, it is reused as it is.
+# Laid over ts-tap's docker/compose.yml by stack.sh. tapd is the image Lightning
+# Labs publish, v0.8.9 or later, in the place of the one ts-tap builds: the
+# scenarios want its rules of today, which are two flags of that release.
 #
-# The command is ts-tap's own with one flag added. A stock regtest tapd
-# applies the proof rules of before v0.8.5 for ever, which no public network
-# does any more. --proofactivationheight=1 puts today's rules in force from
-# the first block (transition proofs of version 1, with the root locator and
-# the proofs of what was spent), so a proof this stack's tapd accepts is one
-# that the rules of mainnet, testnet3 and testnet4 accept. A list replaces
-# the one it is laid over, so every flag is restated: keep it in step with
-# ts-tap's compose file.
+# A stock regtest tapd applies neither of the two changes to the proof rules
+# that the public networks have made since v0.8.5, for ever. With the flags it
+# does, from the block each names. --proofactivationheight=1 is the first
+# (transition proofs of version 1, with the root locator and the proofs of
+# what was spent) and --splittreeactivationheight the second (the split trees
+# that mainnet takes from block 978,493 on). So a proof this stack's tapd
+# accepts is one that the rules of mainnet, testnet3 and testnet4 accept.
+# stack.sh hands the second height to the wallets too; 0 leaves it out on both
+# sides. A list replaces the one it is laid over, so every flag is restated:
+# keep it in step with ts-tap's compose file.
 services:
   tapd:
-    image: ${ASSETS_TAPD_IMAGE:-ts-tap-regtest-tapd:latest}
+    build: !reset null
+    image: ${ASSETS_TAPD_IMAGE:-lightninglabs/taproot-assets:v0.8.9@sha256:754433ec571aaa288e119c9a6a1895f1367a0369929a3f4fbb91ab10fb2782eb}
     command:
       - --network=regtest
       - --lnd.host=lnd:10009
@@ -26,3 +29,8 @@ services:
       - --universe.public-access=rw
       - --universe.no-default-federation
       - --proofactivationheight=1
+      - --splittreeactivationheight=${ASSETS_SPLIT_TREE_HEIGHT:-1}
+    environment:
+      # From v0.9 on tapd checks the certificate of a proof server. Here that
+      # server is this tapd itself, with a certificate it signed itself.
+      SSL_CERT_FILE: /root/.tapd/tls.cert

@@ -1,20 +1,20 @@
 {
 	"repository": "https://github.com/coreyphillips/ts-tap",
-	"commit": "b7e78b8df9e07126adcd66d24465394e81edff7f",
-	"sourceDateEpoch": 1798407991,
+	"commit": "c986d54331f81318f37c2307111f8ffa3178e822",
+	"sourceDateEpoch": 1798430384,
 	"engine": ">=0.45.1 <0.48.0",
 	"packages": [
 		{
 			"name": "ts-tap",
 			"version": "0.0.1",
-			"file": "ts-tap-0.0.1-gb7e78b8df9e0.tgz",
-			"sha256": "9bb56563e4b63479472da4d4bf960e404734b5c9d55a166aefdb3298b19992e4"
+			"file": "ts-tap-0.0.1-gc986d54331f8.tgz",
+			"sha256": "e19f0ff7f4dde7be512dcace17e98fccf995d41836f29d354bb13d3d6e8d2c88"
 		},
 		{
 			"name": "@ts-tap/beignet",
 			"version": "0.0.1",
-			"file": "ts-tap-beignet-0.0.1-gb7e78b8df9e0.tgz",
-			"sha256": "1bdf47c1125a2f95419c3eefeff6b25f0d3aaa707939476caeebc6a86433d2c3"
+			"file": "ts-tap-beignet-0.0.1-gc986d54331f8.tgz",
+			"sha256": "08b0c8d4e4d4ad6616bd77a3c092bb8d845a5a01a333dca699600b3ec43553b5"
 		}
 	]
 }

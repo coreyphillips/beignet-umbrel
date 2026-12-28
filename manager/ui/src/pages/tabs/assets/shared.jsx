@@ -4,7 +4,21 @@ import { AssetAmount } from '../../../components/AssetAmount.jsx';
 import { Badge, ConfirmationMeter, CopyText, DetailRow, ExplorerLink, Modal, Timeline } from '../../../components/ui.jsx';
 import { usePoll } from '../../../hooks/usePoll.js';
 import { LIMITS } from '../../../lib/assets.js';
-import { handedOver, headline, kindWord, namesOf, noticeOf, proofUnpublished, railOf, statusOf, stepsOf, timelineLabel, unwatched } from '../../../lib/asset-progress.js';
+import {
+	handedOver,
+	headline,
+	kindWord,
+	namesOf,
+	notAccepted,
+	noticeOf,
+	proofUnpublished,
+	railOf,
+	refusedReceipt,
+	statusOf,
+	stepsOf,
+	timelineLabel,
+	unwatched
+} from '../../../lib/asset-progress.js';
 import { txUrl } from '../../../lib/explorer.js';
 import { fmtDate, fmtSats, shortId } from '../../../lib/format.js';
 
@@ -116,13 +130,14 @@ export function RowTimeline({ row, network, host, compact = false, testId }) {
 /**
  * What the wallet says of a payment whose end it cannot vouch for
  * (noticeOf): its own sentence, as something said and not something
- * blocked, with its code for a test to find.
+ * blocked, with its code for a test to find. One that says that no wallet
+ * accepts what was moved is a loss, and is said in red.
  */
 export function RowNotice({ row, testId = 'asset-row-notice' }) {
 	const notice = noticeOf(row);
 	if (!notice) return null;
 	return (
-		<div className="info-note" role="status" data-testid={testId} data-code={notice.code}>
+		<div className={notAccepted(row) ? 'error-note' : 'info-note'} role={notAccepted(row) ? 'note' : 'status'} data-testid={testId} data-code={notice.code}>
 			{notice.message}
 		</div>
 	);
@@ -315,6 +330,15 @@ export function useRowDetail() {
  * offers the only thing there is to do about it.
  */
 export function ProofLateNote({ row, host, onRetry, busy }) {
+	// Its proof is of no use to anyone: the wallet's own notice says so.
+	if (notAccepted(row)) return null;
+	if (refusedReceipt(row)) {
+		return (
+			<div className="error-note" role="alert" data-testid="asset-proof-old-format">
+				{row.failure.message}
+			</div>
+		);
+	}
 	if (proofUnpublished(row)) return <ProofUnpublishedNote row={row} host={host} onRetry={onRetry} busy={busy} />;
 	if (handedOver(row)) return <ProofHandedOverNote row={row} host={host} />;
 	if (row && row.failure && row.kind === 'send' && row.state === 'proofs' && !row.failed) {

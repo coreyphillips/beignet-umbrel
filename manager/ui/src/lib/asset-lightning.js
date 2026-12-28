@@ -109,6 +109,122 @@ export const canReclaim = (channel) => !!channel && channel.reclaimable === true
 /** Whether a transaction that takes the funding back has already been sent. */
 export const reclaimSent = (channel) => !!channel && typeof channel.reclaimTxid === 'string' && channel.reclaimTxid !== '';
 
+/* ------------------------------------------------ the older proof format */
+
+const ONE_OUTPUT = 'it comes back in one output with those units, which this app cannot spend yet';
+
+// How a channel opened in the older proof format stands (`oldFormat` on its
+// row), as its card says it. The host has the rule (assets-host/formats.js
+// channelOf); here are the words. In `loses` a force close leaves units that
+// no wallet accepts.
+const OLD_CHANNEL = {
+	opening: () => ({
+		tone: 'error',
+		text: [
+			'This channel is still being opened in the older proof format, which the network no longer takes: once its funding transaction is in a block, the units in it are lost. Take the funding back now, then open the channel again.'
+		]
+	}),
+	closing: (after, unreachable) => ({
+		tone: 'error',
+		loses: true,
+		text: [
+			unreachable
+				? 'This channel is being closed, the close is not finished, and the wallet on the other side is not connected. Update that wallet if it is not updated yet, then start it, or connect to it under Peers, before about ten blocks have passed: after that one of the two closes by force, and the units of both sides are lost.'
+				: 'This channel is being closed, and the close is not finished. Update the wallet on the other side now and keep both running until it is done: if that takes longer than about ten blocks, one of the two closes by force, and the units of both sides are lost.'
+		]
+	}),
+	update: () => ({
+		tone: 'error',
+		loses: true,
+		text: [
+			'This channel was opened before the current proof format, so nothing is sent or received over it any more. Update the wallet on the other side now, then close the channel together: each side gets its units back. Do not wait: if the other side has asked for the close, its wallet closes by force after about ten blocks, and the units of both sides are lost.',
+			'Do not force close it: the units of both sides would be lost. The other side must not ask for the close before it is updated. A wallet also closes by force when the other side has been away for about two weeks.'
+		]
+	}),
+	close: () => ({
+		tone: 'info',
+		text: [
+			'This channel was opened before the current proof format, so nothing is sent or received over it any more. Close it together with its peer, then open a new one.'
+		]
+	}),
+	lost: (after) => ({
+		tone: 'error',
+		loses: true,
+		text: [
+			`This channel was opened ${after}in the older proof format, so no wallet accepts the units in it, however it closes. Its bitcoin is not lost. Update the other side, then close the channel together to get it back.`,
+			'Do not force close it: your bitcoin in it would come back in one output with those units, which this app cannot spend yet.'
+		]
+	}),
+	failed: () => ({
+		tone: 'error',
+		loses: true,
+		text: [
+			`This channel has failed and can no longer be closed together with its peer. A force close loses the units in it. Your bitcoin is not lost, but ${ONE_OUTPUT}.`
+		]
+	}),
+	forced: () => ({
+		tone: 'error',
+		text: [
+			`This channel is being closed by force, and the units in it are lost for both sides. Your bitcoin is not lost: ${ONE_OUTPUT}.`
+		]
+	})
+};
+
+/**
+ * What the wallet says of a channel opened in the older proof format, which
+ * carries nothing any more: { state, tone, text, loses }, `text` as
+ * paragraphs. Null for every other channel.
+ */
+export function oldChannel(channel) {
+	const state = channel && channel.oldFormat;
+	if (typeof state !== 'string' || !Object.hasOwn(OLD_CHANNEL, state)) return null;
+	const since = channel.oldFormatSince;
+	const after = Number.isInteger(since) && since > 0 ? `after block ${since.toLocaleString('en-US')} ` : '';
+	return { loses: false, ...OLD_CHANNEL[state](after, channel.peerUnreachable === true), state };
+}
+
+/** Whether both sides of a channel hold units. */
+const bothHold = (channel) => (toUnits(channel.localBalance) ?? 0n) > 0n && (toUnits(channel.remoteBalance) ?? 0n) > 0n;
+
+/**
+ * What the close dialog says of such a channel where it differs from any
+ * other: { comesBack, first, away, force: { button, warning, confirm } }.
+ *
+ *   comesBack  what a close together brings back
+ *   first      what has to be done before it, and what comes after it
+ *   away       what stands where another channel is told that a force close
+ *              is a way out for a peer that is gone
+ *   force      the force close, where it loses units: the button that leads
+ *              to its page, what that page says, and the button there. Null
+ *              where a force close loses nothing
+ */
+export function oldCloseWords(channel) {
+	const old = oldChannel(channel);
+	if (!old) return null;
+	const name = channel.asset?.name || 'asset';
+	const mine = fmtAsset(channel.localBalance, channel.asset);
+	const lost = old.state === 'lost';
+	const needsOther = old.loses && bothHold(channel);
+	const loses = `This loses the units in the channel for good: your ${mine}, and what the other side holds. Your bitcoin is not lost, but ${ONE_OUTPUT}. To keep the units, update the wallet on the other side and close the channel together.`;
+	const gone = `The units in this channel are lost however it closes. After a force close your bitcoin is not lost, but ${ONE_OUTPUT}. To get the bitcoin back, update the wallet on the other side and close the channel together.`;
+	return {
+		comesBack: lost
+			? 'No wallet accepts the units in it, however it closes, so they do not come back. Your bitcoin in it comes back to this wallet on-chain once the closing transaction confirms.'
+			: `Your side of it, ${mine}, comes back to this wallet on-chain, along with the bitcoin the channel holds, once the closing transaction confirms.`,
+		first: needsOther
+			? 'The wallet on the other side has to be updated first. If it is not, this is refused and nothing changes.'
+			: `After that, open a new channel to send and receive ${name} over Lightning again.`,
+		away: !old.loses ? null : lost ? old.text[1] : 'Do not force close it: the units of both sides would be lost.',
+		force: !old.loses
+			? null
+			: {
+					button: lost ? 'Force close…' : 'Force close and lose the units…',
+					warning: old.state === 'failed' ? old.text[0] : lost ? gone : loses,
+					confirm: lost ? 'Force close anyway' : 'Force close and lose the units'
+				}
+	};
+}
+
 /**
  * How much of a channel is on this wallet's side, as a percentage with one
  * decimal place. Worked out in whole units: an asset's balance can run past
@@ -405,6 +521,8 @@ export function lightningRefusal(error, { asset } = {}) {
 			return { code, text: 'This wallet does not have the bitcoin on-chain that opening needs. Deposit some on the Receive tab first.' };
 		}
 		case 'INSUFFICIENT_ASSET_BALANCE':
+			// Held, and not movable yet: the wallet says why.
+			if (details.heldBack && error.message) return { code, text: sentence(error.message) };
 			return {
 				code,
 				text: `This wallet does not hold that much ${name} on-chain. Only what is on-chain can go into a new channel.`
@@ -505,7 +623,8 @@ export function carriesNothing(channel) {
  * both ways carry, or the node does not say.
  */
 export function bitcoinShortNote(channel) {
-	if (!channel) return null;
+	// One that carries nothing for another reason says that reason only.
+	if (!channel || oldChannel(channel)) return null;
 	const held = (v) => {
 		try {
 			return BigInt(v || 0) > 0n;
@@ -528,6 +647,8 @@ export function bitcoinShortNote(channel) {
  * wallet does not say.
  */
 export function waitsNote(channel) {
+	// What comes back of one whose units are lost is said by its own note.
+	if (oldChannel(channel)?.state === 'forced') return null;
 	const height = channel && channel.recoveryWaitsUntil;
 	if (!Number.isInteger(height) || height <= 0) return null;
 	return `What is in this channel comes back on-chain after block ${height.toLocaleString('en-US')}, once the delay of a close without the peer has run out.`;

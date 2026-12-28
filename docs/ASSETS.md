@@ -93,6 +93,8 @@ A transfer is complete for its recipient once their wallet holds its proof. A un
 | mainnet, `universe.lightning.finance` | accepted | accepted, and delivered to the second wallet |
 | a local `tapd` on regtest, with the proof rules of mainnet in force | accepted | accepted |
 
+All of these transfers were in the older proof format. Since then mainnet takes only the current one, which this version of the app makes: see [The proof format of today](#the-proof-format-of-today). The public servers have not been tried with it yet.
+
 What is known about the testnet3 refusal:
 
 - It is every transfer, not one: an asset with and without a group, a transaction with ordinary bitcoin change and one whose every output is taproot. Creating an asset there works, and so does a second wallet learning the asset from that server.
@@ -128,6 +130,57 @@ So a file from someone you do not trust can waste a moment and cannot give you a
 
 Both ends need a wallet that can take a file. This app can. Lightning Labs' `tapd` can verify one (`tapcli proofs verify`) and receives proofs through a universe server, so a payment to a `tapd` address still depends on the server that address names.
 
+## The proof format of today
+
+A transfer that divides units, a part for the recipient and the rest back to the sender, carries a proof of how it divided them. The format of that proof has changed. From a block of its own on, each network takes only the current one:
+
+| Network | From block |
+| --- | --- |
+| mainnet | 978,493 (2 December 2026) |
+| testnet3 | 5,360,000 |
+| testnet4 | 164,500 |
+
+**This version of the app makes the current format**, at every height. App 0.48.0 and earlier make the older one. A transfer in the older format that confirms in that block or later cannot be proven to anybody: no updated wallet accepts it, `tapd` from v0.8.9 on among them. What confirmed before the block stays good.
+
+**Whoever you send to needs an up-to-date wallet too**: this version of the app, or `tapd` v0.8.9 or later. An older one cannot read the proof yet. It goes on waiting for it, and has the units once it is updated.
+
+What an earlier version of the app can have left in a wallet, and what this one does with it:
+
+- **Units that no wallet accepts.** What the app moved in the older format after that block, the change included, is marked when this version first starts. The asset's page says how much it is and since which block. It is in no balance, and it cannot be sent, burned or put into a channel. The bitcoin output it sits in stays protected, with its 1,000 sats. The rest of the wallet works as before, backups included.
+- **Good units that share an output with such units.** A transfer moves everything an output holds, so they cannot be sent yet either. They stay in the balance, and the asset's page says how many they are.
+- **A send or a burn that was prepared and is not out.** This version does not send it, and its row says so. If it is still not on the chain six blocks later, it is cancelled and its units are free: do it again. Should it turn up on the chain after that, the wallet goes on with it and its row says what became of the units.
+- **A payment to you from somebody who has not updated.** It is not credited, and its row says why. Ask the sender to update their wallet before they send again. What that transfer moved is lost.
+
+### An asset channel from before the update
+
+A channel keeps the format it was opened with. So nothing is sent or received over a channel that an earlier version opened, whatever it still holds, and its card says what to do:
+
+1. **Update the wallet on the other side too.**
+2. **Then close the channel together**, from either side. Both sides get their units back, in the current format.
+3. Open a new channel to go on.
+
+**Do not force close such a channel while both sides hold units, not after the updates either: the units of both would be lost.** The bitcoin is not lost, but yours comes back in one output with those units, which the app cannot spend yet. The dialog says so and asks first. Where one side holds all the units nothing is divided, and nothing is lost either way.
+
+Until both sides are updated:
+
+- **A close together is refused**, in a sentence, and nothing changes.
+- **The other side must not ask for the close before it is updated.** Its wallet gets no answer, and closes by force after about ten blocks.
+- **Do it now.** If the other side has asked for the close already, its wallet closes by force after about ten blocks. A wallet also closes by force when the other side has been away for about two weeks.
+
+**Do not close an asset channel with an earlier version of the app, and do not let a close finish there.** From that block on, two sides that are not updated make the close in the older format, and the units of both are lost.
+
+- **If a close is under way and not finished**, update both sides right after each other, and keep both running until it is done. Two updated sides make it in the current format. One that is not finished after about ten blocks is made by force, which loses the units as well.
+- The app connects to the other side by itself for this, when it starts and then once a minute, as long as it knows its address. Where it cannot, the channel's card says so, and the Peers tab connects by hand.
+- If the closing transaction is already on the chain, nothing can be done about it any more, and the update changes nothing about it.
+
+Three rarer cases:
+
+- A channel whose funding confirmed after the block in the older format has lost its units, however it closes. Its bitcoin is not lost: update the other side and close the channel together.
+- A channel that has failed, with units on both sides, has only a force close left, which loses them. They are in no balance any more.
+- An open that is not in a block yet can still be taken back, with **Take the funding back** on its row.
+
+**A new channel uses the current format, and both sides have to make it.** With a wallet that is not updated an open is refused before anything moves, and so it is, for now, with every peer that runs [Lightning Labs' daemons](#peers-that-run-lightning-labs-daemons).
+
 ## Fees
 
 You choose the fee rate. A send or burn is prepared first, funded and signed but not broadcast, so the fee you confirm is the fee that is paid, to the sat. A prepared transaction that you do not confirm is cancelled after three minutes and holds nothing.
@@ -155,7 +208,7 @@ An asset channel is a Lightning channel funded with an asset. What moves through
 The limits, first:
 
 - **Only a Lightning wallet has them.** An on-chain only wallet does not, and neither does a wallet whose channel backup is kept by guardians (see [Asset channels and backups](#asset-channels-and-backups)).
-- **The peer has to take asset channels.** Another wallet running this app, on an engine that can carry them, does. So does a peer that runs Lightning Labs' daemons, lnd with tapd, with the limits under [Peers that run Lightning Labs' daemons](#peers-that-run-lightning-labs-daemons).
+- **The peer has to take asset channels, in [the proof format of today](#the-proof-format-of-today).** Another wallet running this version of the app does. A peer that runs Lightning Labs' daemons, lnd with tapd, does not at the moment: see [Peers that run Lightning Labs' daemons](#peers-that-run-lightning-labs-daemons).
 - **A wallet of this app sets no bitcoin price for an asset.** Between two wallets of this app an invoice is for the asset alone and only the channel's peer can pay it. A peer that sets a price, such as lnd with tapd, lets anyone pay an invoice of yours in bitcoin and lets you pay bitcoin invoices with the asset. See [Invoices, payments and prices](#invoices-payments-and-prices).
 - **This wallet never forwards a payment for anyone else**, and never sells an asset for bitcoin.
 - **A payment goes over the channels of one peer.** What you can send at once is what your channels with one peer can send together: a payment no one channel can carry goes in parts, when its invoice offers that. What you can receive at once is what the best single channel can take, never the sum of several.
@@ -178,7 +231,7 @@ The bitcoin in the channel stays yours and comes back when the channel is closed
 - **The asset all starts on your side.** You can pay with it as soon as the channel is open, and receive only once some has gone out.
 - **The bitcoin has to be on native SegWit addresses.** A wallet that has too little there is refused, with what it has on those addresses, what the open needs and what sits on addresses of other types, which cannot be used for it. Nothing is spent.
 - **One asset per channel.** Of an asset that was created in several issuances a channel this wallet opens holds one, so the most a channel can take is the most the wallet holds of a single issuance on-chain. A collectible cannot go into a channel.
-- **The peer is asked before anything is funded.** The wallet connects to it and asks whether it takes asset channels. If it does not, the wallet says so, and nothing is opened and nothing is spent.
+- **The peer is asked before anything is funded.** The wallet connects to it and asks whether it takes asset channels, and whether it makes [the proof format of today](#the-proof-format-of-today). If it does not, the wallet says so and what to do, and nothing is opened and nothing is spent.
 - **The wallet needs a proof server.** The proofs of the asset are put there before the open, and that is where the peer's wallet checks what it is being handed.
 - **Keep bitcoin on-chain beside it.** The dialog says how much, and [Fee coins](#fee-coins) says why.
 
@@ -216,12 +269,13 @@ With a peer that does set a price, an invoice shows what the payer is asked for 
 
 **Together with the peer.** **Close** on the channel's row. Your side of the asset comes back to this wallet on-chain once the closing transaction confirms. The bitcoin on your side goes straight back to the on-chain balance, all but the 1,000 sats that stay locked with the asset, as with any asset the wallet holds. A channel is closed together only while its peer is connected. With the peer away the close is refused, and the dialog says so before you try.
 
-**Alone, a force close.** It does not ask the peer. It is for a peer that has stopped answering, and for nothing else. Your side of the asset comes back only after the channel's safety delay, 144 blocks or about a day between two wallets of this app, and the transaction costs more in miner fees than an agreed close. **The bitcoin on your side comes back with the asset, on the same output, and stays locked with it**: it does not return to the on-chain balance by itself. The next time that asset is sent or burned, the transaction that does it returns the bitcoin to the on-chain balance as change, all but the usual 1,000 sats. The row reads **closing** while the delay runs, with the block after which what is in the channel comes back, and **force closed** once it is over. The wallet brings what is yours home by itself when the delay has passed, and it has to be running to do that. If the assets of a closed channel are not back yet, the Channels tab says "The assets of a closed channel have not come back on-chain yet. The wallet keeps trying, and its log says why." That is a wait, not a loss.
+**Alone, a force close.** It does not ask the peer. It is for a peer that has stopped answering, and for nothing else. It is not for a channel that an earlier version of the app opened, which would lose the units of both sides: see [An asset channel from before the update](#an-asset-channel-from-before-the-update). Your side of the asset comes back only after the channel's safety delay, 144 blocks or about a day between two wallets of this app, and the transaction costs more in miner fees than an agreed close. **The bitcoin on your side comes back with the asset, on the same output, and stays locked with it**: it does not return to the on-chain balance by itself. The next time that asset is sent or burned, the transaction that does it returns the bitcoin to the on-chain balance as change, all but the usual 1,000 sats. The row reads **closing** while the delay runs, with the block after which what is in the channel comes back, and **force closed** once it is over. The wallet brings what is yours home by itself when the delay has passed, and it has to be running to do that. If the assets of a closed channel are not back yet, the Channels tab says "The assets of a closed channel have not come back on-chain yet. The wallet keeps trying, and its log says why." That is a wait, not a loss.
 
 What a row offers, by what it reads:
 
 | The row reads | What it means | What you can do |
 | --- | --- | --- |
+| any of what follows, with a note about the older proof format | An earlier version of the app opened it. It carries nothing any more | What the note says, and not what stands below. A close under way must not simply be waited for: [An asset channel from before the update](#an-asset-channel-from-before-the-update) |
 | opening | The funding transaction has not confirmed | Wait, or take the funding back |
 | open | It carries payments | Invoice, pay, close |
 | open, peer offline | The peer is not connected, so the channel carries nothing until it is back | Wait, or force close if the peer is gone for good |
@@ -268,6 +322,10 @@ The limits this app gives the wallet's node for those fees:
 The first two never pass the wallet's ceiling for one asset transaction (`BEIGNET_ASSETS_MAX_FEE_SATS`, see [Fees](#fees)). The app has no setting of its own for the rest. The total is a budget for the wallet's whole life. What claims and preparations of fee coins have spent is never given back, and a claim that is under way holds back up to its limit of the budget until it is over.
 
 ### Peers that run Lightning Labs' daemons
+
+**Not supported at the moment on mainnet and the testnets.** A channel needs [the proof format of today](#the-proof-format-of-today) on both sides. Such a peer makes it from tapd v0.8.9 on, and a channel with one of those has not been run with this app yet. So an open is refused before anything moves, from either side and whatever the peer's version. A channel with such a peer that an earlier version of the app opened is closed as [An asset channel from before the update](#an-asset-channel-from-before-the-update) says.
+
+What follows is what app 0.48.0 and earlier did with such a peer, in the older format. It still holds on a regtest chain that keeps that format.
 
 A peer that runs lnd with tapd, Lightning Labs' daemons, takes an asset channel from this wallet, and can open one to it. It ran on regtest through this app against two builds with no patch: Lightning Terminal (`litd`) v0.17.11, the release of 11 November 2026, which bundles lnd v0.21.8-beta and taproot-assets v0.8.8; and `tapd-integrated` built from taproot-assets `0ab6c01c`, a newer commit of its main line. Against each: the open, a payment each way, both sides restarted, the payments through the peer to and from a node with no asset, a close together, a close by force from each side, and every share that came home checked by `tapd`. What differs from a channel between two wallets of this app:
 
@@ -342,7 +400,7 @@ Mainnet is on by default, with no extra step. That is a choice for convenience, 
 1. **No independent security review.** Neither ts-tap nor the path the engine loads it through has been audited. `tapd` itself is described by its authors as alpha software. A bug can lose assets, and the bitcoin anchoring them.
 2. **The phrase is not enough.** See above. Without the app backup, lost data means lost assets.
 3. **No fee bumping.** See [Fees](#fees).
-4. **You depend on a universe server, and it has to accept the proof.** A recipient needs the proof to credit a transfer. If the server is down, a send's proof delivery waits and is retried, and a receive waits. If the server refuses the proof, the recipient's wallet does not get it from there, and the public testnet3 server refused every transfer proof from this app when it was tested. The mainnet server took the one transfer proof it was given. The way through is to [hand the proof over as a file](#handing-a-proof-over-as-a-file), which needs the recipient to be someone you can send a file to, using a wallet that can import one. Read [Transfers and the public universe servers](#transfers-and-the-public-universe-servers) and send a small amount first.
+4. **You depend on a universe server, and it has to accept the proof.** A recipient needs the proof to credit a transfer. If the server is down, a send's proof delivery waits and is retried, and a receive waits. If the server refuses the proof, the recipient's wallet does not get it from there, and the public testnet3 server refused every transfer proof from this app when it was tested. The mainnet server took the one transfer proof it was given, before the proof format changed. The way through is to [hand the proof over as a file](#handing-a-proof-over-as-a-file), which needs the recipient to be someone you can send a file to, using a wallet that can import one. Read [Transfers and the public universe servers](#transfers-and-the-public-universe-servers) and send a small amount first.
 5. **Your Electrum server is trusted more than usual.** It tells the wallet which block is at which height and whether an anchor is unspent. The wallet checks each proof's merkle path and header, not proof of work. A dishonest server working with a dishonest sender could make the wallet accept a proof that is not on the real chain. Use an Electrum server you run.
 6. **A name is not an identity.** Anyone can create an asset called USDT. An asset is identified by its ID (or group key), which is what the coloured avatar is drawn from, and the Send and Receive forms show it. Check the ID with whoever issued the asset.
 7. **Privacy.** A universe server is public by design, and proofs carry an asset's history.
@@ -356,6 +414,11 @@ With an asset channel, also:
 12. **Do not downgrade the app with a channel open.** An engine release from before asset channels (older than Beignet 0.43.0) starts the wallet without the channel: it neither runs nor watches it, so nothing answers the peer, enforces a payment's deadline or answers an old state the peer publishes. The channel is whole again once the newer engine is back, but it is unprotected in between. Close every asset channel and wait for the assets to be back on-chain first.
 13. **Going back to app 0.43.0 or earlier with an asset channel open**, whose library neither takes nor sends a payment in parts: first stop paying with assets and wait until no payment of yours is pending, and until every invoice of yours that offered to be paid in parts has expired, since the older library turns back the parts of such an invoice. An invoice that read lost stays on record, and the older library reads it as paid with nothing received.
 
+With any asset:
+
+14. **Do not go back to app 0.48.0 or earlier.** Those versions make the older proof format, so what they send on mainnet is lost, its change included. If a wallet has to go back all the same, first close its asset channels together and wait until the units are back on-chain, never while a close is under way, and then move no asset with the older app. What it does with what this version left: it does not read a channel that this version opened, so nothing answers that channel's peer meanwhile, and nothing watches the channel. In a wallet that holds units this version moved, its assets part does not start and says "The chain could not be reached". The wallet's bitcoin works. Neither loses anything by itself: with this version back, the units and the channel are there as they were.
+15. **Update before you move an asset or close an asset channel, and see that whoever you deal with has too.** See [The proof format of today](#the-proof-format-of-today).
+
 ## Not covered
 
 - **For assets over Lightning:**
@@ -366,8 +429,9 @@ With an asset channel, also:
   - BOLT 12 offers for assets.
   - Receiving an asset while the wallet is offline.
   - A remote watchtower for asset channels.
-  - **A peer running Lightning Labs' daemons on testnet or mainnet.** See [Peers that run Lightning Labs' daemons](#peers-that-run-lightning-labs-daemons).
+  - **A peer running Lightning Labs' daemons, in the proof format of today.** See [Peers that run Lightning Labs' daemons](#peers-that-run-lightning-labs-daemons).
 - **Fee bumping** (RBF or CPFP) for asset transactions.
+- **Spending the bitcoin of an output that holds units no wallet accepts**, or good units beside them. See [The proof format of today](#the-proof-format-of-today).
 - **Version 2 addresses**, to receive or to pay.
 - **One address, several payments.** An address is for one payment of one amount. A second payment to it sits on chain uncredited, and this app has no way to claim it yet.
 - Sending to several addresses in one transaction, choosing coins by hand, and merging small asset outputs.
@@ -385,11 +449,21 @@ Three layers, each of which can be run again.
 - **Testnet3,** against `testnet.universe.lightning.finance`. The same mints, six confirmations, the issuances found on the public universe and learned from it by a second wallet, and a transfer that confirmed. Its proof was refused by the server, so the transfer did not complete through it: see [Transfers and the public universe servers](#transfers-and-the-public-universe-servers). Both refused transfers (an asset with a group and one without) were then completed by saving their proof files from the sending wallet and importing them into the receiving one, which verified each against the chain and credited it. The receiving wallet then sent part of it back, the server refused that proof too, and the first wallet took it by file the same way.
 - **Mainnet,** against `universe.lightning.finance`, on 18 November 2026, with Beignet 0.43.1 and the library at `b6162ac`, between two wallets of this app. One mint (a normal asset with two decimals), six confirmations, its issuance proof accepted by the public universe, and a transfer to the second wallet that completed on both sides with its proof delivered through the public server. Then the asset channel run described below. A burn, and an archive restored, were not run on mainnet.
 
-The regtest stack runs its `tapd` with today's proof rules in force from the first block (`--proofactivationheight=1`), so the scenarios exercise what mainnet, testnet3 and testnet4 require of a proof and not the older rules a stock regtest `tapd` keeps.
+The regtest stack runs Lightning Labs' released `tapd` v0.8.9 with today's proof rules in force from the first block (`--proofactivationheight=1` and `--splittreeactivationheight=1`), and its wallets make and take [the proof format of today](#the-proof-format-of-today) from there on. So the scenarios exercise what mainnet, testnet3 and testnet4 require of a proof and not the older rules a stock regtest `tapd` keeps. `ASSETS_SPLIT_TREE_HEIGHT=0` keeps the older proof format for a stack.
 
 The unit tests and the regtest scenarios were first run on an engine built from the pull request that added the host extension contract, run again on the published Beignet 0.42.0, run again on the published Beignet 0.43.0, run again on the published Beignet 0.43.1, run again on the published Beignet 0.43.2, run again on the published Beignet 0.43.3, run again on the published Beignet 0.43.4, run again on the published Beignet 0.43.5, run again on the published Beignet 0.45.0, run again on the published Beignet 0.45.1, and run again on the published Beignet 0.46.0. The current build pairs Beignet 0.47.11 with the ts-tap commit that `vendor/ts-tap.lock.json` names. The asset scenarios below describe the versions tested in each run.
 
-Mainnet was run once, and small, on Beignet 0.43.1. Beignet 0.46.2, which shipped with app 0.44.3, differed from it in seven ways that touch a wallet. It reads an Electrum server that answers transactions only in raw form. A force close with no payment in flight in the channel bids the network's current fee rate (10 sat/vB when the wallet has no fee estimate), where 0.43.1 bid at least 10 sat/vB. A sweep of a bitcoin channel's output is priced from the size of the transaction it builds; the sweeps of an asset channel are priced as before. An asset payment that a peer sends with less bitcoin than the channel's dust limit is refused, and the channel kept, where 0.43.4 and earlier closed it by force. It acts on what it decided for an asset payment it received only once that decision is written down. It holds, claims and sweeps an ordinary payment that comes in over an asset channel as it does one over a bitcoin channel. And when it looks up one transaction, it takes an answer of the Electrum server that failed, that is missing, or that is of another transaction as an error, not as the transaction. The mainnet run closed no channel by force. The library this app bundles adds twelve changes to the one mainnet ran on (`b6162ac`). Three are in how a closed channel's assets come home: a wallet now reads from the chain that the peer claimed a payment on chain, or took the outputs of a commitment the wallet had revoked, where it used to wait for good on a sweep of its own. Three more are what an asset invoice carries and offers, a payment in parts either way, and an invoice that reads lost, as [Invoices, payments and prices](#invoices-payments-and-prices) says. Two more: a price or a payment waits a moment for a channel that is reconnecting, and an ordinary payment a peer sends over an asset channel is taken, as [The bitcoin in an asset channel](#the-bitcoin-in-an-asset-channel) says. Two more: a channel a peer funds with units of up to three issuances of one group is taken, as [Opening a channel](#opening-a-channel) says, and a peer that asks which assets the wallet offers for a channel is answered, with none. The last two: a channel this wallet opens is funded from as few of its coins as will do, where every open gathered all of them, so its miner fee falls; and units that a closed channel or a transfer brings while the chain server does not list their coin yet are counted once it does, where they stayed out of the balance for good.
+**The current proof format** was run on regtest on 27 December 2026, on Beignet 0.47.11 as published and the library at `c986d54`.
+
+- Against released `tapd` v0.8.9, with the current format from the first block: `01-mint` to `09-proof-files` passed, 171 checks, and `20-ln-open` to `24-ln-crash-restore`, 121 checks. `25-ln-upstream` passed with each of its two peers, `tapd-integrated` and Lightning Terminal v0.17.11: an asset channel with either is refused before anything moves, 3 checks each.
+- `02-tapd` and `03-wallets` passed against released `tapd` v0.9.2 too, and `01` to `03` and `20` to `22` in the older format, with no block set.
+- A script that is not among the scenarios here took wallets of app 0.48.0, with their channels and transfers, across the block and the update, 77 checks. `tapd` refused what 0.48.0 sent after the block. The updated wallet showed those units apart from its balance, and sent the others on to `tapd`. Sends that were prepared and not out were given up after six blocks and made again. Two updated wallets closed an older channel together and each had its units back, which `tapd` credited, also where the close had been asked for on 0.48.0 and the second wallet was updated 40 seconds or five blocks after the first. A backup that 0.48.0 wrote was restored. 0.48.0 was opened on the new version's data and then the new version again: the channel was there, and paid.
+- The same script showed what loses the units of both sides: a close that two wallets on 0.48.0 made after the block, a force close, and a close asked for by the side that was not updated, whose wallet closed by force 12 blocks later.
+- The library's own regtest runs passed as well: transfers both ways with `tapd` v0.8.9, which refused the same transfer in the older format, and asset channels on Beignet 0.47.11, whose proofs that `tapd` verified after each close.
+
+None of this was run on testnet3, testnet4 or mainnet, nor an asset channel with a peer that runs `tapd` v0.8.9 or later.
+
+Mainnet was run once, and small, on Beignet 0.43.1. Beignet 0.46.2, which shipped with app 0.44.3, differed from it in seven ways that touch a wallet. It reads an Electrum server that answers transactions only in raw form. A force close with no payment in flight in the channel bids the network's current fee rate (10 sat/vB when the wallet has no fee estimate), where 0.43.1 bid at least 10 sat/vB. A sweep of a bitcoin channel's output is priced from the size of the transaction it builds; the sweeps of an asset channel are priced as before. An asset payment that a peer sends with less bitcoin than the channel's dust limit is refused, and the channel kept, where 0.43.4 and earlier closed it by force. It acts on what it decided for an asset payment it received only once that decision is written down. It holds, claims and sweeps an ordinary payment that comes in over an asset channel as it does one over a bitcoin channel. And when it looks up one transaction, it takes an answer of the Electrum server that failed, that is missing, or that is of another transaction as an error, not as the transaction. The mainnet run closed no channel by force. The library this app bundles adds thirteen changes to the one mainnet ran on (`b6162ac`). The one that matters most is [the proof format of today](#the-proof-format-of-today): the mainnet run was made in the older one, before the block from which mainnet takes only the current one, and mainnet has not been run since. The other twelve: three are in how a closed channel's assets come home: a wallet now reads from the chain that the peer claimed a payment on chain, or took the outputs of a commitment the wallet had revoked, where it used to wait for good on a sweep of its own. Three more are what an asset invoice carries and offers, a payment in parts either way, and an invoice that reads lost, as [Invoices, payments and prices](#invoices-payments-and-prices) says. Two more: a price or a payment waits a moment for a channel that is reconnecting, and an ordinary payment a peer sends over an asset channel is taken, as [The bitcoin in an asset channel](#the-bitcoin-in-an-asset-channel) says. Two more: a channel a peer funds with units of up to three issuances of one group is taken, as [Opening a channel](#opening-a-channel) says, and a peer that asks which assets the wallet offers for a channel is answered, with none. The last two: a channel this wallet opens is funded from as few of its coins as will do, where every open gathered all of them, so its miner fee falls; and units that a closed channel or a transfer brings while the chain server does not list their coin yet are counted once it does, where they stayed out of the balance for good.
 
 What is covered by unit tests only, because the regtest stack cannot produce it: a preview expiring by the clock, a transaction that waits an hour unconfirmed, and Tor mode.
 
@@ -423,6 +497,7 @@ Not run through this app: a payment in flight that a wallet of this app, as the 
 | `BEIGNET_ASSETS=off` | No wallet loads the assets host; the tab is hidden |
 | `BEIGNET_ASSETS_MAX_FEE_RATE`, `BEIGNET_ASSETS_MAX_FEE_SATS` | The fee ceilings above |
 | `ASSETS_REGTEST_UNIVERSE_COURIER`, `ASSETS_REGTEST_UNIVERSE_REST`, `ASSETS_REGTEST_UNIVERSE_CA` | The universe a regtest wallet uses: a local tapd's courier address, REST gateway and certificate |
+| `BEIGNET_ASSETS_SPLIT_TREE_HEIGHT` | For regtest wallets only: the block from which they take only [the proof format of today](#the-proof-format-of-today), which they then make at every height, as `tapd --splittreeactivationheight` does. Without it a regtest wallet makes the older one. A wallet on any other network goes by that network's own block, whatever is set here |
 
 A wallet's record carries `assets: { enabled, universe }`, set with `PATCH /api/wallets/:id`, and reports `holdsAssets`, the host's `phase` and `error`, whether its backup file exists (`backupFile`) and why the last archive left its assets out (`notArchived`). `GET /api/config` reports `assetsAvailable`, `assetChannelsAvailable` and the `universeServers` the app knows.
 
@@ -435,7 +510,7 @@ The routes, under `/wallets/:id/api/x/assets`:
 | `GET /channels` | The wallet's asset channels, `{ channels: [] }` on a wallet that cannot have one |
 | `POST /channels/quote` | What an open would cost: `channelSats`, `pushSats`, `feeSats`, `totalSats` |
 | `POST /channels/open` | Opens a channel |
-| `POST /channels/close` | Closes one, by `channelId`. `force: true` closes without the peer |
+| `POST /channels/close` | Closes one, by `channelId`. `force: true` closes without the peer. Where that would lose units it is refused with `FORCE_LOSES_UNITS` unless the request says `loseUnits: true` as well |
 | `POST /channels/reclaim` | Takes back the funding of an open that has not confirmed |
 | `POST /invoices/quote`, `POST /invoices`, `GET /invoices` | Asks the peer, makes an invoice, lists the invoices made |
 | `POST /pay/quote`, `POST /pay` | Asks the peer what an invoice takes, and pays it |
@@ -452,15 +527,25 @@ An open, a reclaim and a payment carry an `X-Idempotency-Key`, and the same key 
 | `usableChannels` | How many channels can carry a payment now |
 | `feeCoins` | `null` when the node cannot say. Otherwise `possible`, `neededSats`, `largestConfirmedSats`, `ready`, `budgetRemainingSats`, and `reason` when not possible: `FEE_FUNDS_UNAVAILABLE` or `FEE_BUDGET_EXHAUSTED` |
 | `unavailable` | Only when the node does not offer asset channels to its peers: `{ code: 'NOT_ADVERTISED', message, reason }` |
-| `warnings` | `[{ code, text }]`, each a sentence to show: `CHANNEL_MISSING`, `CHANGE_NOT_BACK`, `RECOVERY_STUCK`, `FEE_COINS_UNAVAILABLE`, `FEE_BUDGET_EXHAUSTED`, `FEE_POLICY_REFUSED`. `warning` is the same sentences joined |
+| `warnings` | `[{ code, text }]`, each a sentence to show: `CHANNEL_MISSING`, `CHANGE_NOT_BACK`, `RECOVERY_STUCK`, `FEE_COINS_UNAVAILABLE`, `FEE_BUDGET_EXHAUSTED`, `FEE_POLICY_REFUSED`, and first those of a channel in the older proof format: `CHANNEL_OPENING_OUTDATED`, `CHANNEL_CLOSING_OUTDATED`, `CHANNEL_OUTDATED`, `CHANNEL_OUTDATED_ONE_SIDE`, `CHANNEL_UNITS_LOST`. `warning` is the same sentences joined |
 
 A channel in the list has a `state`: `OPENING`, `NORMAL`, `CLOSING`, `FORCE_CLOSING`, `CLOSED`, `FORCE_CLOSED`, `FAILED` (an open that ended, with `failure: { code, message, detail }`: the message is the host's own sentence, and `detail`, present only when the wallet's node gave a reason, is that reason in the node's words, which the dashboard shows small beneath the sentence), `ERRORED` (the node gave it up after its funding was on chain; one it gives up before that stays `OPENING` until the open ends, since nothing is on chain to close) or `MISSING` (on record, not held by the node). A state the host has no word for is passed on in the node's own. `peerConnected` says whether the peer is there, and amounts of an asset are strings. `undeliveredOutcomes` is on a channel only while above zero: how many results of earlier payments the wallet has not taken in yet. A payment through that channel is refused with `OUTCOMES_UNDELIVERED` until it has, and the row says so. `recoveryWaitsUntil`, there only while a close waits out a time lock, is the block height after which what is in the channel comes back on-chain. `sendablePayments` and `receivablePayments`, there only when the wallet's node says, count how many more payments this side's bitcoin in the channel carries, and the peer's side's to this wallet. At 0 that way carries nothing whatever units the side holds: `sendable` or `receivable` reads 0, and a payment or an invoice is refused with `CHANNEL_BITCOIN_SHORT` or `PEER_CHANNEL_BITCOIN_SHORT` before the peer is asked.
+
+What an earlier version left in [the older proof format](#the-proof-format-of-today) is told in these places. None of them is there otherwise:
+
+| Where | What |
+| --- | --- |
+| `GET /status`, `warnings` | `[{ code: 'UNITS_REFUSED', text }]` while the wallet holds units that no wallet accepts |
+| An asset in `GET /balances` | `refused: { amount, since }`, those units and the block, which are in no figure of `balance`; and `heldBack`, the part of `balance.onchain` that cannot be sent yet because it shares an output with them |
+| A channel | `oldFormat`: `update` (update the other side, then close together), `close` (all units on one side: close it together), `closing` (a close is under way: update the other side now, and keep both running until it is done), `opening` (take the funding back), `lost` (funded after the block: its units are lost), `failed` and `forced` (a force close is left, or under way, and loses the units). `oldFormatSince` is the block, or `null`. `peerUnreachable: true` while the peer is needed and the wallet could not connect to it |
+| A row of `GET /activity` | `failure` with the code `OLD_FORMAT` for a transfer that is not sent or a receipt that cannot be credited, `OVERTAKEN` for a transfer that never can confirm, because an earlier one that was given up did and used the same units or the same coin for its fee; `notice` with the code `OLD_FORMAT` for a transfer that confirmed and that no wallet accepts |
 
 Every refusal carries a `code` and a sentence that can be shown as it is. The codes a client of these routes meets:
 
 | When | Codes |
 | --- | --- |
 | The wallet cannot use asset channels now | `LIGHTNING_UNAVAILABLE`, `LIGHTNING_NOT_ADVERTISED`, `ASSETS_STARTING`, `ASSETS_STOPPING` |
+| The older proof format | `CHANNEL_OUTDATED` (a payment, a price or an invoice over such a channel), `PEER_OUTDATED` (an open or a close together with a peer that is not updated), `PEER_NOT_SUPPORTED` (an open with a peer that runs Lightning Labs' daemons), `FORCE_LOSES_UNITS`, `OLD_FORMAT` (asked to broadcast such a transfer again) |
 | Opening | `PEER_UNREACHABLE`, `PEER_NO_ASSET_CHANNELS`, `CHANNEL_MODE_UNAVAILABLE`, `FUNDING_INPUTS`, `INSUFFICIENT_BTC`, `CHANNEL_ASSETS`, `NO_PROOF_SERVER`, `FEE_TOO_HIGH`, `FEE_POLICY_REFUSED`, `IDEMPOTENCY_KEY_REQUIRED`, `CHANNEL_CANCELLED`, `CHANNEL_OPEN_INTERRUPTED`, `CHANNEL_OPEN_FAILED` |
 | Closing and taking a funding back | `CHANNEL_NOT_FOUND`, `CHANNEL_OPENING`, `CHANNEL_MISSING`, `CHANNEL_NOT_FUNDED` (a force close of a channel whose funding transaction is not on chain), `CHANNEL_ERRORED`, `PEER_OFFLINE`, `CHANNEL_CLOSE_FAILED` |
 | Asking the peer | `PEER_GAVE_NO_PRICE`, `TOO_MANY_QUOTES`, `QUOTE_EXPIRED`, `QUOTE_CHANGED`, `RATE_TOO_COARSE`, `PEER_OFFLINE` |

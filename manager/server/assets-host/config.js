@@ -96,6 +96,14 @@ function parseUniverses(raw) {
 	return { list };
 }
 
+/** A block height, or null where none is set. Anything else is a problem: a run against a height nobody set would prove nothing. */
+function parseFormatHeight(raw) {
+	const text = raw === undefined || raw === null ? '' : String(raw).trim();
+	if (text === '') return { height: null };
+	if (/^[1-9]\d{0,8}$/.test(text)) return { height: Number(text) };
+	return { height: null, problem: 'BEIGNET_ASSETS_SPLIT_TREE_HEIGHT must be a block height.' };
+}
+
 /**
  * The host's settings for `network` from `env`.
  *
@@ -110,6 +118,7 @@ function parseConfig(network, env = {}) {
 		? String(env.BEIGNET_ASSETS_NETWORK_MODE).toLowerCase()
 		: 'clearnet';
 	const regtest = network === 'regtest';
+	const formatHeight = parseFormatHeight(env.BEIGNET_ASSETS_SPLIT_TREE_HEIGHT);
 	const cfg = {
 		network,
 		// The chain, by the library's name for it. Null for a testnet wallet
@@ -127,6 +136,10 @@ function parseConfig(network, env = {}) {
 		// certificate, whatever the environment says.
 		allowPrivate: regtest && String(env.BEIGNET_ASSETS_ALLOW_PRIVATE || '').toLowerCase() === 'true',
 		caFile: regtest ? String(env.BEIGNET_ASSETS_CA_FILE || '').trim() || null : null,
+		// The block from which this chain takes only the current proof format.
+		// The library knows it for every public chain, and nothing here can
+		// change that. A regtest chain has one only when it is given one.
+		formatHeight: regtest ? formatHeight.height : null,
 		relaxed: regtest,
 		backupFile: String(env.BEIGNET_ASSETS_BACKUP_FILE || '').trim() || null,
 		importFile: String(env.BEIGNET_ASSETS_IMPORT_FILE || '').trim() || null,
@@ -165,6 +178,8 @@ function parseConfig(network, env = {}) {
 		cfg.problem = 'The assets packages are not installed beside the wallet engine, so assets cannot start.';
 	} else if (universes.problem) {
 		cfg.problem = universes.problem;
+	} else if (regtest && formatHeight.problem) {
+		cfg.problem = formatHeight.problem;
 	}
 	for (const name of ['backupFile', 'importFile']) {
 		if (cfg[name] && !path.isAbsolute(cfg[name])) cfg[name] = null;

@@ -145,8 +145,9 @@
 const crypto = require('crypto');
 const { sha256Hex } = require('./store');
 const { CHANNEL_SATS, CARRIER_SATS, unhex } = require('./adapter');
-const { refusal, isRefusal, mapLightning, peerWordsOf, isFenced, plainMessage, codeOf, paymentFailure, engineCodeOf, ENGINE_REFUSALS, LIGHTNING_REFUSALS, modeUnavailable, FEE_POLICY_REFUSED } = require('./errors');
+const { refusal, isRefusal, mapLightning, peerWordsOf, detailOf, isFenced, plainMessage, codeOf, paymentFailure, engineCodeOf, ENGINE_REFUSALS, LIGHTNING_REFUSALS, modeUnavailable, FEE_POLICY_REFUSED } = require('./errors');
 const views = require('./views');
+const formats = require('./formats');
 const ops = require('./ops');
 
 // What the peer has to keep on its side of a channel, when neither the
@@ -175,6 +176,9 @@ const PEER_AWAY = 'ERR_BEIGNET_LN_PEER_OFFLINE';
 // What the library says when the channel a payment would go over was still
 // reconnecting at the end of its wait for it.
 const SETTLING = 'ERR_BEIGNET_LN_CHANNEL_SETTLING';
+// The peer of a channel in the older proof format is dialed at every full
+// turn of the loop, which comes once a minute, and not at those in between.
+const REDIAL_MS = 50 * 1000;
 const CLOSED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 // The phases of an open that came to nothing. They say so only of an open
 // that signed nothing: a signed funding transaction is a channel in being.
@@ -373,11 +377,18 @@ function channelList(host) {
 		if (!c.signed && !c.initiator && c.engine === 'missing') continue;
 		const note = notes.get(c.pendingChannelId) || {};
 		const word = views.channelWord(c);
+		// Opened in the older proof format: what there is to say of it, if
+		// anything. It carries nothing any more, whatever else is true of it.
+		// An open whose funding is being taken back has nothing more to be told.
+		const said = formats.channelOf(host, c, word);
+		const old = said === 'opening' && note.reclaim ? null : said;
 		// Its peer is there, and the two have agreed where the channel stands.
 		const peerConnected = connected(c.peerPubkey) && c.state !== 'AWAITING_REESTABLISH';
+		// The peer such a channel still needs is away: see redial.
+		const seeksPeer = formats.needsPeer(c, word) && !connected(c.peerPubkey);
 		// A channel the node holds, with no close asked for: all a payment
 		// needs of it but its peer. Only with the peer there does it carry one.
-		const steady = word === 'NORMAL' && c.engine === 'held' && c.recovery === 'none';
+		const steady = word === 'NORMAL' && c.engine === 'held' && c.recovery === 'none' && !c.oldFormat;
 		const usable = steady && c.state === 'NORMAL' && peerConnected;
 		const spare = c.local > c.reserved ? c.local - c.reserved : 0n;
 		// A side whose bitcoin in the channel carries no further payment
@@ -425,8 +436,14 @@ function channelList(host) {
 			opening: !isOver(word) && word !== 'MISSING' && word !== 'ERRORED' && !views.CHANNEL_CLOSING.includes(word) && c.recovery === 'none' && (word === 'OPENING' || !c.confirmed),
 			// Its units are the channel's from the point of no return of its
 			// open (`signed`). Before it, what the open set aside is still
-			// the wallet's, and comes back when the open is given up.
-			counted: (c.signed || c.committed || c.confirmed) && !isOver(word),
+			// the wallet's, and comes back when the open is given up. Units no
+			// wallet accepts are in no balance.
+			counted: (c.signed || c.committed || c.confirmed) && !isOver(word) && !formats.isLost(old),
+			outdated: !!c.oldFormat,
+			old,
+			oldSince: old ? formats.sinceOf(host) : null,
+			seeksPeer,
+			peerUnreachable: seeksPeer && (host.mem.dials.get(c.peerPubkey) || {}).failed === true,
 			fundingTxid: c.fundingTxid || null,
 			reclaimable: !!c.initiator && !!c.fundingTxid && !!c.fundingReservation && !c.confirmed && !isOver(word),
 			reclaimTxid: note.reclaim ? note.reclaim.txid : null,
@@ -492,6 +509,9 @@ function channelList(host) {
 			over: !coming,
 			opening: coming,
 			counted: false,
+			outdated: false,
+			old: null,
+			oldSince: null,
 			fundingTxid: null,
 			reclaimable: false,
 			reclaimTxid: null,
@@ -645,6 +665,9 @@ const RECOVERY_STUCK = 'The assets of a closed channel have not come back on-cha
 function warningsOf(host, fees = feeStatusOf(host)) {
 	const said = [];
 	try {
+		// First: a close under way of a channel of the older proof format
+		// cannot wait, and the others of such a channel come with it.
+		said.push(...formats.channelWarnings(host, channelList(host)));
 		if (channelList(host).some((c) => c.missing)) said.push({ code: 'CHANNEL_MISSING', text: CHANNEL_MISSING });
 		if (host.rows.list('l-change/').length > 0) said.push({ code: 'CHANGE_NOT_BACK', text: CHANGE_NOT_BACK });
 		if (recoveryStuck(host)) said.push({ code: 'RECOVERY_STUCK', text: RECOVERY_STUCK });
@@ -841,14 +864,16 @@ function readPeer(peer) {
 
 const aliasOf = (p) => (typeof p.alias === 'string' && p.alias.trim() ? p.alias.trim().slice(0, 64) : null);
 
-function insufficientAsset(needed, total, free) {
+function insufficientAsset(needed, total, free, back) {
 	return refusal(
 		'INSUFFICIENT_ASSET_BALANCE',
 		total >= needed
-			? 'Part of this asset is set aside for a send or a channel that has not confirmed yet. Wait for it to confirm, then try again.'
+			? total - back < needed
+				? formats.HELD_BACK
+				: 'Part of this asset is set aside for a send or a channel that has not confirmed yet. Wait for it to confirm, then try again.'
 			: 'This wallet does not hold that much of the asset on-chain. Only what is on-chain can go into a new channel.',
 		409,
-		{ needed: needed.toString(), available: free.toString() }
+		{ needed: needed.toString(), available: free.toString(), ...(total >= needed && total - back < needed ? { heldBack: back.toString() } : {}) }
 	);
 }
 
@@ -863,9 +888,13 @@ async function planOpen(host, body, feeRate) {
 	const key = hexKey(body.key);
 	const registry = host.registry();
 	const keyOf = (r) => r.groupKey || (registry.get(r.assetId) || {}).groupKey || r.assetId;
-	const mine = (await host.tap.stores.assets.listAssets()).filter((r) => views.isLive(r) && (keyOf(r) === key || r.assetId === key));
+	const records = await host.tap.stores.assets.listAssets();
+	const mine = records.filter((r) => views.counts(r) && (keyOf(r) === key || r.assetId === key));
 	if (!key || mine.length === 0) throw refusal('ASSET_NOT_FOUND', 'This wallet does not hold that asset.', 404);
-	const held = views.heldByAsset(mine);
+	// What can go into a channel is told from every record of the wallet: an
+	// output that also holds units no wallet accepts gives up none.
+	const ids = new Set(mine.map((r) => r.assetId));
+	const held = new Map([...views.heldByAsset(records)].filter(([id]) => ids.has(id)));
 	const reg = host.known(key, held) || { assetId: mine[0].assetId, groupKey: mine[0].groupKey || null, name: mine[0].name || null, type: mine[0].type, decimalDisplay: 0 };
 	if (views.typeName(reg.type) === 'collectible') {
 		throw refusal('INVALID_PARAMS', 'A collectible cannot go into a channel: a channel holds an amount, and a collectible is one of one.');
@@ -886,7 +915,7 @@ async function planOpen(host, body, feeRate) {
 				{ needed: amount.toString(), largest: most.free.toString(), available: sum('free').toString(), issuances: order.length }
 			);
 		}
-		throw insufficientAsset(amount, sum('total'), sum('free'));
+		throw insufficientAsset(amount, sum('total'), sum('free'), sum('back'));
 	}
 	const assets = [{ assetId: issuance, amount: amount.toString() }];
 	const groupKey = reg.groupKey || null;
@@ -953,7 +982,7 @@ async function publishProvenance(host, plan) {
 		throw refusal('NO_PROOF_SERVER', 'This wallet has no proof server, and a peer looks an asset up there before it takes it into a channel. Nothing was opened.', 409);
 	}
 	const ids = new Set(plan.assets.map((a) => a.assetId));
-	const records = (await host.tap.stores.assets.listAssets()).filter((r) => views.isLive(r) && !r.reservedBy && ids.has(r.assetId));
+	const records = views.usableRecords(await host.tap.stores.assets.listAssets()).filter((r) => ids.has(r.assetId));
 	const courier = host.courierFor(universe.courier);
 	for (const r of records) {
 		try {
@@ -1267,6 +1296,9 @@ async function openChannel(host, body, key) {
 		if (no.code === 'ERR_BEIGNET_LN_PEER_OFFLINE') {
 			throw refusal('PEER_UNREACHABLE', 'The peer could not be reached, so nothing was opened and nothing was spent. Check its address, and that it is online.', 502);
 		}
+		// It has asset channels, and not of the kind a new one here is.
+		const kind = formats.openRefusal(no.because);
+		if (kind) throw kind;
 		throw refusal('PEER_NO_ASSET_CHANNELS', 'That peer does not open asset channels, so nothing was opened and nothing was spent.', 409);
 	}
 	await publishProvenance(host, plan);
@@ -1358,25 +1390,38 @@ async function closeChannel(host, body) {
 	// A force close spends the funding transaction, and this one is on no
 	// chain. Nor is there a close with the peer for an open the node gave up.
 	if (c.unfunded && (force || c.gaveUp)) throw notFunded(c);
+	// A force close of a channel of the older proof format can lose units. It
+	// is done for a request that says it knows, and only for that one.
+	const loses = formats.losesUnits(c.old);
+	if (force && loses && body.loseUnits !== true) throw formats.forceLosesUnits(c.old);
+	const away = () => {
+		const then = loses ? formats.onceBack(c.old) : `Try again once it is back${c.unfunded ? '' : ', or force close the channel'}.`;
+		return refusal('PEER_OFFLINE', `The peer of this channel, ${peerSaid(c)}, is not connected, and a channel is closed together with its peer only while it is. ${then}`, 409, {
+			peerPubkey: c.peerPubkey,
+			peerAlias: c.peerAlias || null
+		});
+	};
 	if (!force) {
 		// Neither would work, and the library's own no to them is not one a
 		// person can act on: said here, before anything is asked of the peer.
 		if (views.CHANNEL_NO_COOPERATIVE.includes(c.word)) {
-			throw refusal('CHANNEL_ERRORED', 'This channel has failed and can no longer be closed together with its peer. Force close it to bring what is in it back on-chain.', 409);
-		}
-		if (c.peerConnected === false) {
 			throw refusal(
-				'PEER_OFFLINE',
-				`The peer of this channel, ${peerSaid(c)}, is not connected, and a channel is closed together with its peer only while it is. Try again once it is back${c.unfunded ? '' : ', or force close the channel'}.`,
-				409,
-				{ peerPubkey: c.peerPubkey, peerAlias: c.peerAlias || null }
+				'CHANNEL_ERRORED',
+				loses ? formats.FAILED_CHANNEL : 'This channel has failed and can no longer be closed together with its peer. Force close it to bring what is in it back on-chain.',
+				409
 			);
 		}
+		if (c.peerConnected === false) throw away();
 	}
 	try {
 		await host.ln.closeChannel({ channelId: c.channelId, force });
 	} catch (err) {
 		if (isFenced(err)) throw err;
+		// The library's no to a close that would divide the units of a channel
+		// of the older format with a peer that does not make the current one.
+		if (codeOf(err) === 'ERR_BEIGNET_LN_CLOSE' && detailOf(err, 'reason') === 'peer-outdated') throw formats.closeOutdated(c.old);
+		// The library saw the peer go after the host's list was read.
+		if (loses && !force && codeOf(err) === 'ERR_BEIGNET_LN_PEER_OFFLINE') throw away();
 		const mapped = mapLightning(err);
 		if (mapped) throw mapped;
 		host.say('warn', `assets: a channel could not be closed: ${plainMessage(err)}`);
@@ -1547,6 +1592,19 @@ function awayChannel(host, key, side, units) {
 }
 
 /**
+ * The refusal for `units` of `key` that only a channel opened in the older
+ * proof format has on that side (`local` or `remote`): it carries nothing any
+ * more. Also when all channels of the asset are such ones, whatever the
+ * amount. Null when that is not why.
+ */
+function outdatedChannel(host, key, side, units) {
+	const live = channelList(host).filter((c) => c.key === key && !c.over);
+	const outdated = live.filter((c) => c.outdated);
+	if (outdated.length === 0) return null;
+	return outdated.length === live.length || outdated.some((c) => c[side] >= units) ? formats.channelOutdated() : null;
+}
+
+/**
  * The refusal for `units` of `key` that a channel with its peer there holds
  * and cannot move for want of bitcoin on the side that pays: this wallet's
  * for a payment ('send'), the peer's for an invoice ('receive'). The same
@@ -1599,7 +1657,7 @@ async function invoiceQuote(host, body) {
 	if (amount > maxReceivable) {
 		// A channel that could take it with its peer there: not the amount's fault.
 		const idle = awayChannel(host, key, 'couldReceive', amount);
-		throw idle ? peerOffline(idle, 'receive') : bitcoinShort(host, key, 'receive', amount) || short();
+		throw idle ? peerOffline(idle, 'receive') : outdatedChannel(host, key, 'remote', amount) || bitcoinShort(host, key, 'receive', amount) || short();
 	}
 	let quoted;
 	try {
@@ -1886,7 +1944,7 @@ async function makePayQuote(host, body) {
 	// Nothing can be sent now, and a channel that is reconnecting will send
 	// in a moment: the library is asked, and waits for it.
 	const waits = most === 0n && settling(limit, 1n);
-	if (most === 0n && !waits) throw idle(1n) ? peerOffline(idle(1n), 'pay') : bitcoinShort(host, key, 'send', 1n) || short();
+	if (most === 0n && !waits) throw idle(1n) ? peerOffline(idle(1n), 'pay') : outdatedChannel(host, key, 'local', 1n) || bitcoinShort(host, key, 'send', 1n) || short();
 	let quoted;
 	try {
 		quoted = await host.ln.quotePayment({ bolt11, assetId: reg.assetId, groupKey: reg.groupKey || null, amountMsat });
@@ -1910,7 +1968,7 @@ async function makePayQuote(host, body) {
 	const through = over[0] || null;
 	const room = over.every(Boolean) ? over.reduce((sum, c) => sum + c.sendable, 0n) : most;
 	if (quoted.assetAmount > (room < most ? room : most) && !settling(limit, quoted.assetAmount)) {
-		throw idle(quoted.assetAmount) ? peerOffline(idle(quoted.assetAmount), 'pay') : short();
+		throw idle(quoted.assetAmount) ? peerOffline(idle(quoted.assetAmount), 'pay') : outdatedChannel(host, key, 'local', quoted.assetAmount) || short();
 	}
 	const quote = {
 		kind: 'pay',
@@ -2686,6 +2744,38 @@ async function settleReservations(host, { block = false } = {}) {
 }
 
 /**
+ * Connect again to the peers of channels from before the current proof
+ * format. While only one side is updated it refuses a close the other sends,
+ * and its node, having ended the connection over that, does not dial again
+ * (adapter.js, 45). The two have to meet once both are updated, and soon: a
+ * close that is not finished after about ten blocks is made by force.
+ *
+ * Nothing waits for a dial, which can take as long as a proxy lets it.
+ */
+function redial(host) {
+	const { mem } = host;
+	for (const pubkey of new Set(channelList(host).filter((c) => c.seeksPeer).map((c) => c.peerPubkey))) {
+		const last = mem.dials.get(pubkey);
+		if (last && (last.running || host.now() - last.at < REDIAL_MS)) continue;
+		const dial = { at: host.now(), running: true, failed: !!last && last.failed };
+		mem.dials.set(pubkey, dial);
+		host.lock.outside(async () => {
+			let why = null;
+			try {
+				if (!(await host.ln.redial(pubkey))) why = 'it only ever connected to this wallet, so there is no address to dial';
+			} catch (err) {
+				why = plainMessage(err);
+			}
+			dial.running = false;
+			if (mem.stopped || dial.failed === (why !== null)) return;
+			dial.failed = why !== null;
+			if (why) host.say('warn', `assets: the peer of a channel from before the current proof format could not be connected to: ${why}`);
+			host.emitStatus();
+		});
+	}
+}
+
+/**
  * The Lightning part of a pass of the loop. Nothing here runs under the
  * host's lock, and each step is one look: the library is told to carry on
  * what it has, and the rows are brought up to what the node says.
@@ -2728,6 +2818,7 @@ async function pass(host, { block = false } = {}) {
 	}
 	await quietly('a Lightning payment could not be settled', () => settleRows(host));
 	await quietly('the asset channels could not be read', () => noteChannels(host));
+	await quietly('the peers of older channels could not be connected to', async () => redial(host));
 	// The fee budget for channel fees: said for as long as a pass, or
 	// anything the library reported since the pass before, met it used up.
 	const out = host.mem.feeBudgetMet === true;

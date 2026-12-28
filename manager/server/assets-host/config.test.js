@@ -132,6 +132,26 @@ test('only a regtest wallet may reach private addresses or trust a named certifi
 	assert.equal(parseConfig('regtest', base({ BEIGNET_ASSETS_ALLOW_PRIVATE: 'yes' })).allowPrivate, false);
 });
 
+test('a regtest chain takes the current proof format from the block a test names, and no public chain can be given one', () => {
+	const env = (height) => base({ BEIGNET_ASSETS_SPLIT_TREE_HEIGHT: height });
+	assert.equal(parseConfig('regtest', base()).formatHeight, null);
+	assert.equal(parseConfig('regtest', env(' 120 ')).formatHeight, 120);
+	assert.equal(parseConfig('regtest', env('120')).problem, null);
+	// A height that is none is not taken for none: a run would prove nothing.
+	for (const wrong of ['0', '-1', '1.5', '12e3', 'soon', '1234567890']) {
+		const cfg = parseConfig('regtest', env(wrong));
+		assert.equal(cfg.formatHeight, null, wrong);
+		assert.match(cfg.problem, /BEIGNET_ASSETS_SPLIT_TREE_HEIGHT must be a block height/, wrong);
+	}
+	for (const network of ['mainnet', 'testnet']) {
+		for (const height of ['1', '999999', 'soon']) {
+			const cfg = parseConfig(network, env(height));
+			assert.equal(cfg.formatHeight, null, network);
+			assert.equal(cfg.problem, null, network);
+		}
+	}
+});
+
 test('backup and import files are used only when their paths are absolute', () => {
 	const cfg = parseConfig('regtest', base({ BEIGNET_ASSETS_BACKUP_FILE: '/data/w1/assets/backup.json', BEIGNET_ASSETS_IMPORT_FILE: 'pending.json' }));
 	assert.equal(cfg.backupFile, '/data/w1/assets/backup.json');

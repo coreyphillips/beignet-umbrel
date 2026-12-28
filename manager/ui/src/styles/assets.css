@@ -297,6 +297,12 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* Units no wallet accepts, under a balance that does not count them. */
+.asset-balance-sub.asset-refused {
+	display: block;
+	color: var(--radish-ink);
+}
+
 .asset-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
@@ -1460,6 +1466,20 @@ pre.asset-meta {
 
 .asset-channel-cost .field-hint {
 	display: block;
+}
+
+/* What a channel opened in the older proof format says, in paragraphs. */
+.asset-channel-old > div:first-child {
+	flex: 1 1 260px;
+	min-width: 0;
+}
+
+.asset-channel-old p {
+	margin: 0;
+}
+
+.asset-channel-old p + p {
+	margin-top: 8px;
 }
 
 /* A note that follows a channel's figures stands a little off them. */

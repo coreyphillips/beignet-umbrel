@@ -3,8 +3,8 @@ import { AnimatePresence, m } from 'motion/react';
 import AssetAvatar from '../../../components/AssetAvatar.jsx';
 import { AnimatedAssetAmount } from '../../../components/AssetAmount.jsx';
 import { Button, Card, Empty, Stat, StatRow, staggerContainer, staggerItem } from '../../../components/ui.jsx';
-import { describeSplit, fullName, isFailed, isPending } from '../../../lib/assets.js';
-import { headline, kindWord, noticeOf, proofUnpublished, statusOf } from '../../../lib/asset-progress.js';
+import { describeSplit, fullName, isFailed, isPending, refusedNote } from '../../../lib/assets.js';
+import { givenUp, headline, kindWord, noticeOf, proofUnpublished, statusOf } from '../../../lib/asset-progress.js';
 import { timeAgo } from '../../../lib/backup.js';
 import { shortId } from '../../../lib/format.js';
 import { AssetTransferDetail, LimitsList, ProofLateNote, RowNotice, RowTimeline, plainClick, useRowDetail } from './shared.jsx';
@@ -87,7 +87,7 @@ function ProgressItem({ row, network, host, onDetails, onRetry, retrying }) {
 					{row.failure?.message
 						? `${String(row.failure.message).replace(/[.\s]+$/, '')}.`
 						: 'This stopped before it finished.'}{' '}
-					{row.txid ? 'Details has the transaction.' : 'Nothing was spent.'}
+					{givenUp(row) ? '' : row.txid ? 'Details has the transaction.' : 'Nothing was spent.'}
 				</div>
 			) : (
 				<RowTimeline row={row} network={network} host={host} compact />
@@ -215,6 +215,11 @@ export default function HoldingsView({ id, status, holdings, btc, rows, network,
 									<span className="asset-balance">
 										<AnimatedAssetAmount value={a.balance.total} asset={a} />
 										{describeSplit(a) && <span className="asset-balance-sub">{describeSplit(a)}</span>}
+										{refusedNote(a) && (
+											<span className="asset-balance-sub asset-refused" data-testid="asset-row-refused">
+												{refusedNote(a).short}
+											</span>
+										)}
 									</span>
 								</m.a>
 							))}
@@ -239,6 +244,11 @@ export default function HoldingsView({ id, status, holdings, btc, rows, network,
 									<AssetAvatar asset={a} size="lg" />
 									<span className="asset-name">{fullName(a)}</span>
 									<span className="asset-id mono">{shortId(a.assetId)}</span>
+									{refusedNote(a) && (
+										<span className="asset-balance-sub asset-refused" data-testid="asset-row-refused">
+											{refusedNote(a).short}
+										</span>
+									)}
 								</a>
 							))}
 						</div>

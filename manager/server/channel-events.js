@@ -57,7 +57,8 @@ class ChannelEventLog {
 	 * Record a daemon event if it tells a channel's story: a lifecycle event,
 	 * or a node:error that names a channel (automatic force-close reasons like
 	 * REESTABLISH_TIMEOUT_FORCE_CLOSED arrive that way and nowhere else), less
-	 * the warnings and refused adds in NOT_CHANNEL_HISTORY_RE.
+	 * the warnings and refused adds in NOT_CHANNEL_HISTORY_RE and an error
+	 * that only repeats the channel's last entry.
 	 *
 	 * Returns null for events that are not channel-shaped, otherwise
 	 * { entry, persisted }: persisted is false when the entry lives only in
@@ -83,6 +84,10 @@ class ChannelEventLog {
 		if (isError) {
 			entry.code = data.code || 'ERROR';
 			entry.message = data.message || 'Unknown error';
+			// The same again with nothing in between tells nothing new: a close
+			// that one side refuses is refused at every connection of the two.
+			const last = this.list({ channelId: entry.channelId }).pop();
+			if (last && last.event === name && last.code === entry.code && last.message === entry.message) return null;
 		}
 		return this.log.append(entry);
 	}

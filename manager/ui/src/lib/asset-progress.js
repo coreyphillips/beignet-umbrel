@@ -25,9 +25,12 @@ export function confirmationsNeeded(row, network) {
 
 const TERMINAL = new Set(['complete', 'failed', 'cancelled']);
 
-/** Still going: worth polling for, and worth a line under "In progress". */
+/**
+ * Still going: worth polling for, and worth a line under "In progress". Not
+ * a transfer that no wallet accepts, whose proof no server takes either.
+ */
 export function isPending(row) {
-	return !!row && !TERMINAL.has(row.state) && !row.failed && !handedOver(row);
+	return !!row && !TERMINAL.has(row.state) && !row.failed && !handedOver(row) && !notAccepted(row);
 }
 
 /**
@@ -75,9 +78,33 @@ export function noticeOf(row) {
 // A notice as a few words: after the amount in a headline, and on a badge.
 const NOTICE_WORDS = {
 	PAYMENT_UNACCOUNTED: ['how it ended is not known', 'not known'],
-	PAYMENT_UNCONFIRMED: ['not confirmed as an asset payment', 'unconfirmed']
+	PAYMENT_UNCONFIRMED: ['not confirmed as an asset payment', 'unconfirmed'],
+	OLD_FORMAT: ['no wallet accepts it', 'not accepted']
 };
 const noticeWords = (notice) => NOTICE_WORDS[notice.code] || ['the wallet has a note on it', 'see note'];
+
+/**
+ * A transfer that is in a block in the older proof format, where the chain
+ * takes only the current one: what it moved is accepted by no wallet. The
+ * wallet says so in a notice.
+ */
+export const notAccepted = (row) => noticeOf(row)?.code === 'OLD_FORMAT';
+
+/** A payment to this wallet that its sender made in the older proof format, so that it cannot be credited. */
+export const refusedReceipt = (row) => !!row && row.kind === 'receive' && !isFailed(row) && row.state !== 'complete' && row.failure?.code === 'OLD_FORMAT';
+
+/**
+ * A send or a burn that was prepared before an update of the app, in the
+ * older proof format, and is not out. The wallet does not send it, and says
+ * in the row's failure what becomes of it. Not failed yet: it is given up
+ * once it has not been on the chain for some blocks.
+ */
+export function heldUnsent(row) {
+	return !!row && ['send', 'burn'].includes(row.kind) && ['pending', 'broadcast'].includes(row.state) && !isFailed(row) && row.failure?.code === 'OLD_FORMAT';
+}
+
+/** A send or a burn that was given up, and says all there is to say about it: nothing was spent, or what overtook it. */
+export const givenUp = (row) => isFailed(row) && ['OLD_FORMAT', 'OVERTAKEN'].includes(row.failure?.code);
 
 /**
  * A mint that finished, whose issuance proof the proof server has not taken
@@ -99,7 +126,7 @@ export function unwatched(row) {
 
 /** A transaction that was broadcast and has no block yet: the one thing that can be sent to the network again. */
 export function canRebroadcast(row) {
-	return !!row && ['mint', 'send', 'burn'].includes(row.kind) && row.state === 'broadcast' && !isFailed(row);
+	return !!row && ['mint', 'send', 'burn'].includes(row.kind) && row.state === 'broadcast' && !isFailed(row) && !heldUnsent(row);
 }
 
 /** "BUSD", "BUSD and Club Points", "3 assets". */
@@ -258,6 +285,7 @@ export function receiveSteps(row, { network, host } = {}) {
 	const where = host || row.courier || 'the proof server';
 	const past = (...states) => states.includes(row.state);
 	const late = !!row.failure && !isFailed(row);
+	const refused = refusedReceipt(row);
 	const steps = [
 		{
 			key: 'waiting',
@@ -283,7 +311,7 @@ export function receiveSteps(row, { network, host } = {}) {
 			key: 'proof',
 			label: 'Proof received',
 			at: row.at?.proof,
-			current: late ? `Not here yet. The wallet keeps asking ${where}.` : `Fetching it from ${where}…`,
+			current: refused ? 'It is in the older proof format, so nothing can be credited.' : late ? `Not here yet. The wallet keeps asking ${where}.` : `Fetching it from ${where}…`,
 			done: `Fetched from ${where} and checked.`,
 			failed: () => failureText(row, `The proof could not be fetched from ${where}.`)
 		},
@@ -292,7 +320,7 @@ export function receiveSteps(row, { network, host } = {}) {
 			label: 'Complete',
 			at: row.at?.completed,
 			current: 'Adding it to your holdings…',
-			done: `${amountOf(row)} is in your holdings.`,
+			done: notAccepted(row) ? 'It is in no balance and cannot be sent.' : `${amountOf(row)} is in your holdings.`,
 			failed: () => failureText(row, 'The receive could not be finished.')
 		}
 	);
@@ -319,15 +347,16 @@ export function sendSteps(row, { network, host } = {}) {
 	const refused = late && row.failure.code === 'PROOF_REFUSED';
 	// Given to the recipient as a file: the proof step is behind us, by hand.
 	const byHand = handedOver(row);
+	const useless = notAccepted(row);
 	const why = refused ? String(row.failure.message || '').replace(/^The proof server did not (take|accept) the proof:?\s*/i, '').replace(/\.$/, '') : '';
 	const steps = [
 		{
 			key: 'broadcast',
 			label: 'Broadcast',
 			at: row.at?.broadcast,
-			current: 'Sending it to the network…',
+			current: () => (heldUnsent(row) ? failureText(row) : 'Sending it to the network…'),
 			done: () => ({ text: null, txid: row.txid }),
-			failed: () => `Nothing was sent: ${failureText(row, 'the network did not take the transaction.')}`
+			failed: () => (givenUp(row) ? failureText(row) : `Nothing was sent: ${failureText(row, 'the network did not take the transaction.')}`)
 		},
 		{
 			key: 'confirmed',
@@ -341,7 +370,9 @@ export function sendSteps(row, { network, host } = {}) {
 			key: 'proof',
 			label: byHand ? 'Proof handed over' : 'Proof delivered',
 			at: byHand ? row.handedOver : row.at?.proof,
-			current: refused
+			current: useless
+				? 'The proof is in the older format, which no wallet accepts.'
+				: refused
 				? `${where} did not take the proof${why ? `: ${why}` : ''}. The asset has moved, and the recipient cannot receive it until the server takes its proof. This wallet keeps the proof and offers it again from time to time.`
 				: late
 					? `${where} is not answering. The asset has moved, and the proof is delivered once it can be reached.`
@@ -356,15 +387,22 @@ export function sendSteps(row, { network, host } = {}) {
 			current: byHand
 				? `The recipient has the asset once they import the file. This wallet still offers the proof to ${where} from time to time.`
 				: 'Finishing…',
-			done: 'The recipient has the asset and its proof.',
+			done: useless ? 'It is over. The recipient cannot use what it sent.' : 'The recipient has the asset and its proof.',
 			failed: () => failureText(row, 'The send could not be finished.')
 		}
 	];
+	return layout(steps, neverOut(row) ? 0 : reachedOut(row, conf, past, row.at?.proof || byHand), row);
+}
+
+/** Whether a send or a burn was not sent, whatever state it was left in: held back, or given up as that. */
+const neverOut = (row) => heldUnsent(row) || (givenUp(row) && row.failure.code === 'OLD_FORMAT');
+
+/** How many steps of a send or a burn are behind us: broadcast, confirmed, and for a send its proof. */
+function reachedOut(row, conf, past, proof) {
 	let reached = 0;
 	if (past('broadcast', 'confirming', 'proofs', 'complete')) reached = 1;
 	if (conf >= 1 || past('confirming', 'proofs', 'complete')) reached = 2;
-	if ((row.at?.proof || byHand) && reached >= 2) reached = 3;
-	return layout(steps, reached, row);
+	return proof && reached >= 2 ? 3 : reached;
 }
 
 /** A burn: Broadcast, Confirmed, Burned. */
@@ -376,9 +414,9 @@ export function burnSteps(row, { network } = {}) {
 			key: 'broadcast',
 			label: 'Broadcast',
 			at: row.at?.broadcast,
-			current: 'Sending it to the network…',
+			current: () => (heldUnsent(row) ? failureText(row) : 'Sending it to the network…'),
 			done: () => ({ text: null, txid: row.txid }),
-			failed: () => `Nothing was burned: ${failureText(row, 'the network did not take the transaction.')}`
+			failed: () => (givenUp(row) ? failureText(row) : `Nothing was burned: ${failureText(row, 'the network did not take the transaction.')}`)
 		},
 		{
 			key: 'confirmed',
@@ -397,10 +435,7 @@ export function burnSteps(row, { network } = {}) {
 			failed: () => failureText(row, 'The burn could not be recorded.')
 		}
 	];
-	let reached = 0;
-	if (past('broadcast', 'confirming', 'proofs', 'complete')) reached = 1;
-	if (conf >= 1 || past('confirming', 'proofs', 'complete')) reached = 2;
-	return layout(steps, reached, row);
+	return layout(steps, neverOut(row) ? 0 : reachedOut(row, conf, past, false), row);
 }
 
 /** The steps of any row, by its kind. Lightning rows settle in one step and have none. */
@@ -443,6 +478,8 @@ export function headline(row, { network } = {}) {
 			return `Minting ${names}: writing the proofs`;
 		case 'receive':
 			if (failed) return `Receiving ${what} failed`;
+			if (notAccepted(row)) return `Received ${what}: ${noticeWords(noticeOf(row))[0]}`;
+			if (refusedReceipt(row)) return `Receiving ${what}: its sender has to update their wallet`;
 			if (s === 'complete') return `Received ${what}`;
 			if (unwatched(row)) return `Waiting for ${what}: no longer checked automatically`;
 			if (s === 'waiting') return `Waiting for ${what}`;
@@ -450,6 +487,8 @@ export function headline(row, { network } = {}) {
 			return row.failure ? `Receiving ${what}: the proof has not arrived yet` : `Receiving ${what}: fetching the proof`;
 		case 'send':
 			if (failed) return `Sending ${what} failed`;
+			if (notAccepted(row)) return `Sent ${what}: ${noticeWords(noticeOf(row))[0]}`;
+			if (heldUnsent(row)) return `Sending ${what}: not sent`;
 			if (s === 'complete') return `Sent ${what}`;
 			if (s === 'pending') return `Sending ${what}: broadcasting`;
 			if (s === 'broadcast') return `Sending ${what}: waiting for a block`;
@@ -458,6 +497,8 @@ export function headline(row, { network } = {}) {
 			return row.failure ? `Sending ${what}: the proof is waiting to be delivered` : `Sending ${what}: delivering the proof`;
 		case 'burn':
 			if (failed) return `Burning ${what} failed`;
+			if (notAccepted(row)) return `Burned ${what}: no wallet accepts what it left`;
+			if (heldUnsent(row)) return `Burning ${what}: not sent`;
 			if (s === 'complete') return `Burned ${what}`;
 			if (s === 'pending') return `Burning ${what}: broadcasting`;
 			return `Burning ${what}: waiting for a block`;
@@ -480,11 +521,13 @@ export function headline(row, { network } = {}) {
 export function statusOf(row, { network } = {}) {
 	if (!row) return { text: '-', tone: 'muted' };
 	if (row.state === 'cancelled') return { text: 'cancelled', tone: 'muted' };
-	if (noticeOf(row)) return { text: noticeWords(noticeOf(row))[1], tone: 'blue' };
+	if (noticeOf(row)) return { text: noticeWords(noticeOf(row))[1], tone: notAccepted(row) ? 'red' : 'blue' };
 	if (invoiceLost(row)) return { text: 'lost', tone: 'red' };
 	if (isFailed(row)) return { text: 'failed', tone: 'red' };
 	if (row.state === 'complete') return { text: 'complete', tone: 'green' };
 	if (unwatched(row)) return { text: 'not checked', tone: 'muted' };
+	if (heldUnsent(row)) return { text: 'not sent', tone: 'yellow' };
+	if (refusedReceipt(row)) return { text: 'proof refused', tone: 'red' };
 	if (row.state === 'waiting') return { text: 'waiting', tone: 'muted' };
 	if (row.state === 'pending') return { text: 'starting', tone: 'yellow' };
 	if (row.state === 'broadcast') return { text: 'in mempool', tone: 'yellow' };
@@ -532,7 +575,7 @@ const STUCK_AFTER_MS = 30 * 60 * 1000;
  * which the page offers beside it (canRebroadcast).
  */
 export function stuckNote(row, fees, now = Date.now()) {
-	if (!row || row.state !== 'broadcast' || (Number(row.confirmations) || 0) > 0) return null;
+	if (!row || row.state !== 'broadcast' || (Number(row.confirmations) || 0) > 0 || heldUnsent(row)) return null;
 	const since = Number(row.at && row.at.broadcast);
 	const waited = Number.isFinite(since) && since > 0 ? now - since : 0;
 	const stuck = row.stuck === true || (row.stuck === undefined && waited > STUCK_AFTER_MS);

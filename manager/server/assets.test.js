@@ -214,6 +214,13 @@ test('the host environment follows the wallet: no Tor proxy without Tor, no Ligh
 	const main = assets.assetsEnv({ network: 'mainnet' }, { ...ENV_ARGS, env: regtestEnv });
 	assert.equal('BEIGNET_ASSETS_ALLOW_PRIVATE' in main, false);
 	assert.equal('BEIGNET_ASSETS_CA_FILE' in main, false);
+	// Nor is a block for the current proof format named to any other chain.
+	const height = { BEIGNET_ASSETS_SPLIT_TREE_HEIGHT: '120' };
+	assert.equal(assets.assetsEnv({ network: 'regtest' }, { ...ENV_ARGS, env: { ...regtestEnv, ...height } }).BEIGNET_ASSETS_SPLIT_TREE_HEIGHT, '120');
+	assert.equal('BEIGNET_ASSETS_SPLIT_TREE_HEIGHT' in local, false);
+	for (const network of ['mainnet', 'testnet']) {
+		assert.equal('BEIGNET_ASSETS_SPLIT_TREE_HEIGHT' in assets.assetsEnv({ network }, { ...ENV_ARGS, env: { ...regtestEnv, ...height } }), false, network);
+	}
 	const capped = assets.assetsEnv({ network: 'mainnet' }, { ...ENV_ARGS, env: { BEIGNET_ASSETS_MAX_FEE_RATE: '80', BEIGNET_ASSETS_MAX_FEE_SATS: '20000', OTHER: 'x' } });
 	assert.equal(capped.BEIGNET_ASSETS_MAX_FEE_RATE, '80');
 	assert.equal(capped.BEIGNET_ASSETS_MAX_FEE_SATS, '20000');

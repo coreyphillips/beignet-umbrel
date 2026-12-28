@@ -35,6 +35,8 @@ const isFenced = (err) => /database connection is not open/i.test(String((err &&
  * is one look at the chain, and this is what "not yet" looks like.
  */
 const isNotYet = (err) => ['ERR_BEIGNET_TIMEOUT', 'ERR_TAPGARDEN_NOT_BURIED'].includes(codeOf(err));
+/** Whether a transfer never can be in a block, since another one of this wallet's that is spent the same units. */
+const isOvertaken = (err) => codeOf(err) === 'ERR_TAPFREIGHTER_PARCEL_OVERTAKEN';
 
 /** Trouble reaching or talking to a proof server, as opposed to a refusal of ours. */
 function isCourierTrouble(err) {
@@ -174,6 +176,13 @@ const LIGHTNING_REFUSALS = {
 	ERR_BEIGNET_LN_HTLC_LIMIT: [
 		'CHANNEL_PAYMENTS_FULL',
 		'The asset channel this would be paid through already carries as many payments that have not ended as it can hold at once, so nothing was paid. Pay again once one of them has ended.',
+		409
+	],
+	// The asset's only channels were opened in the older proof format, which
+	// carries nothing any more (formats.js). Nothing was priced or sent.
+	ERR_BEIGNET_LN_OLD_CHANNEL: [
+		'CHANNEL_OUTDATED',
+		"This asset's channel was opened before the current proof format, so nothing is sent or received over it any more, and nothing was done. Update the wallet on the other side too, then close the channel together.",
 		409
 	],
 	// The channel is reconnecting: its peer is connected and the two are
@@ -534,6 +543,7 @@ module.exports = {
 	codeOf,
 	isFenced,
 	isNotYet,
+	isOvertaken,
 	isCourierTrouble,
 	isProofMissing,
 	isProofInvalid,
@@ -541,6 +551,7 @@ module.exports = {
 	mapError,
 	mapLightning,
 	peerWordsOf,
+	detailOf,
 	workingSats,
 	LIGHTNING_REFUSALS,
 	ENGINE_REFUSALS,

@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadLightning, createLightning, fixedOutputFees, CHANNEL_SATS, CARRIER_SATS, NOMINAL_RATE } = require('./adapter');
+const { loadLightning, createLightning, buildAdapter, fixedOutputFees, CHANNEL_SATS, CARRIER_SATS, NOMINAL_RATE } = require('./adapter');
 const { parseConfig } = require('./config');
 const { memoryStorage } = require('./store');
 const { mapError, LIGHTNING_REFUSALS } = require('./errors');
@@ -371,6 +371,22 @@ test('the provider is built over its own rows before there is an adapter or a no
 	entry.seen.made.onError(new Error('nobody is listening'));
 });
 
+test('the block a regtest chain was given is handed to the library, and nothing is for a chain that has its own', () => {
+	const at = (network, height) => parseConfig(network, { BEIGNET_ASSETS_MODULES: '/opt/engine/node_modules', ...(height ? { BEIGNET_ASSETS_SPLIT_TREE_HEIGHT: height } : {}) });
+	const given = (cfg) => {
+		const entry = fakeEntry();
+		createLightning({ entry, storage: memoryStorage().storage, cfg });
+		let options = null;
+		const tap = { store: { keyValueStores: () => ({ stores: {}, keyIndexes: {} }) } };
+		buildAdapter({ tap, bridge: { createBeignetAdapter: (_, o) => (options = o) }, wallet: {}, storage: memoryStorage().storage, cfg, lock: null, courierFor: null, proofPublisher: null });
+		return [entry.seen.made, options];
+	};
+	// Both are told, or neither: with two different answers the library starts no channel service.
+	for (const made of given(at('regtest', '120'))) assert.equal(made.splitTreeActivationHeight, 120);
+	for (const made of given(at('regtest'))) assert.equal('splitTreeActivationHeight' in made, false);
+	for (const network of ['mainnet', 'testnet']) for (const made of given(at(network, '120'))) assert.equal('splitTreeActivationHeight' in made, false, network);
+});
+
 test('a peer that runs lnd with tapd is allowed the HTLC signatures tapd makes, on every network, with nothing else bounded by it', () => {
 	for (const network of ['mainnet', 'testnet', 'regtest']) {
 		const entry = fakeEntry();
@@ -603,6 +619,43 @@ test('channels: every one and every open that ended, in plain values', () => {
 	assert.deepEqual([offered.initiator, offered.engine, offered.state, offered.groupKey, offered.cancelled], [false, 'held', 'SENT_ACCEPT', hexOf(GROUP), false]);
 });
 
+test('channels: one opened in the older proof format says so, with what the node knows of its close', () => {
+	const { ln, entry } = started();
+	const [open] = entry.service.channels();
+	const id = 'bb'.repeat(32);
+	const read = (view, node = {}) => {
+		entry.service.channels = () => [{ ...open, ...view }];
+		const before = { list: NODE.channels, monitor: NODE.getChannelMonitorState };
+		NODE.channels = [{ channelId: buf(0x77), preReestablishState: 'SHUTTING_DOWN' }, { channelId: buf(0xbb), state: 'AWAITING_REESTABLISH', ...node }];
+		NODE.getChannelMonitorState = (channelId) => {
+			assert.equal(hexOf(channelId), id);
+			return node.monitor;
+		};
+		try {
+			const { oldFormat, refused, closing, closedIn } = ln.channels()[0];
+			return { oldFormat, refused, closing, closedIn };
+		} finally {
+			NODE.channels = before.list;
+			NODE.getChannelMonitorState = before.monitor;
+		}
+	};
+	const said = (more) => ({ oldFormat: true, refused: undefined, closing: undefined, closedIn: undefined, ...more });
+	// A channel in the current format has none of it, whatever its state.
+	for (const state of ['NORMAL', 'SHUTTING_DOWN', 'FORCE_CLOSED']) assert.deepEqual(read({ state }, { monitor: { commitmentBroadcast: { blockHeight: 9 } } }), said({ oldFormat: undefined }), state);
+	assert.deepEqual(read({ oldFormat: true }), said());
+	assert.deepEqual(read({ oldFormat: true, refused: 'old-format' }), said({ refused: true }));
+	for (const state of ['SHUTTING_DOWN', 'NEGOTIATING_CLOSING']) {
+		assert.deepEqual(read({ oldFormat: true, state }), said({ closing: true }), state);
+		// With its peer away the engine has another word for it, and keeps this one beside.
+		assert.deepEqual(read({ oldFormat: true, state: 'AWAITING_REESTABLISH' }, { preReestablishState: state }), said({ closing: true }), state);
+	}
+	assert.deepEqual(read({ oldFormat: true, state: 'AWAITING_REESTABLISH' }, { preReestablishState: 'NORMAL' }), said());
+	// Closed by force: in which block, and 0 while in none.
+	assert.deepEqual(read({ oldFormat: true, state: 'FORCE_CLOSED' }, { monitor: { commitmentBroadcast: { blockHeight: 140 } } }), said({ closedIn: 140 }));
+	assert.deepEqual(read({ oldFormat: true, state: 'FORCE_CLOSED' }, { monitor: { commitmentBroadcast: { blockHeight: 0 } } }), said({ closedIn: 0 }));
+	assert.deepEqual(read({ oldFormat: true, state: 'FORCE_CLOSED' }), said({ closedIn: 0 }));
+});
+
 test('opening and closing: hex and sats in, the library\'s buffers and bigints out', async () => {
 	const entry = fakeEntry();
 	const { ln, seen } = started({}, { entry });
@@ -730,6 +783,15 @@ test('opening and closing: hex and sats in, the library\'s buffers and bigints o
 	assert.equal(ln.peerRefusal(hexOf(PEER)), null);
 	entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_MODE_UNAVAILABLE', message: 'this node opens no asset channel with the peer: no mode', reason: 'no mode\n in common' });
 	assert.deepEqual(ln.peerRefusal(hexOf(PEER)), { code: 'ERR_BEIGNET_LN_MODE_UNAVAILABLE', reason: 'no mode in common' });
+	// Which peer with asset channels of its own it is: one still to be updated, and one of a kind not supported yet.
+	const kind = (reasonCode) => {
+		entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_PEER_UNSUPPORTED', message: 'no asset channel opens with the peer: it says why', reason: 'it says why', reasonCode });
+		return ln.peerRefusal(hexOf(PEER)).because;
+	};
+	assert.equal(kind('peer-outdated'), 'outdated');
+	assert.equal(kind('peer-requires-proofs'), 'unsupported');
+	assert.equal(kind(undefined), undefined);
+	assert.equal(kind('a word this host has not met'), undefined);
 	entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_PEER_OFFLINE', message: 'the peer is not connected' });
 	assert.deepEqual(ln.peerRefusal(hexOf(PEER)), { code: 'ERR_BEIGNET_LN_PEER_OFFLINE', reason: null });
 	// A library that only says yes or no: a no is the peer's.

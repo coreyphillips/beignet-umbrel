@@ -5,7 +5,7 @@ import { Button, FeeField, Field, Modal } from '../../../components/ui.jsx';
 import { useAssetPreview } from '../../../hooks/useAssetPreview.js';
 import { useAssetsApi } from '../../../hooks/useAssets.js';
 import { cmpUnits, decimalsOf, fmtAsset, isZero, unitsToInput } from '../../../lib/asset-amount.js';
-import { fullName, onHandShortage, sentence } from '../../../lib/assets.js';
+import { fullName, HELD_BACK, movableOf, onHandShortage, sentence } from '../../../lib/assets.js';
 import { idempotencyKey } from '../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../lib/fees.js';
 import { fmtSats } from '../../../lib/format.js';
@@ -30,6 +30,8 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 	const decimals = decimalsOf(asset);
 	const collectible = asset.type === 'collectible';
 	const onchain = asset.balance.onchain;
+	// Without units that share an output with ones no wallet accepts.
+	const most = movableOf(asset);
 	const [text, setText] = useState(collectible ? '1' : '');
 	const [units, setUnits] = useState(collectible ? '1' : null);
 	const [feeRate, setFeeRate] = useState('');
@@ -40,8 +42,8 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 	const burning = useRef(false);
 
 	const rate = parseInt(feeRate, 10) || fees?.fast || null;
-	const isMax = !!units && cmpUnits(units, onchain) === 0;
-	const tooMuch = !!units && cmpUnits(units, onchain) > 0;
+	const isMax = !!units && cmpUnits(units, most) === 0;
+	const tooMuch = !!units && cmpUnits(units, most) > 0;
 	const ready = !!units && !isZero(units) && !tooMuch && !!rate;
 	const params = useMemo(() => ({ key: asset.key, assetId: asset.assetId, amount: units, feeRate: rate }), [asset.key, asset.assetId, units, rate]);
 	const { preview, error, pending, consume, refresh } = useAssetPreview({
@@ -100,19 +102,19 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 							setText(t);
 							setUnits(u);
 						}}
-						max={onchain}
+						max={most}
 						isMax={isMax}
 						onMax={() => {
-							setText(unitsToInput(onchain, decimals));
-							setUnits(onchain);
+							setText(unitsToInput(most, decimals));
+							setUnits(most);
 						}}
 						testId="asset-burn-amount"
-						hint={isMax ? 'This burns everything you hold on-chain.' : undefined}
+						hint={isMax && most === onchain ? 'This burns everything you hold on-chain.' : undefined}
 					/>
 				)}
 				{tooMuch && (
 					<div className="error-note" role="alert">
-						That is more than the {fmtAsset(onchain, asset)} this wallet holds on-chain.
+						{cmpUnits(units, onchain) > 0 ? `That is more than the ${fmtAsset(onchain, asset)} this wallet holds on-chain.` : HELD_BACK}
 					</div>
 				)}
 				{!isZero(asset.balance.channelLocal) && (

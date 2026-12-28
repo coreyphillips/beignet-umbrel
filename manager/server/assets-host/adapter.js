@@ -90,6 +90,19 @@ function metaView(tap, meta) {
 	return readable ? { type: 'text', text, bytes: data.length } : { type: 'opaque', text: null, bytes: data.length };
 }
 
+/** What the library says when it refuses something only for its proof format. */
+const refusedAsOld = (tap, err) => typeof tap.proof.proofRefusal === 'function' && tap.proof.proofRefusal(err) === 'old-format';
+
+/** Whether `check` ends in that refusal. Whatever else is wrong with what it reads says nothing about the format. */
+function old(tap, check) {
+	try {
+		check();
+		return false;
+	} catch (err) {
+		return refusedAsOld(tap, err);
+	}
+}
+
 /** The helpers the host needs from the library, as plain values. */
 function createLib(tap) {
 	const displayTxid = (tx) => tap.asset.formatOutPoint({ hash: tap.proof.txid(tx), index: 0 }).split(':')[0];
@@ -190,6 +203,28 @@ function createLib(tap) {
 			scriptKey: hex(p.asset.scriptKey),
 			anchorOutPoint: tap.asset.formatOutPoint(tap.proof.proofOutPoint(p))
 		}),
+		/**
+		 * The block from which `chain` takes a transfer only in the current
+		 * proof format, or null for a chain that has no such block (regtest).
+		 */
+		formatHeight: (chain) => {
+			const height = typeof tap.proof.networkSplitTreeActivationHeight === 'function' ? tap.proof.networkSplitTreeActivationHeight(String(chain)) : undefined;
+			return Number.isInteger(height) && height > 0 ? height : null;
+		},
+		/** Whether the library refused something for nothing but being in the older proof format. */
+		isOldFormat: (err) => refusedAsOld(tap, err),
+		/** Whether the stored packets of a transfer (SendParcel.packets) split its units in the older proof format. */
+		oldPackets(packets) {
+			return old(tap, () => tap.tapsend.validateSplitRootLocators(packets.map((p) => tap.tappsbt.decodePacket(unhex(p))), tap.vm.splitTreeVersions(true)));
+		},
+		/** Whether what a proof file proves last was split off in the older proof format. */
+		oldProof(fileBytes) {
+			return old(tap, () => {
+				const last = tap.proof.fileLastProof(tap.proof.decodeFile(Buffer.from(fileBytes)));
+				const split = last.asset.prevWitnesses[0] && last.asset.prevWitnesses[0].splitCommitment;
+				if (split) tap.vm.verifySplitCommitmentProof(split.rootAsset, { outputIndex: last.inclusionProof.outputIndex, asset: last.asset }, tap.vm.splitTreeVersions(true));
+			});
+		},
 		/** A courier for a proof server. One attempt per call: the service loop is the retry. */
 		makeCourier: (uri, { fetch, resolveEndpoint }) =>
 			new tap.courier.UniverseRpcCourier(uri, { fetch, resolveEndpoint, retry: { attempts: 1 } })
@@ -214,9 +249,18 @@ function buildAdapter({ tap, bridge, wallet, storage, cfg, lock, courierFor, pro
 		pollIntervalMs: 50,
 		timeoutMs: 1,
 		maxFeeRate: cfg.limits.maxFeeRate,
-		maxFee: cfg.limits.maxFeeSats
+		maxFee: cfg.limits.maxFeeSats,
+		...formatOf(cfg)
 	});
 }
+
+/**
+ * The block from which a regtest chain takes only the current proof format,
+ * where a test names one (config.js). Both the adapter and the Lightning
+ * host are given it, and refuse to work together with two different ones. A
+ * public chain's is the library's own, and nothing is handed over for it.
+ */
+const formatOf = (cfg) => (cfg.formatHeight ? { splitTreeActivationHeight: cfg.formatHeight } : {});
 
 /* ---------------------------------------------------------------- lightning */
 
@@ -833,6 +877,14 @@ function buildAdapter({ tap, bridge, wallet, storage, cfg, lock, courierFor, pro
  * 44. A quote can be refused with ERR_LIGHTNING_TOO_MANY_REQUESTS, as its
  *     own code or as the cause: a peer keeps at most eight live unused
  *     quotes for a wallet. The host says TOO_MANY_QUOTES (429).
+ * 45. The node dials a peer it has a channel with by itself, at its start
+ *     and when a connection breaks, but not after it ended the connection
+ *     over a message it refused. A close of a channel of the older proof
+ *     format is such a message for an updated side while the other is not
+ *     updated. node.getPeerAddress(pubkey) is where this node last dialed
+ *     the peer, { host, port, transport? }, in an earlier run included, and
+ *     undefined for one that only ever connected to it. A dial to a place
+ *     that is being dialed already joins that one.
  */
 
 /**
@@ -1024,6 +1076,40 @@ function ownSatsOf(node) {
 	return out;
 }
 
+// The engine's states of a close together that is not finished.
+const CLOSING_TOGETHER = Object.freeze(['SHUTTING_DOWN', 'NEGOTIATING_CLOSING']);
+
+/**
+ * What there is to know of a channel opened in the older proof format, which
+ * carries no payment any more, or nothing at all of any other:
+ *
+ *   oldFormat  true
+ *   refused    its funding is itself in a block that does not take that
+ *              format, so that no wallet accepts its units
+ *   closing    it is in the middle of a close together. Said while its peer
+ *              is away too, when the engine's word for it is another
+ *   closedIn   for one closed by force: the block of the commitment, and 0
+ *              while it is in none
+ */
+function oldChannel(node, c) {
+	if (!c.oldFormat) return {};
+	const out = { oldFormat: true, ...(c.refused ? { refused: true } : {}) };
+	const id = c.channelId ? asHex(c.channelId) : null;
+	const state = c.state ? String(c.state) : null;
+	try {
+		if (state === 'FORCE_CLOSED') {
+			const seen = typeof node.getChannelMonitorState === 'function' ? node.getChannelMonitorState(Buffer.from(c.channelId)) : null;
+			const height = seen && seen.commitmentBroadcast ? seen.commitmentBroadcast.blockHeight : 0;
+			out.closedIn = Number.isInteger(height) && height > 0 ? height : 0;
+		}
+		const held = state === 'AWAITING_REESTABLISH' ? (node.listChannels() || []).find((n) => n && n.channelId && asHex(n.channelId) === id) : null;
+		if (CLOSING_TOGETHER.includes(held ? String(held.preReestablishState || '') : state)) out.closing = true;
+	} catch (_) {
+		/* the node cannot say: the library's own words stand */
+	}
+	return out;
+}
+
 /** One entry of the service's list, in plain values. `own` is what ownSatsOf read of the node. */
 function plainChannel(c, own = new Map()) {
 	const assets = channelUnits(c.assets);
@@ -1088,6 +1174,11 @@ function plainChannel(c, own = new Map()) {
 		because: typeof c.reasonCode === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(c.reasonCode) ? c.reasonCode : null
 	};
 }
+
+// Which peer with asset channels of its own a new one cannot be opened with,
+// by the word the library has for it: one that does not make the current
+// proof format yet, and one that asks for proofs this library does not make.
+const PEER_BECAUSE = Object.freeze({ 'peer-outdated': 'outdated', 'peer-requires-proofs': 'unsupported' });
 
 // How many HTLCs a payment goes or went out as: 1 where the library says
 // nothing, as a library before payments in parts does not.
@@ -1293,6 +1384,7 @@ function createLightning({ entry, storage, cfg, now = null }) {
 		fixedOutputFees: fixedOutputFees(cfg),
 		allowLegacyHtlcSignatures: () => true,
 		assumeNegotiatedChannelConfig: () => true,
+		...formatOf(cfg),
 		...(seconds ? { now: seconds } : {}),
 		onError
 	});
@@ -1386,11 +1478,21 @@ function createLightning({ entry, storage, cfg, now = null }) {
 		channels: () => {
 			const listed = live().channels();
 			const own = ownSatsOf(node);
-			return listed.map((c) => plainChannel(c, own));
+			return listed.map((c) => ({ ...plainChannel(c, own), ...oldChannel(node, c) }));
 		},
 		async connect({ pubkey, host, port }) {
 			live();
 			await node.connectPeer(pubkey, host, port);
+		},
+		// Connects again to a peer where this node last dialed it (45).
+		// Resolves false, and dials nothing, for one that only ever connected
+		// to this node.
+		async redial(pubkey) {
+			live();
+			const at = typeof node.getPeerAddress === 'function' ? node.getPeerAddress(pubkey) : undefined;
+			if (!at) return false;
+			await node.connectPeer(pubkey, at.host, at.port, at.transport);
+			return true;
 		},
 		peerSupports: (pubkey) => !!live().peerSupports(unhex(pubkey)),
 		// Why no asset channel can be opened with that peer now, as { code,
@@ -1403,7 +1505,8 @@ function createLightning({ entry, storage, cfg, now = null }) {
 			const said = service.peerRefusal(unhex(pubkey));
 			if (!said) return null;
 			const reason = typeof said.reason === 'string' ? said.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-			return { code: String(said.code || 'ERR_BEIGNET_LN_PEER_UNSUPPORTED'), reason: reason || null };
+			const because = PEER_BECAUSE[said.reasonCode];
+			return { code: String(said.code || 'ERR_BEIGNET_LN_PEER_UNSUPPORTED'), reason: reason || null, ...(because ? { because } : {}) };
 		},
 		// Whether the node is connected to that peer and has its greeting,
 		// which is the library's own rule for a peer a channel can be used

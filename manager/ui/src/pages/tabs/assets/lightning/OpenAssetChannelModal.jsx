@@ -7,7 +7,7 @@ import { useAssetBalances, useAssetQuote, useAssetsApi } from '../../../../hooks
 import { usePoll } from '../../../../hooks/usePoll.js';
 import { cmpUnits, decimalsOf, fmtAsset, isZero, unitsToInput } from '../../../../lib/asset-amount.js';
 import { channelAssets, lightningRefusal, parsePeer, channelableOf, feeCoinsShort } from '../../../../lib/asset-lightning.js';
-import { submitOnce } from '../../../../lib/assets.js';
+import { HELD_BACK, movableOf, submitOnce } from '../../../../lib/assets.js';
 import { idempotencyKey } from '../../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../../lib/fees.js';
 import { fmtSats, shortId } from '../../../../lib/format.js';
@@ -63,6 +63,7 @@ export default function OpenAssetChannelModal({ id, api, assetKey, feeCoins, ori
 	const isMax = !!units && cmpUnits(units, most) === 0;
 	const tooMuch = !!units && cmpUnits(units, onchain) > 0;
 	const overOne = !!units && !tooMuch && cmpUnits(units, most) > 0;
+	const heldBack = overOne && cmpUnits(units, movableOf(asset)) > 0;
 	const amountOk = !!asset && !!units && !isZero(units) && !tooMuch && !overOne;
 
 	// Peers this wallet is connected to now, named from its map of the
@@ -174,9 +175,11 @@ export default function OpenAssetChannelModal({ id, api, assetKey, feeCoins, ori
 								refusal={
 									tooMuch
 										? `That is more than the ${fmtAsset(onchain, asset)} this wallet holds on-chain.`
-										: overOne
-											? `A channel holds one issuance of an asset, and the most this wallet has of a single one on-chain is ${fmtAsset(most, asset)}. Open a channel with that much or less, and another for the rest.`
-											: undefined
+										: heldBack
+											? HELD_BACK
+											: overOne
+												? `A channel holds one issuance of an asset, and the most this wallet has of a single one on-chain is ${fmtAsset(most, asset)}. Open a channel with that much or less, and another for the rest.`
+												: undefined
 								}
 								hint="It all starts on your side: you can pay with it as soon as the channel is open, and receive only once some has gone out, or the peer has put in some of its own."
 							/>

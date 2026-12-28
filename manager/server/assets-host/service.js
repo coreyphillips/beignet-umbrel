@@ -35,8 +35,9 @@ const fs = require('fs');
 const { hostRows, createHostLock, sha256Hex } = require('./store');
 const { STATES, ANCHOR_SATS, TAP_KEY_FAMILY, hex, unhex } = require('./adapter');
 const { restFor, parseCourier } = require('./config');
-const { refusal, isFenced, isNotYet, isCourierTrouble, isProofMissing, isProofInvalid, plainMessage, codeOf } = require('./errors');
+const { refusal, isFenced, isNotYet, isOvertaken, isCourierTrouble, isProofMissing, isProofInvalid, plainMessage, codeOf } = require('./errors');
 const views = require('./views');
+const formats = require('./formats');
 const backup = require('./backup');
 
 // lightning.js needs ops.js, which needs this file: it is asked for when it
@@ -131,6 +132,10 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		watched: null,
 		guarded: false,
 		guardError: null,
+		// Whether each transfer is of the older proof format, by its id, and
+		// whether the finished rows of an earlier version were looked at.
+		formats: new Map(),
+		formatsLooked: false,
 		startError: null,
 		orphansDone: false,
 		stopped: false,
@@ -168,6 +173,9 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		paying: new Set(),
 		accepted: new Map(),
 		dropping: new Set(),
+		// The dials to peers of channels in the older proof format, by peer:
+		// when the last was made, whether it runs, and whether it failed.
+		dials: new Map(),
 		// The closed channels whose assets could not be brought back at the
 		// last look, with since when.
 		recovery: new Map(),
@@ -332,7 +340,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		if (prev && row.kind !== 'burn' && (prev.at.proof !== row.at.proof || !same(prev.failure, row.failure))) {
 			host.emitEvent('proof-delivery', { row: host.view(row) });
 		}
-		if (moved && ['proofs', 'complete', 'failed'].includes(row.state)) {
+		if (moved && (['proofs', 'complete', 'failed'].includes(row.state) || (prev && prev.state === 'failed'))) {
 			for (const a of row.assets || []) host.emitEvent('balance', { key: a.key });
 		}
 		return true;
@@ -424,7 +432,8 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 			rows: host.listRows(),
 			channels: lightning().channelList(host),
 			limits: lightning().paymentLimits(host),
-			anchorValues: mem.anchorValues
+			anchorValues: mem.anchorValues,
+			since: formats.sinceOf(host)
 		});
 	};
 
@@ -602,10 +611,15 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 				mem.retries.delete(rowId);
 				return;
 			}
-			const failure = stepFailure(err, kind);
+			// The older proof format: a payment its sender made in it is asked for
+			// again as seldom as may be, since no server's answer will be another
+			// one, and a transfer of this wallet's on every pass, as any other.
+			const old = lib.isOldFormat(err);
+			const failure = !old ? stepFailure(err, kind) : kind === 'receive' ? { code: 'OLD_FORMAT', message: formats.receivedText(formats.sinceOf(host)), retrying: false } : formats.notSentYet(kind);
 			const tries = (held ? held.tries : 0) + 1;
-			const limit = STEP_WAIT_MAX_MS[failure.code === 'PROOF_REFUSED' ? 'refused' : kind === 'receive' ? 'receive' : 'other'];
-			const wait = SERVER_TROUBLE.has(failure.code) ? Math.min(limit, STEP_WAIT_MS * 2 ** Math.min(tries - 1, 12)) : 0;
+			const settled = failure.code === 'PROOF_REFUSED' || (old && kind === 'receive');
+			const limit = STEP_WAIT_MAX_MS[settled ? 'refused' : kind === 'receive' ? 'receive' : 'other'];
+			const wait = settled || SERVER_TROUBLE.has(failure.code) ? Math.min(limit, STEP_WAIT_MS * 2 ** Math.min(tries - 1, 12)) : 0;
 			mem.failures.set(rowId, failure);
 			mem.retries.set(rowId, { tries, at: now(), wait, said: failure.message });
 			// Said when it starts and when the reason changes, not on every try.
@@ -616,7 +630,97 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 	/** Move one confirmed mint on as far as the chain lets it. */
 	host.stepBatch = (id, opts) => step(`mint-${id}`, 'mint', () => host.tap.minter.advance(id), opts);
 	/** Move one confirmed send or burn on. */
-	host.stepParcel = (id, kind, opts) => step(`${kind}-${id}`, kind, () => host.tap.freighter.advance(id), opts);
+	host.stepParcel = (id, kind, opts) =>
+		step(
+			`${kind}-${id}`,
+			kind,
+			async () => {
+				try {
+					await host.tap.freighter.advance(id);
+				} catch (err) {
+					if (lib.isOldFormat(err)) return giveUpOld(id, kind, err);
+					if (isOvertaken(err)) {
+						await giveUp(id, 'overtaken');
+						return say('info', `assets: ${kind}-${id} never can be in a block, since an earlier transfer that had been given up is and spent the same units or the same coin for its fee: it was cancelled`);
+					}
+					if (isNotYet(err)) foundOut(id);
+					throw err;
+				}
+				foundOut(id);
+			},
+			opts
+		);
+
+	/**
+	 * A send or a burn that an earlier version of this app prepared in the
+	 * older proof format, and that is not out: the library does not send it any
+	 * more (`refused`), since its units would be lost with it. It is cancelled,
+	 * which frees its units and its bitcoin, once the library still says so
+	 * GIVE_UP_BLOCKS blocks after it first did. The height it first did at is
+	 * kept with the row's marker, so that a restart does not begin again.
+	 * Until then, and while the server does not say how high the chain is, the
+	 * refusal stands and the row says what will become of it.
+	 */
+	async function giveUpOld(id, kind, refused) {
+		const key = `committed/${id}`;
+		const mark = rows.get(key);
+		let tip = 0;
+		try {
+			tip = await host.tap.chain.currentHeight();
+		} catch (err) {
+			if (isFenced(err)) throw err;
+		}
+		if (!mark || !tip) throw refused;
+		if (!mark.refusedAt) rows.put(key, { ...mark, refusedAt: tip });
+		if (!mark.refusedAt || tip < mark.refusedAt + formats.GIVE_UP_BLOCKS) throw refused;
+		await giveUp(id, 'oldFormat');
+		say('info', `assets: ${kind}-${id} was prepared in the older proof format by an earlier version and is not out: it was cancelled, and nothing was spent`);
+	}
+
+	/**
+	 * Cancel a transfer that was sent or was to be. The marker stays and says
+	 * why, written before the cancel: should the transaction be on the chain
+	 * after all, the library takes the transfer up again (its reconcile), and
+	 * the row goes on (refreshTransfer).
+	 */
+	async function giveUp(id, why) {
+		const key = `committed/${id}`;
+		rows.put(key, { ...rows.get(key), gaveUp: why });
+		await host.tap.freighter.cancel(id);
+	}
+
+	/** A transfer the library follows is out: one that is not later on is counted from then. */
+	function foundOut(id) {
+		const { refusedAt, ...mark } = rows.get(`committed/${id}`) || {};
+		if (refusedAt) rows.put(`committed/${id}`, mark);
+	}
+
+	/**
+	 * Whether a transfer split its units in the older proof format: read from
+	 * its packets while the library keeps them, and after that from the
+	 * proofs of what it sent. Read once for each transfer.
+	 */
+	host.madeOld = async (parcel) => {
+		if (!mem.formats.has(parcel.id)) {
+			let old = false;
+			if (Array.isArray(parcel.packets) && parcel.packets.length > 0) old = lib.oldPackets(parcel.packets);
+			else {
+				for (const p of parcel.proofs || []) {
+					const l = p.locator || {};
+					try {
+						const file = p.file ? unhex(p.file) : l.anchorOutPoint ? await host.tap.stores.proofs.getProofFile(l.assetId, l.scriptKey, l.anchorOutPoint) : null;
+						if (file && lib.oldProof(file)) old = true;
+					} catch (err) {
+						// One that cannot be read says nothing of its format.
+						if (isFenced(err)) throw err;
+						say('debug', `assets: a proof of the transfer ${parcel.id} could not be read: ${plainMessage(err)}`);
+					}
+				}
+			}
+			mem.formats.set(parcel.id, old);
+		}
+		return mem.formats.get(parcel.id);
+	};
 
 	/** Look for one address's payment, and fetch its proof once it is deep enough. */
 	host.stepReceive = async (encoded, { force = false } = {}) => {
@@ -729,7 +833,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		const S = STATES.Send;
 		const rowId = `${kind}-${id}`;
 		const prev = host.getRow(rowId);
-		if (prev && views.isTerminal(prev.state)) return prev;
+		if (prev && views.isTerminal(prev.state) && !mayReturn(prev, rows.get(`committed/${id}`))) return prev;
 		const parcel = await host.tap.freighter.getParcel(id);
 		let row = prev ? clone(prev) : null;
 		if (!row) {
@@ -753,14 +857,76 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		if (parcel.block && parcel.block.height) row.blockHeight = parcel.block.height;
 		else if (row.txid && sent && parcel.state < S.TransferProofs) row.blockHeight = (await host.chainHeight(row.txid)) || null;
 		row.state = views.deriveTransfer(parcel.state, confOf(row));
-		let failure = row.state === 'complete' ? null : mem.failures.get(rowId) || null;
+		await noteFormat(row, parcel);
+		// One that no wallet accepts has nothing that is still tried: a proof
+		// server that takes only the current format never takes its proof.
+		let failure = row.state === 'complete' || row.notice ? null : mem.failures.get(rowId) || null;
 		if (row.state === 'failed') {
-			failure = { code: 'CANCELLED', message: parcel.error ? plainMessage({ message: parcel.error }) : 'This was cancelled before it was sent', retrying: false };
+			const { gaveUp } = rows.get(`committed/${id}`) || {};
+			if (gaveUp === 'oldFormat') failure = formats.notSent();
+			else if (gaveUp === 'overtaken') failure = formats.overtaken(kind);
+			else failure = { code: 'CANCELLED', message: parcel.error ? plainMessage({ message: parcel.error }) : 'This was cancelled before it was sent', retrying: false };
 		}
 		settle(row, failure);
 		commitRow(prev, row);
 		return row;
 	};
+
+	/** Whether a finished row is one that was given up, which the library takes up again if it turns up on the chain. */
+	const mayReturn = (row, mark) => row.state === 'failed' && !!mark && !!mark.gaveUp;
+
+	/** A transfer of the older proof format in a block that does not take it says so on its row, and one that is not says nothing. */
+	async function noteFormat(row, parcel) {
+		const old = !!row.blockHeight && row.state !== 'failed' && formats.appliesAt(host, row.blockHeight) && (await host.madeOld(parcel));
+		if (old) row.notice = formats.notAccepted(formats.sinceOf(host), row.kind);
+		else delete row.notice;
+	}
+
+	/**
+	 * Rows that were finished before this version looked at them: an earlier
+	 * one sent, burned or received units in the older proof format and called
+	 * it done. Looked at once, after the wallet's records have been held against the
+	 * chain; what is made from then on says so by itself.
+	 */
+	async function noteFinishedFormats() {
+		if (mem.formatsLooked) return;
+		const since = formats.sinceOf(host);
+		const from = (rows.get('formats') || {}).lookedAt || 0;
+		const at = now();
+		// A row that cannot be looked at keeps neither the others nor the pass
+		// from going on: this only adds a sentence to what is over.
+		const quietly = async (id, look) => {
+			try {
+				await lock.run(look);
+			} catch (err) {
+				if (isFenced(err)) throw err;
+				say('debug', `assets: the finished ${id} could not be looked at: ${plainMessage(err)}`);
+			}
+		};
+		if (since !== null) {
+			const refused = (await host.tap.stores.assets.listAssets()).filter(views.isRefused);
+			for (const { id } of host.listRows()) {
+				if (mem.stopped) return;
+				await quietly(id, async () => {
+					const row = host.getRow(id);
+					if (!row || row.notice || row.state !== 'complete' || !formats.appliesAt(host, row.blockHeight)) return;
+					if ((row.at.completed || row.at.created || 0) < from) return;
+					const next = clone(row);
+					if (row.kind === 'send' || row.kind === 'burn') {
+						await noteFormat(next, await host.tap.freighter.getParcel(row.ref));
+					} else if (row.kind === 'receive') {
+						const mine = new Set((row.assets || []).map((a) => a.assetId));
+						if (row.txid && refused.some((r) => mine.has(r.assetId) && String(r.anchorOutPoint).startsWith(`${row.txid}:`))) next.notice = formats.receivedOld(since);
+					}
+					if (!next.notice) return;
+					rows.put(`row/${id}`, next);
+					host.emitRow(next);
+				});
+			}
+		}
+		await lock.run(() => rows.put('formats', { lookedAt: at }));
+		mem.formatsLooked = true;
+	}
 
 	host.refreshReceive = async (encoded) => {
 		const R = STATES.Receive;
@@ -820,7 +986,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 			// A channel open has a marker and no activity row.
 			if (mark.kind === 'funding') continue;
 			const prev = host.getRow(`${mark.kind}-${id}`);
-			if (prev && views.isTerminal(prev.state) && !(mark.kind === 'mint' && prev.failure)) continue;
+			if (prev && views.isTerminal(prev.state) && !(mark.kind === 'mint' && prev.failure) && !mayReturn(prev, mark)) continue;
 			await quiet(() => (mark.kind === 'mint' ? host.refreshMint(id) : host.refreshTransfer(id, mark.kind)));
 		}
 		for (const r of await host.tap.stores.receives.listReceives()) {
@@ -874,7 +1040,8 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		const stored = host.listRows();
 		// A send whose proof the sender handed over as a file is not something
 		// still happening, though the proof server has not taken its proof.
-		const settled = (r) => r.kind === 'send' && r.state === 'proofs' && !!r.handedOver;
+		// Nor is a transfer no wallet accepts, sent or received.
+		const settled = (r) => (r.kind === 'send' && r.state === 'proofs' && !!r.handedOver) || [r.notice, r.kind === 'receive' && r.failure].some((said) => !!said && said.code === 'OLD_FORMAT');
 		const active = (kind) => stored.filter((r) => r.kind === kind && !views.isTerminal(r.state) && r.state !== 'waiting' && !settled(r)).length;
 		// A channel that is not over holds assets too, though no record on
 		// the chain says so.
@@ -888,6 +1055,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 			anchorCount: anchors.length,
 			lockedSats: mem.lockedSats,
 			pending: { mints: active('mint'), sends: active('send'), receives: active('receive'), burns: active('burn') },
+			warnings: live.some(views.isRefused) ? [formats.unitsWarning(formats.sinceOf(host))] : [],
 			retrying: stored.some((r) => r.state !== 'failed' && r.failure && r.failure.retrying)
 		};
 	}
@@ -926,7 +1094,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 	/** Publish the status when the part the manager keeps has changed. */
 	host.emitStatus = () => {
 		const s = host.status();
-		const key = JSON.stringify([s.phase, s.ready, s.error, s.holdsAssets, s.assetChannels, s.backup, s.lightning]);
+		const key = JSON.stringify([s.phase, s.ready, s.error, s.holdsAssets, s.assetChannels, s.backup, s.lightning, s.warnings]);
 		if (key === mem.statusKey) return;
 		mem.statusKey = key;
 		host.emitEvent('status', s);
@@ -980,6 +1148,16 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		mem.guarded = false;
 		mem.lockedKey = null;
 		mem.unlearnable.clear();
+		// Its rows may be from an earlier version: they are looked at again. And
+		// for how long a transfer has not been out is counted anew: what the
+		// server of another machine showed says nothing of this one's.
+		mem.formatsLooked = false;
+		rows.del('formats');
+		for (const { key, value } of rows.list('committed/')) {
+			if (!value || !value.refusedAt) continue;
+			const { refusedAt, ...mark } = value;
+			rows.put(key, mark);
+		}
 		// A backup carries no funding flows: what one had set aside in the
 		// on-chain records is settled again from the chain (lightning.js).
 		mem.lnReservations = null;
@@ -1181,17 +1359,33 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		await lock.run(() => host.expirePreview());
 		if (!mem.guarded) await guard();
 		if (mem.guarded) {
+			// One that fails is said and made again at the next pass: the
+			// transfers and the channels do not wait for it.
+			try {
+				await noteFinishedFormats();
+			} catch (err) {
+				if (isFenced(err)) throw err;
+				say('warn', `assets: finished transfers could not be looked at for the older proof format: ${plainMessage(err)}`);
+			}
 			const marks = host.markers();
 			for (const b of await host.tap.stores.batches.listBatches()) {
 				if (mem.stopped) return;
 				if (marks.has(b.id) && b.state >= B.Frozen && b.state < B.Finalized) await lock.run(() => host.stepBatch(b.id));
 			}
 			await publishPending();
-			for (const p of await host.tap.stores.parcels.listParcels()) {
-				if (mem.stopped) return;
-				const mark = marks.get(p.id);
-				if (mark && p.state < S.Complete) await lock.run(() => host.stepParcel(p.id, mark.kind));
-			}
+			const stepped = new Set();
+			const stepParcels = async () => {
+				const under = (await host.tap.stores.parcels.listParcels()).filter((p) => marks.has(p.id) && p.state < S.Complete);
+				// One that had been given up comes first: it ends a second one
+				// of the same units.
+				const again = under.filter((p) => (rows.get(`committed/${p.id}`) || {}).gaveUp);
+				for (const p of [...again, ...under.filter((x) => !again.includes(x))]) {
+					if (mem.stopped) return;
+					stepped.add(p.id);
+					await lock.run(() => host.stepParcel(p.id, marks.get(p.id).kind));
+				}
+			};
+			await stepParcels();
 			const receives = await host.tap.stores.receives.listReceives();
 			const active = views.activeReceives(receives, { now: now(), windowMs: cfg.receiveWindowMs, max: cfg.receiveSetMax });
 			mem.watched = new Set(active.map((r) => receiveRowId(r.id)));
@@ -1213,6 +1407,11 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 						if (!isNotYet(err)) say('debug', `assets: a chain check did not finish: ${plainMessage(err)}`);
 					}
 				}
+				// The last of these takes a transfer up again that had been given
+				// up and is out after all. It is stepped now: until its units are
+				// written off as spent, the balance counts them.
+				const back = (await host.tap.stores.parcels.listParcels()).some((p) => marks.has(p.id) && p.state < S.Complete && !stepped.has(p.id));
+				if (back && !mem.stopped) await stepParcels();
 			}
 		}
 		await refreshAll();
