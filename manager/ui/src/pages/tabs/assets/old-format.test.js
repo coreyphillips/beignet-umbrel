@@ -304,7 +304,7 @@ test('a transfer prepared before the update reads as not sent, is not offered to
 	assert.deepEqual([step(gone).key, step(gone).state, step(gone).detail], ['broadcast', 'failed', over]);
 	const burn = row({ kind: 'burn', failed: true, failure: { code: 'OLD_FORMAT', message: over, retrying: false } });
 	assert.equal(step(burn).detail, over);
-	const overtaken = 'Not sent: an earlier transfer that this wallet had given up went through after all and used the same units or the same bitcoin. Your balance is up to date.';
+	const overtaken = 'Not sent: an earlier transfer that this wallet had given up went through after all and used the same units, or the same coin for its fee. Your balance is up to date.';
 	assert.equal(step(row({ failed: true, state: 'pending', txid: null, failure: { code: 'OVERTAKEN', message: overtaken, retrying: false } })).detail, overtaken);
 });
 

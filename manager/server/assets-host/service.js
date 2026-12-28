@@ -641,7 +641,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 					if (lib.isOldFormat(err)) return giveUpOld(id, kind, err);
 					if (isOvertaken(err)) {
 						await giveUp(id, 'overtaken');
-						return say('info', `assets: ${kind}-${id} never can be in a block, since an earlier transfer that had been given up is and spent the same units: it was cancelled`);
+						return say('info', `assets: ${kind}-${id} never can be in a block, since an earlier transfer that had been given up is and spent the same units or the same coin for its fee: it was cancelled`);
 					}
 					if (isNotYet(err)) foundOut(id);
 					throw err;

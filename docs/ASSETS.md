@@ -520,7 +520,7 @@ What an earlier version left in [the older proof format](#the-proof-format-of-to
 | `GET /status`, `warnings` | `[{ code: 'UNITS_REFUSED', text }]` while the wallet holds units that no wallet accepts |
 | An asset in `GET /balances` | `refused: { amount, since }`, those units and the block, which are in no figure of `balance`; and `heldBack`, the part of `balance.onchain` that cannot be sent yet because it shares an output with them |
 | A channel | `oldFormat`: `update` (update the other side, then close together), `close` (all units on one side: close it together), `closing` (a close is under way and must be finished), `opening` (take the funding back), `lost` (funded after the block: its units are lost), `failed` and `forced` (a force close is left, or under way, and loses the units). `oldFormatSince` is the block, or `null`. `peerUnreachable: true` while the peer is needed and the wallet could not connect to it |
-| A row of `GET /activity` | `failure` with the code `OLD_FORMAT` for a transfer that is not sent or a receipt that cannot be credited, `OVERTAKEN` for a transfer that an earlier one of the same units or the same bitcoin came before; `notice` with the code `OLD_FORMAT` for a transfer that confirmed and that no wallet accepts |
+| A row of `GET /activity` | `failure` with the code `OLD_FORMAT` for a transfer that is not sent or a receipt that cannot be credited, `OVERTAKEN` for a transfer that never can confirm, because an earlier one that was given up did and used the same units or the same coin for its fee; `notice` with the code `OLD_FORMAT` for a transfer that confirmed and that no wallet accepts |
 
 Every refusal carries a `code` and a sentence that can be shown as it is. The codes a client of these routes meets:
 

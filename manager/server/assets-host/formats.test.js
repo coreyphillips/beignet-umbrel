@@ -277,7 +277,7 @@ test('a payment whose sender is not updated is not credited: the row says why, t
 const NOT_YET =
 	'This was prepared before the update, in the older proof format, which the network no longer takes. The wallet does not send it. If it is not on the chain after about an hour, its units are free again and you can send them again.';
 const NOT_SENT = 'This was prepared before the update, in the older proof format, which the network no longer takes. It was not sent, and nothing was spent. Do it again.';
-const OVERTAKEN = 'Not sent: an earlier transfer that this wallet had given up went through after all and used the same units or the same bitcoin. Your balance is up to date.';
+const OVERTAKEN = 'Not sent: an earlier transfer that this wallet had given up went through after all and used the same units, or the same coin for its fee. Your balance is up to date.';
 
 /** A send of the earlier version whose transaction never reached the network, and the update after the block. */
 async function unsent(make = send) {
