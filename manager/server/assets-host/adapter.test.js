@@ -784,13 +784,14 @@ test('opening and closing: hex and sats in, the library\'s buffers and bigints o
 	entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_MODE_UNAVAILABLE', message: 'this node opens no asset channel with the peer: no mode', reason: 'no mode\n in common' });
 	assert.deepEqual(ln.peerRefusal(hexOf(PEER)), { code: 'ERR_BEIGNET_LN_MODE_UNAVAILABLE', reason: 'no mode in common' });
 	// Which peer with asset channels of its own it is: one still to be updated, and one of a kind not supported yet.
-	const kind = (reason) => {
-		entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_PEER_UNSUPPORTED', message: 'no asset channel opens with the peer', reason });
+	const kind = (reasonCode) => {
+		entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_PEER_UNSUPPORTED', message: 'no asset channel opens with the peer: it says why', reason: 'it says why', reasonCode });
 		return ln.peerRefusal(hexOf(PEER)).because;
 	};
-	assert.equal(kind('it does not make the newer transition proof format, which a new channel needs: update the other side'), 'outdated');
-	assert.equal(kind('it requires STXO and spender proofs, as tapd does from 0.8.9 on, which is not supported yet'), 'unsupported');
-	assert.equal(kind('no static remote key'), undefined);
+	assert.equal(kind('peer-outdated'), 'outdated');
+	assert.equal(kind('peer-requires-proofs'), 'unsupported');
+	assert.equal(kind(undefined), undefined);
+	assert.equal(kind('a word this host has not met'), undefined);
 	entry.service.peerRefusal = () => ({ code: 'ERR_BEIGNET_LN_PEER_OFFLINE', message: 'the peer is not connected' });
 	assert.deepEqual(ln.peerRefusal(hexOf(PEER)), { code: 'ERR_BEIGNET_LN_PEER_OFFLINE', reason: null });
 	// A library that only says yes or no: a no is the peer's.

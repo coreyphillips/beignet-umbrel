@@ -40,6 +40,9 @@ function tapError(code, message) {
 /** A quote the peer refused: `quoteFails` is the library's code, or `{ code, details }` as the library gives a peer's refusal. */
 const quoteFailure = (fails) => (typeof fails === 'string' ? tapError(fails, 'the peer gave no price') : Object.assign(tapError(fails.code, 'the peer gave no price'), fails.details ? { details: fails.details } : {}));
 
+/** What the library says when nothing but the older proof format is in the way. */
+const OLD_FORMAT = 'ERR_VM_SPLIT_TREE_V1_REQUIRED';
+
 const encodeFake = (fields, hrp = 'taprt') => `${hrp}1${Buffer.from(JSON.stringify(fields)).toString('hex')}`;
 
 /**
@@ -101,6 +104,10 @@ function fakeLib() {
 		// file, and the file decoded.
 		proofLocator: (p) => ({ assetId: p.assetId, scriptKey: p.scriptKey, anchorOutPoint: p.anchorOutPoint }),
 		decodeProofFile: (bytes) => ({ decoded: readFakeProof(bytes) }),
+		formatHeight: () => null,
+		isOldFormat: (err) => !!err && (err.code === OLD_FORMAT || (!!err.cause && err.cause.code === OLD_FORMAT)),
+		oldPackets: (packets) => packets.includes('old'),
+		oldProof: (bytes) => readFakeProof(bytes).old === true,
 		proofFacts(bytes) {
 			const f = readFakeProof(bytes);
 			return { assetId: f.assetId, groupKey: null, scriptKey: f.scriptKey, anchorOutPoint: f.anchorOutPoint, amount: BigInt(f.amount || 0), depth: 1 };
@@ -114,12 +121,20 @@ function fakeLib() {
 /**
  * The fake adapter. `opts` switches failures on: mintFee, parcelFee,
  * fundFails, mintBroadcastFails, storeFails, sendBroadcastFails,
- * courierDown, courierRefuses (the server's words), proofMissing, notBuried.
+ * courierDown, courierRefuses (the server's words), proofMissing, notBuried,
+ * serverDown (the wallet's server does not answer).
  * `chain.confirm(txid, height)` puts a transaction in a block.
+ *
+ * `opts.formatHeight` is the block from which the chain takes a transfer in
+ * the current proof format only, or null where the library knows of none: it
+ * makes the older one then, as an earlier version did on every chain. The
+ * harness sets it from what the host was given. `chain.hide(txid)` has the
+ * server show a transaction no longer, as if it were not out, and
+ * `chain.show(txid)` has it again.
  */
 function fakeTap({ now = () => Date.now(), wallet } = {}) {
 	const calls = [];
-	const opts = { mintFee: 306, parcelFee: 500 };
+	const opts = { mintFee: 306, parcelFee: 500, formatHeight: null, serverDown: false };
 	const batches = new Map();
 	const parcels = new Map();
 	const receives = new Map();
@@ -132,6 +147,32 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 	const id = (prefix) => `${prefix}${sha256Hex(`id:${(n += 1)}`)}`;
 	const log = (...entry) => calls.push(entry);
 	const live = (r) => !r.spent && !r.reservedBy;
+	// The transactions the server shows, and the ones it was told to hide.
+	const out = new Set();
+	const hidden = new Set();
+	const shown = (txid) => (out.has(txid) || heights.has(txid)) && !hidden.has(txid);
+	// Of the units a transfer divided, by output and asset: its format, and
+	// the block it is in. Units it moved whole are not among them.
+	const made = new Map();
+	const slotOf = (r) => `${r.anchorOutPoint}|${r.assetId}`;
+	const refuses = (m) => opts.formatHeight !== null && !!m && m.old && m.height >= opts.formatHeight;
+	/** As reconcile() does: the units no wallet accepts are marked, and a mark whose reason is gone goes. */
+	const mark = (r) => {
+		if (refuses(made.get(slotOf(r)))) r.refused = 'old-format';
+		else delete r.refused;
+	};
+	/** What a transfer can spend: none of an output that also holds units no wallet accepts, since it moves all an output holds. */
+	const spendable = (r) => live(r) && !records.some((x) => x.refused && !x.spent && x.anchorOutPoint === r.anchorOutPoint);
+	/**
+	 * How far a transfer of the older format is, where the next block does not
+	 * take it: 'unsent' while the server shows nothing it spends as spent,
+	 * 'out' once it does. Null for any other. Throws without an answer.
+	 */
+	const outdated = async (p) => {
+		if (p.state > 7 || !(p.packets || []).includes('old') || opts.formatHeight === null) return null;
+		if ((await tap.chain.currentHeight()) + 1 < opts.formatHeight) return null;
+		return p.state >= 6 && shown(p.signedTx) ? 'out' : 'unsent';
+	};
 	const tap = { calls, opts, batches, parcels, receives, records, groups, proofPublisher: null };
 
 	tap.chain = {
@@ -139,8 +180,19 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 			heights.set(txid, height);
 			if (wallet && wallet.data.header.height < height) wallet.data.header.height = height;
 		},
-		pay(encoded, txid) {
+		/** `old`: the sender's wallet made it in the older proof format. */
+		pay(encoded, txid, { old = false } = {}) {
 			paid.set(encoded, txid);
+			if (old) made.set(`${txid}:0|${lib.decodeAddress(encoded).assetId}`, { old: true, height: Infinity });
+		},
+		hide: (txid) => hidden.add(txid),
+		show: (txid) => {
+			out.add(txid);
+			hidden.delete(txid);
+		},
+		async currentHeight() {
+			if (opts.serverDown) throw tapError('ERR_BEIGNET_CHAIN', 'electrum is not connected');
+			return wallet ? wallet.data.header.height : 0;
 		},
 		async txBlockHeight(buf) {
 			const txid = Buffer.from(buf).reverse().toString('hex');
@@ -276,16 +328,23 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 			while (p.state < target) {
 				if (p.state < 5) {
 					const want = wanted(p, lib);
-					const coins = records.filter((r) => r.assetId === want.assetId && live(r));
+					const coins = records.filter((r) => r.assetId === want.assetId && spendable(r));
 					if (coins.reduce((sum, r) => sum + BigInt(r.amount), 0n) < want.amount) throw tapError('ERR_TAPFREIGHTER_INSUFFICIENT_BALANCE');
 					if (opts.fundFails) throw tapError('ERR_BEIGNET_FUNDING', 'wallet has no spendable fee input');
 					for (const r of coins) r.reservedBy = p.id;
-					Object.assign(p, { fee: opts.parcelFee, vsize: 250, signedTx: sha256Hex(`tx:${p.id}`), state: 5 });
+					Object.assign(p, { fee: opts.parcelFee, vsize: 250, signedTx: sha256Hex(`tx:${p.id}`), packets: [opts.formatHeight === null ? 'old' : 'new'], inputs: coins, state: 5 });
+				} else if ((await outdated(p)) === 'unsent') {
+					throw tapError(OLD_FORMAT, 'the split tree of this transfer is of the older version');
 				} else if (p.state === 5) {
 					if (opts.storeFails) throw tapError('ERR_BEIGNET_WALLET', 'the wallet could not sign the transaction');
 					p.state = 6;
 				} else if (p.state === 6) {
-					if (opts.sendBroadcastFails) throw tapError('ERR_BEIGNET_WALLET', 'electrum is not connected');
+					// One of the older format that is out is followed, and not sent again.
+					if (!(await outdated(p))) {
+						if (opts.sendBroadcastFails) throw tapError('ERR_BEIGNET_WALLET', 'electrum is not connected');
+						log('network', p.signedTx);
+						out.add(p.signedTx);
+					}
 					p.state = 7;
 				} else if (p.state === 7) {
 					if (!heights.has(p.signedTx)) throw tapError('ERR_BEIGNET_TIMEOUT', 'confirmation wait timed out');
@@ -296,11 +355,16 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 					const coins = records.filter((r) => r.reservedBy === p.id);
 					const total = coins.reduce((sum, r) => sum + BigInt(r.amount), 0n);
 					for (const r of coins) Object.assign(r, { spent: true, reservedBy: undefined });
-					if (total > want.amount) records.push({ ...coins[0], spent: false, reservedBy: undefined, amount: (total - want.amount).toString(), anchorOutPoint: `${p.signedTx}:1` });
-					if (!p.burn) {
-						const to = lib.decodeAddress(p.addresses[0]);
-						p.proofs = [{ locator: { assetId: to.assetId, scriptKey: to.scriptKey, anchorOutPoint: `${p.signedTx}:0` }, address: to.encoded }];
+					const old = (p.packets || []).includes('old');
+					for (const vout of [0, 1]) made.set(`${p.signedTx}:${vout}|${want.assetId}`, { old, height: p.block.height });
+					if (total > want.amount) {
+						const change = { ...coins[0], spent: false, reservedBy: undefined, amount: (total - want.amount).toString(), anchorOutPoint: `${p.signedTx}:1` };
+						mark(change);
+						records.push(change);
 					}
+					const to = p.burn ? null : lib.decodeAddress(p.addresses[0]);
+					const locator = { assetId: want.assetId, scriptKey: to ? to.scriptKey : `02${'dd'.repeat(32)}`, anchorOutPoint: `${p.signedTx}:0` };
+					p.proofs = [{ locator, file: fakeProof({ ...locator, old }).toString('hex'), ...(to ? { address: to.encoded } : {}) }];
 					p.state = 9;
 				} else if (p.state === 9) {
 					if (opts.courierDown) throw Object.assign(tapError('ERR_COURIER_HTTP', 'Courier returned HTTP 503'), { status: 503 });
@@ -309,6 +373,7 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 						throw Object.assign(tapError('ERR_COURIER_HTTP', `Courier returned HTTP 500: ${opts.courierRefuses}`), { status: 500 });
 					}
 					p.state = 10;
+					delete p.packets;
 				}
 			}
 			return p;
@@ -316,7 +381,8 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 		async cancel(parcelId) {
 			log('freighter.cancel', parcelId);
 			const p = await this.getParcel(parcelId);
-			if (p.state >= 6 && p.state !== 11) throw tapError('ERR_TAPFREIGHTER_NOT_CANCELLABLE', parcelId);
+			// Past the network's door, only one of the older format that is not out.
+			if (p.state >= 6 && p.state !== 11 && (await outdated(p)) !== 'unsent') throw tapError('ERR_TAPFREIGHTER_NOT_CANCELLABLE', parcelId);
 			p.state = 11;
 			p.updatedAt = now();
 			for (const r of records) if (r.reservedBy === p.id) r.reservedBy = undefined;
@@ -343,6 +409,9 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 					const proof = readFakeProof(await tap.courierFor(raw.courier).receiveProof(r.locator));
 					if (!proof.valid || proof.anchorOutPoint !== r.locator.anchorOutPoint) throw tapError('ERR_TAPFREIGHTER_INVALID_PROOF', 'proof does not match receive address');
 				} else if (opts.proofMissing) throw tapError('ERR_COURIER_PROOF_NOT_FOUND');
+				const m = made.get(slotOf(r.locator));
+				if (m) m.height = heights.get(paid.get(raw.encoded)) || Infinity;
+				if (refuses(m)) throw Object.assign(tapError('ERR_TAPFREIGHTER_INVALID_PROOF', 'the proof was refused'), { cause: tapError(OLD_FORMAT, 'split tree') });
 				if (opts.notBuried) throw tapError('ERR_TAPGARDEN_NOT_BURIED', 'the anchor is not buried yet');
 				r.state = 2;
 			}
@@ -361,6 +430,14 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 		},
 		async reconcile() {
 			log('freighter.reconcile');
+			for (const r of records) if (live(r)) mark(r);
+			// A transfer that was cancelled as not out, and is on the chain after
+			// all, is taken up again with what it spends.
+			for (const p of parcels.values()) {
+				if (p.state !== 11 || !(p.packets || []).includes('old') || !shown(p.signedTx)) continue;
+				for (const r of p.inputs) if (!r.spent) r.reservedBy = p.id;
+				p.state = 7;
+			}
 		},
 		async repairProofs() {
 			log('freighter.repairProofs');
@@ -460,6 +537,15 @@ const fakeInvoice = ({ msat, hash } = {}) =>
  * payment over such a channel, wait for it: `settles` runs, and a channel
  * still reconnecting then is refused with CHANNEL_SETTLING.
  *
+ * A channel of the older proof format is a flow with `old: true`, and
+ * `fundingHeight` where the block of its funding matters. The library speaks
+ * of the format only where the wallet makes the current one, which is where
+ * the fake adapter was given a height: there such a channel is in no figure
+ * and carries no payment, and `opts.peerOutdated` (the peer does not make the
+ * current format) has a close that divides its units refused. `closedIn` is
+ * the block of a force close's commitment, and `preReestablishState` what the
+ * engine did with the channel before its peer went.
+ *
  * A test moves a channel on by hand: `confirm(id)` buries its funding and
  * makes it NORMAL, `set(id, fields)` changes it, `abandon(id, reason)` gives
  * a signed funding up as unable to confirm, `recover(id)` brings a closed
@@ -487,6 +573,7 @@ const ASSET_PAYMENT_REFUSALS = Object.freeze(
 		'AMOUNT_REQUIRED',
 		'ALREADY_PAID',
 		'CHANNEL_SETTLING',
+		'OLD_CHANNEL',
 		'PAYMENT',
 		'PAYMENT_UNSUPPORTED',
 		'OUTCOMES_UNDELIVERED',
@@ -526,6 +613,7 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 		openTimesOut: false,
 		openAnswersUnsigned: false,
 		peerRefusal: null,
+		peerOutdated: false,
 		payNeverSent: false,
 		engineChannels: [],
 		offlinePeers: [],
@@ -619,6 +707,9 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 		return units > 0n ? units : 1n;
 	};
 	const byChannel = (channelId) => [...flows.values()].find((f) => f.channelId === channelId) || null;
+	/** Whether the library says of a channel that it is of the older proof format. */
+	const oldFormat = (f) => !!f.old && !!f.state && tap.opts.formatHeight !== null;
+	const away = (f) => opts.peerOffline || opts.offlinePeers.includes(f.peerPubkey);
 	// As the library: a channel that was open, whose peer is connected and
 	// that awaits its reestablish, is reconnecting. The engine makes it
 	// usable again by itself, and a quote or a payment waits for it.
@@ -780,9 +871,13 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 			const pushed = (f) => BigInt((f.request && f.request.pushSats) || 0);
 			const localMsat = (f) => (f.localBalanceMsat !== undefined ? BigInt(f.localBalanceMsat) : (f.initiator ? BigInt(f.fundingSats) - pushed(f) : pushed(f)) * 1000n);
 			return [
-				...held.map((f) => ({ channelId: bytes(f.channelId || f.pendingChannelId), temporaryChannelId: bytes(f.pendingChannelId), peerPubkey: f.peerPubkey, state: f.state, localBalanceMsat: localMsat(f) })),
+				...held.map((f) => ({ channelId: bytes(f.channelId || f.pendingChannelId), temporaryChannelId: bytes(f.pendingChannelId), peerPubkey: f.peerPubkey, state: f.state, localBalanceMsat: localMsat(f), ...(f.preReestablishState ? { preReestablishState: f.preReestablishState } : {}) })),
 				...opts.engineChannels.map((c) => ({ channelId: bytes(c.channelId || c.temporaryChannelId), temporaryChannelId: bytes(c.temporaryChannelId || c.channelId), peerPubkey: c.peerPubkey || '', state: c.state || 'SENT_FUNDING_CREATED' }))
 			];
+		},
+		getChannelMonitorState(channelId) {
+			const f = byChannel(hexOf(channelId));
+			return f && f.closedIn !== undefined ? { commitmentBroadcast: { blockHeight: f.closedIn } } : null;
 		}
 	};
 
@@ -832,7 +927,10 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 			...(Number.isInteger(f.receivablePayments) ? { receivablePayments: f.receivablePayments } : {}),
 			...(Number.isInteger(f.recoveryWaitsUntil) ? { recoveryWaitsUntil: f.recoveryWaitsUntil } : {}),
 			...(f.error ? { error: f.error } : {}),
-			...(f.reasonCode ? { reasonCode: f.reasonCode } : {})
+			...(f.reasonCode ? { reasonCode: f.reasonCode } : {}),
+			// As the library: said of a channel the engine holds, and of one whose
+			// funding is itself in a block that does not take the older format.
+			...(oldFormat(f) ? { oldFormat: true, ...(f.confirmed && f.fundingHeight >= tap.opts.formatHeight ? { refused: 'old-format' } : {}) } : {})
 		};
 	};
 
@@ -1049,6 +1147,11 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 				const flow = byChannel(wanted);
 				if (!flow || !flow.state || flow.engine === 'missing' || flow.engine === 'absent') throw refuse('UNKNOWN_CHANNEL', 'no asset channel has this channel ID');
 				if (opts.closeFails) throw tapError(opts.closeFails, 'commitment 41 has 2 htlcs in flight');
+				if (!force && away(flow)) throw refuse('PEER_OFFLINE', 'the peer is not connected');
+				// Units to divide, and a peer that does not make the format their proofs need.
+				if (!force && oldFormat(flow) && opts.peerOutdated && ((flow.local > 0n && flow.remote > 0n) || flow.local + flow.remote < total(flow.assets))) {
+					throw Object.assign(refuse('CLOSE', 'the peer does not make the newer transition proof format'), { details: { reason: 'peer-outdated' } });
+				}
 				flow.state = force ? 'FORCE_CLOSED' : 'CLOSED';
 				flow.recovery = 'pending';
 				persist();
@@ -1225,7 +1328,8 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 				const ofAsset = (f) => f.confirmed && (groupKey ? f.groupKey === groupKey : f.assetId === assetId);
 				settle(() => ![...flows.values()].some((f) => ofAsset(f) && f.state === 'NORMAL' && spareOf(f) > 0n) && [...flows.values()].some((f) => ofAsset(f) && reconnecting(f) && spareOf(f) > 0n));
 				if (opts.quoteFails) throw quoteFailure(opts.quoteFails);
-				const flow = [...flows.values()].find((f) => f.state === 'NORMAL' && f.confirmed && (groupKey ? f.groupKey === groupKey : f.assetId === assetId));
+				const flow = [...flows.values()].find((f) => f.state === 'NORMAL' && f.confirmed && !oldFormat(f) && (groupKey ? f.groupKey === groupKey : f.assetId === assetId));
+				if (!flow && [...flows.values()].some((f) => ofAsset(f) && oldFormat(f))) throw refuse('OLD_CHANNEL', 'the only channel of this asset is of the older proof format');
 				if (!flow) throw refuse('INSUFFICIENT_OUTBOUND', 'no open asset channel carries this asset');
 				const quoteId = id('quote');
 				const assetAmount = unitsOf(msat);
@@ -1233,7 +1337,7 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 				// payment and the channels of its peer can together: then it goes
 				// in parts over them, the fullest first, one carrier a part.
 				const spare = (f) => (f.local > f.reserved ? f.local - f.reserved : 0n);
-				const able = (f) => f.state === 'NORMAL' && f.confirmed && (groupKey ? f.groupKey === groupKey : f.assetId === assetId);
+				const able = (f) => f.state === 'NORMAL' && f.confirmed && !oldFormat(f) && (groupKey ? f.groupKey === groupKey : f.assetId === assetId);
 				const whole = spare(flow) >= assetAmount ? flow : [...flows.values()].find((f) => able(f) && spare(f) >= assetAmount);
 				let parts = [{ channelId: (whole || flow).channelId, units: assetAmount }];
 				if (!whole) {
@@ -1320,7 +1424,7 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 			},
 			paymentLimits() {
 				reads('paymentLimits');
-				const usable = (f) => f.state === 'NORMAL' && f.confirmed && !opts.peerOffline;
+				const usable = (f) => f.state === 'NORMAL' && f.confirmed && !opts.peerOffline && !oldFormat(f);
 				// What the channels `counted` lets in hold, by asset.
 				const figures = (counted) => {
 					const limits = new Map();
@@ -1405,7 +1509,7 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 		},
 		createAssetLightningHost(given) {
 			if (!opts.supported) throw refuse('UNSUPPORTED', 'this Beignet (0.42.0) has no asset channels');
-			only('createAssetLightningHost', given, ['store', 'hrp', 'fixedOutputFees', 'invoiceRetentionSeconds', 'allowLegacyHtlcSignatures', 'assumeNegotiatedChannelConfig', 'legacyCsvDelay', 'now', 'onError']);
+			only('createAssetLightningHost', given, ['store', 'hrp', 'fixedOutputFees', 'invoiceRetentionSeconds', 'allowLegacyHtlcSignatures', 'assumeNegotiatedChannelConfig', 'legacyCsvDelay', 'now', 'onError', 'splitTreeActivationHeight']);
 			for (const name of ['allowLegacyHtlcSignatures', 'assumeNegotiatedChannelConfig']) if (given && given[name] !== undefined && typeof given[name] !== 'function') throw refuse('INVALID', `${name} must be a function`);
 			if (!given || !given.store || typeof given.store.transaction !== 'function') throw refuse('INVALID', 'store must be the store lightningStore() returns');
 			own(given.store);
@@ -1433,6 +1537,9 @@ function fakeLightning({ now = () => Date.now(), tap, storage, held = () => fals
 					if (!options || typeof options.fetchProvenance !== 'function') throw refuse('INVALID', 'fetchProvenance is required');
 					if (options.forwarding) throw refuse('INVALID', 'this entry forwards no payments');
 					only('start', options, ['fetchProvenance', 'groupProofResolver', 'confirmationDepth', 'acceptIncoming', 'validateAcceptedChannel', 'price', 'forwarding', 'now', 'onError', 'onEvent']);
+					if ((given.splitTreeActivationHeight === undefined ? null : given.splitTreeActivationHeight) !== adapter.opts.formatHeight) {
+						throw refuse('INVALID', 'the wallet and the asset Lightning host were given different split tree activation heights');
+					}
 					if (opts.startFails) throw new Error(opts.startFails);
 					log('start', { quiet: typeof options.price === 'function' });
 					cancelled.clear();
@@ -1720,6 +1827,9 @@ function harness({ env = {}, network = 'regtest', shared, timers = false, chainC
 			getFeeEstimates: async () => ({ normal: 3 })
 		});
 	const tap = world.tap || (world.tap = fakeTap({ now, wallet }));
+	// Each generation of the host is one version of the app: what the library
+	// makes and refuses is what this one was given.
+	tap.opts.formatHeight = cfg.formatHeight;
 	const lib = fakeLib();
 	lib.makeCourier = (uri) => ({
 		async deliverProof(locator) {
@@ -1797,10 +1907,13 @@ function harness({ env = {}, network = 'regtest', shared, timers = false, chainC
 			await host.startup();
 		},
 		// The daemon stops, node and all, and a new one starts over what it left.
-		restart: () => {
+		// `env` is what the new one is given besides: with
+		// BEIGNET_ASSETS_SPLIT_TREE_HEIGHT it is the update to a version that
+		// makes the current proof format.
+		restart: ({ env: more = {} } = {}) => {
 			host.shutdown();
 			if (host.ln) host.ln.close();
-			return harness({ env, network, shared: world, timers, lightning });
+			return harness({ env: { ...env, ...more }, network, shared: world, timers, lightning });
 		},
 		/** Put a fake transaction in a block and run a pass of the loop. */
 		confirm: async (txid, height = wallet.data.header.height + 1) => {

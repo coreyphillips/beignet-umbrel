@@ -1168,12 +1168,9 @@ function plainChannel(c, own = new Map()) {
 }
 
 // Which peer with asset channels of its own a new one cannot be opened with,
-// by what the library says of it: one that does not make the current proof
-// format yet, and one that asks for proofs this library does not make.
-const PEER_BECAUSE = [
-	[/does not make the newer transition proof format/i, 'outdated'],
-	[/requires STXO and spender proofs/i, 'unsupported']
-];
+// by the word the library has for it: one that does not make the current
+// proof format yet, and one that asks for proofs this library does not make.
+const PEER_BECAUSE = Object.freeze({ 'peer-outdated': 'outdated', 'peer-requires-proofs': 'unsupported' });
 
 // How many HTLCs a payment goes or went out as: 1 where the library says
 // nothing, as a library before payments in parts does not.
@@ -1490,8 +1487,8 @@ function createLightning({ entry, storage, cfg, now = null }) {
 			const said = service.peerRefusal(unhex(pubkey));
 			if (!said) return null;
 			const reason = typeof said.reason === 'string' ? said.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
-			const because = PEER_BECAUSE.find(([words]) => words.test(reason));
-			return { code: String(said.code || 'ERR_BEIGNET_LN_PEER_UNSUPPORTED'), reason: reason || null, ...(because ? { because: because[1] } : {}) };
+			const because = PEER_BECAUSE[said.reasonCode];
+			return { code: String(said.code || 'ERR_BEIGNET_LN_PEER_UNSUPPORTED'), reason: reason || null, ...(because ? { because } : {}) };
 		},
 		// Whether the node is connected to that peer and has its greeting,
 		// which is the library's own rule for a peer a channel can be used

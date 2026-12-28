@@ -176,6 +176,13 @@ const LIGHTNING_REFUSALS = {
 		'The asset channel this would be paid through already carries as many payments that have not ended as it can hold at once, so nothing was paid. Pay again once one of them has ended.',
 		409
 	],
+	// The asset's only channels were opened in the older proof format, which
+	// carries nothing any more (formats.js). Nothing was priced or sent.
+	ERR_BEIGNET_LN_OLD_CHANNEL: [
+		'CHANNEL_OUTDATED',
+		"This asset's channel was opened before the current proof format, so nothing is sent or received over it any more, and nothing was done. Update the wallet on the other side too, then close the channel together.",
+		409
+	],
 	// The channel is reconnecting: its peer is connected and the two are
 	// agreeing where the channel stands, which the node ends by itself. A
 	// price and a payment wait a few seconds for such a channel, and this is
@@ -541,6 +548,7 @@ module.exports = {
 	mapError,
 	mapLightning,
 	peerWordsOf,
+	detailOf,
 	workingSats,
 	LIGHTNING_REFUSALS,
 	ENGINE_REFUSALS,

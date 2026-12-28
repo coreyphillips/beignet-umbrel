@@ -50,6 +50,7 @@ const LEFT_OUT = [
 	'h/preview',
 	'h/backup',
 	'h/chain',
+	'h/formats',
 	'h/chan/',
 	'h/committed/funding:',
 	'h/l-quote/',
@@ -179,6 +180,26 @@ function exportBackup({ storage, rows, cfg, fingerprint, now = Date.now(), light
 	return { exportedAt: now, bytes, changed: state.hash !== hash };
 }
 
+/**
+ * Whether two asset records are the same but for the library's mark that no
+ * wallet accepts their units. It sets that mark, and takes it back, from
+ * what the chain says, so a record that has it since the backup was made is
+ * no other history.
+ */
+function sameRecord(a, b) {
+	if (a === b) return true;
+	const bare = (text) => {
+		try {
+			const { refused, ...rest } = JSON.parse(text);
+			return JSON.stringify(rest);
+		} catch (_) {
+			return null;
+		}
+	};
+	const one = bare(a);
+	return one !== null && one === bare(b);
+}
+
 const counterValue = (text) => {
 	try {
 		return /^[0-9]+$/.test(String(text)) ? BigInt(text) : 0n;
@@ -248,7 +269,13 @@ function importBackup({ storage, cfg, fingerprint, backup, lightning = null }) {
 	if (existing.some((row) => row.key.startsWith(ASSET_RECORDS))) {
 		for (const row of existing) {
 			if (!/^[tT]\//.test(row.key) || row.key.startsWith(COUNTER)) continue;
-			if (incoming.get(row.key) !== row.value) {
+			const theirs = incoming.get(row.key);
+			if (theirs !== row.value && row.key.startsWith(ASSET_RECORDS) && theirs !== undefined && sameRecord(theirs, row.value)) {
+				// The wallet's own record stays: its mark is the newer word.
+				incoming.delete(row.key);
+				continue;
+			}
+			if (theirs !== row.value) {
 				throw refusal('BACKUP_CONFLICT', 'This wallet already holds assets that are not in that backup, so nothing was restored.', 409);
 			}
 		}

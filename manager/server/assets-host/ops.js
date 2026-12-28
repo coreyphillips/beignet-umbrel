@@ -26,6 +26,7 @@ const { STATES, ANCHOR_SATS, unhex } = require('./adapter');
 const { NETWORKS, parseCourier, restFor } = require('./config');
 const { refusal, mapError, isFenced, isNotYet, isCourierTrouble, isProofInvalid, plainMessage, codeOf, workingSats } = require('./errors');
 const views = require('./views');
+const formats = require('./formats');
 const { QUOTE_ID } = require('./service');
 
 const MAX_UNITS = (1n << 64n) - 1n;
@@ -709,6 +710,7 @@ async function importProof(host, body) {
 		}
 		if (error && isProofInvalid(error)) {
 			host.dropHanded(l);
+			if (lib.isOldFormat(error)) throw refusal('OLD_FORMAT', formats.receivedText(formats.sinceOf(host)), 422);
 			// The library's reason when it gives one; some of its errors are a code alone.
 			const why = plainMessage(error, '');
 			throw refusal('PROOF_INVALID', `This proof file did not pass verification, so nothing was taken from it${why ? `: ${why}` : ''}.`.replace(/\.\.$/, '.'), 422);
@@ -733,7 +735,9 @@ function insufficientAsset(needed, held) {
 	return refusal(
 		'INSUFFICIENT_ASSET_BALANCE',
 		busy
-			? 'Part of this asset is in a send that has not confirmed yet. Wait for it to confirm, then try again.'
+			? held.total - held.back < needed
+				? formats.HELD_BACK
+				: 'Part of this asset is in a send that has not confirmed yet. Wait for it to confirm, then try again.'
 			: 'This wallet does not hold that much of the asset on-chain.',
 		409,
 		{ needed: needed.toString(), available: free.toString() }
@@ -979,13 +983,30 @@ async function rebroadcast(host, body) {
 	return host.lock.run(async () => {
 		host.requireReady();
 		const row = host.findRow(body.id);
+		const refused = (err) => refusal('BROADCAST_FAILED', `The network did not take the transaction: ${plainMessage(err, 'it could not be reached')}.`, 502);
 		let signed = null;
 		if (row.kind === 'mint') {
 			const batch = await tap.minter.getBatch(row.ref);
 			signed = (batch.genesis && batch.genesis.signedTx) || null;
 		} else if (row.kind === 'send' || row.kind === 'burn') {
 			const parcel = await tap.freighter.getParcel(row.ref);
-			if (parcel.state >= S.Broadcast && parcel.state !== S.Cancelled) signed = parcel.signedTx || null;
+			if (parcel.state >= S.Broadcast && parcel.state !== S.Cancelled) {
+				// What the library does not send any more is not sent here either,
+				// past it: one that is out would only be helped into a block. The
+				// height is the server's own word: a wallet that has just started
+				// may still go by the one it stored.
+				if (await host.madeOld(parcel)) {
+					let tip = 0;
+					try {
+						tip = await tap.chain.currentHeight();
+					} catch (err) {
+						if (isFenced(err)) throw err;
+						throw refused(err);
+					}
+					if (formats.appliesAt(host, tip + 1)) throw formats.notSentAgain();
+				}
+				signed = parcel.signedTx || null;
+			}
 		}
 		if (!signed || !host.rows.get(`committed/${row.ref}`)) {
 			throw refusal('NOT_BROADCAST', 'This has no transaction to send again.', 409);
@@ -994,7 +1015,7 @@ async function rebroadcast(host, body) {
 			await tap.anchor.broadcast(lib.decodeTx(signed));
 		} catch (err) {
 			if (isFenced(err)) throw err;
-			throw refusal('BROADCAST_FAILED', `The network did not take the transaction: ${plainMessage(err, 'it could not be reached')}.`, 502);
+			throw refused(err);
 		}
 		const next = { ...row, seenHeight: host.tip(), sentAgainAt: host.now() };
 		host.rows.put(`row/${row.id}`, next);

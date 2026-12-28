@@ -174,9 +174,34 @@ test('units held: all of them, and the part no unconfirmed send is using', () =>
 		{ assetId: A1, amount: '2', watchOnly: true },
 		{ assetId: A2, amount: '18446744073709551615', groupKey: G }
 	]);
-	assert.deepEqual(held.get(A1), { total: 15n, free: 10n, groupKey: null });
-	assert.deepEqual(held.get(A2), { total: 18446744073709551615n, free: 18446744073709551615n, groupKey: G });
+	assert.deepEqual(held.get(A1), { total: 15n, free: 10n, back: 0n, refused: 0n, groupKey: null });
+	assert.deepEqual(held.get(A2), { total: 18446744073709551615n, free: 18446744073709551615n, back: 0n, refused: 0n, groupKey: G });
 	assert.equal(held.size, 2);
+});
+
+test('units held: what no wallet accepts is in no sum, and what shares an output with it cannot be sent yet', () => {
+	const records = [
+		{ assetId: A1, amount: '10', anchorOutPoint: 'x:0' },
+		{ assetId: A1, amount: '7', anchorOutPoint: 'y:0', refused: 'old-format' },
+		{ assetId: A1, amount: '3', anchorOutPoint: 'y:0' },
+		{ assetId: A1, amount: '2', anchorOutPoint: 'y:0', reservedBy: 'parcel' },
+		{ assetId: A2, amount: '4', anchorOutPoint: 'y:0' },
+		// Spent or not this wallet's: nothing at that output is held back for it.
+		{ assetId: A1, amount: '9', anchorOutPoint: 'z:0', refused: 'old-format', spent: true },
+		{ assetId: A1, amount: '9', anchorOutPoint: 'z:0', refused: 'old-format', watchOnly: true },
+		{ assetId: A1, amount: '1', anchorOutPoint: 'z:0' }
+	];
+	const held = views.heldByAsset(records);
+	assert.deepEqual(held.get(A1), { total: 16n, free: 11n, back: 5n, refused: 7n, groupKey: null });
+	assert.deepEqual(held.get(A2), { total: 4n, free: 0n, back: 4n, refused: 0n, groupKey: null });
+	assert.deepEqual(views.usableRecords(records).map((r) => r.amount), ['10', '1']);
+	// The output is the wallet's all the same, and is protected.
+	assert.deepEqual(records.filter(views.isLive).map((r) => r.amount), ['10', '7', '3', '2', '4', '1']);
+	const registry = new Map([[A1, { assetId: A1, name: 'coin', type: 'normal', decimalDisplay: 0 }]]);
+	const [coin] = views.assetViews({ records, registry, since: 978493 }).filter((a) => a.key === A1);
+	assert.deepEqual([coin.balance.onchain, coin.balance.channelable, coin.refused, coin.heldBack, coin.anchors], ['16', '11', { amount: '7', since: 978493 }, '5', 3]);
+	// Where the block is not known the page still says that they cannot be used.
+	assert.deepEqual(views.assetViews({ records, registry }).find((a) => a.key === A1).refused, { amount: '7', since: null });
 });
 
 test('assets: the bitcoin locked with an asset is what its anchors hold, as their proofs say, and 1,000 sat where that is not read yet', () => {

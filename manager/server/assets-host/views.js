@@ -86,7 +86,9 @@ function rowView(row, { tip = 0, cfg, now = Date.now(), watched = null }) {
 		watching = watched ? watched.has(row.id) : (row.at.created || 0) >= now - cfg.receiveWindowMs;
 	}
 	let stuck = false;
-	if (!isTerminal(row.state) && row.kind !== 'receive' && row.txid && confirmations === 0 && row.at.broadcast) {
+	// One the wallet does not send any more is not one that waits for a block.
+	const held = !!row.failure && row.failure.code === 'OLD_FORMAT';
+	if (!isTerminal(row.state) && row.kind !== 'receive' && row.txid && confirmations === 0 && row.at.broadcast && !held) {
 		stuck =
 			cfg.stuckAfterBlocks != null
 				? row.seenHeight != null && tip - row.seenHeight >= cfg.stuckAfterBlocks
@@ -139,18 +141,52 @@ function brief(reg, amount) {
 	};
 }
 
-/** A record the wallet can still spend from. */
+/**
+ * A record whose output is this wallet's. It says which outputs are
+ * protected, what they lock up and what a backup is for, and it is true of
+ * units no wallet accepts as well: what they sit in stays the wallet's.
+ */
 const isLive = (record) => !record.spent && !record.spentExternally && !record.watchOnly;
 
-/** Units held per asset ID: all of them, and the part no unconfirmed send is using. */
+/**
+ * Units the library marks `refused`: they were moved in the older proof
+ * format in a block that no longer takes it, so no wallet accepts them.
+ */
+const isRefused = (record) => isLive(record) && !!record.refused;
+
+/** A record whose units are the wallet's to count. Every sum of units is of these. */
+const counts = (record) => isLive(record) && !record.refused;
+
+/** The outputs that hold units no wallet accepts. A transfer moves all an output holds, so nothing in one can be sent yet. */
+const heldBackIn = (records) => new Set(records.filter(isRefused).map((r) => r.anchorOutPoint));
+
+/** The records a send or a channel can take units from now. */
+function usableRecords(records) {
+	const stuck = heldBackIn(records);
+	return records.filter((r) => counts(r) && !r.reservedBy && !stuck.has(r.anchorOutPoint));
+}
+
+/**
+ * Units held per asset ID: `total` is all of them, `free` the part that can
+ * be sent now, and `back` the part that shares an output with units no
+ * wallet accepts, and cannot be sent for that reason. The rest is in a send
+ * or a channel that has not confirmed. `refused` are those other units, in
+ * none of the three. It takes every record of the wallet, since the two that
+ * share an output need not be of one asset.
+ */
 function heldByAsset(records) {
 	const out = new Map();
+	const stuck = heldBackIn(records);
 	for (const r of records) {
 		if (!isLive(r)) continue;
-		const e = out.get(r.assetId) || { total: 0n, free: 0n, groupKey: r.groupKey || null };
+		const e = out.get(r.assetId) || { total: 0n, free: 0n, back: 0n, refused: 0n, groupKey: r.groupKey || null };
 		const amount = BigInt(r.amount);
-		e.total += amount;
-		if (!r.reservedBy) e.free += amount;
+		if (!counts(r)) e.refused += amount;
+		else {
+			e.total += amount;
+			if (stuck.has(r.anchorOutPoint)) e.back += amount;
+			else if (!r.reservedBy) e.free += amount;
+		}
 		out.set(r.assetId, e);
 	}
 	return out;
@@ -170,9 +206,17 @@ const sumRows = (rows, key, kinds, states) =>
  *
  * `registry` maps asset ID to what the host has learnt of it, `groups` maps
  * group key to whether this wallet can issue more, `rows` are stored rows.
+ *
+ * Units no wallet accepts are in no figure of the balance. They are beside
+ * it, as `refused`: how many, and since which block (`since`) the chain takes
+ * only the current proof format. An asset of which the wallet has nothing
+ * else stays listed, with a balance of nothing, so that this can be read.
+ * `heldBack` is the part of the balance that cannot be sent yet, because it
+ * shares an output with such units.
  */
-function assetViews({ records, registry, groups = new Map(), rows = [], channels = [], limits = null, anchorValues = null }) {
+function assetViews({ records, registry, groups = new Map(), rows = [], channels = [], limits = null, anchorValues = null, since = null }) {
 	const byKey = new Map();
+	const stuck = heldBackIn(records);
 	// What each asset has in channels: `channels` are the host's own entries
 	// (lightning.js channelList), the ones whose assets have left the chain.
 	// A payment is sent over the channels of one peer, in parts when one
@@ -215,9 +259,16 @@ function assetViews({ records, registry, groups = new Map(), rows = [], channels
 		const reg = registry.get(r.assetId);
 		const groupKey = r.groupKey || (reg && reg.groupKey) || null;
 		const key = groupKey || r.assetId;
-		const entry = byKey.get(key) || { key, groupKey, members: new Map(), anchors: new Set(), sample: r };
+		const entry = byKey.get(key) || { key, groupKey, members: new Map(), anchors: new Set(), sample: r, refused: 0n, back: 0n, backOf: new Map() };
 		const member = entry.members.get(r.assetId) || 0n;
 		let amount = BigInt(r.amount);
+		if (!counts(r)) {
+			entry.refused += amount;
+			entry.members.set(r.assetId, member);
+			entry.anchors.add(r.anchorOutPoint);
+			byKey.set(key, entry);
+			continue;
+		}
 		const slot = r.reservedBy ? `${r.reservedBy}|${r.assetId}` : null;
 		if (slot && inFunding.has(slot)) {
 			const left = inFunding.get(slot);
@@ -225,13 +276,17 @@ function assetViews({ records, registry, groups = new Map(), rows = [], channels
 			amount -= taken;
 			inFunding.set(slot, left - taken);
 		}
+		if (stuck.has(r.anchorOutPoint)) {
+			entry.back += amount;
+			entry.backOf.set(r.assetId, (entry.backOf.get(r.assetId) || 0n) + amount);
+		}
 		entry.members.set(r.assetId, member + amount);
 		entry.anchors.add(r.anchorOutPoint);
 		byKey.set(key, entry);
 	}
 	// An asset this wallet holds only in a channel is held all the same.
 	for (const [key, sum] of inChannels) {
-		if (!byKey.has(key)) byKey.set(key, { key, groupKey: sum.groupKey, members: new Map(), anchors: new Set(), sample: {}, only: sum.assetId });
+		if (!byKey.has(key)) byKey.set(key, { key, groupKey: sum.groupKey, members: new Map(), anchors: new Set(), sample: {}, only: sum.assetId, refused: 0n, back: 0n, backOf: new Map() });
 	}
 	const out = [];
 	for (const entry of byKey.values()) {
@@ -242,7 +297,8 @@ function assetViews({ records, registry, groups = new Map(), rows = [], channels
 		// Units in a send or burn that has not been written into the records yet.
 		const leaving = sumRows(rows, entry.key, ['send', 'burn'], ['pending', 'broadcast', 'confirming']);
 		const onchain = held > leaving ? held - leaving : 0n;
-		const largest = [...entry.members.values()].reduce((a, b) => (b > a ? b : a), 0n);
+		// The most of one issuance, without what cannot be sent yet.
+		const largest = [...entry.members].map(([id, units]) => units - (entry.backOf.get(id) || 0n)).reduce((a, b) => (b > a ? b : a), 0n);
 		const family = [...registry.values()].filter((r) => (entry.groupKey ? r.groupKey === entry.groupKey : r.assetId === primaryId));
 		const mintedHere = family.some((r) => r.mintedHere);
 		const issuedKnown = family.filter((r) => r.issued != null);
@@ -268,6 +324,8 @@ function assetViews({ records, registry, groups = new Map(), rows = [], channels
 				lightningSendable: ln.sendable.toString(),
 				lightningReceivable: ln.receivable.toString()
 			},
+			...(entry.refused > 0n ? { refused: { amount: entry.refused.toString(), since } } : {}),
+			...(entry.back > 0n ? { heldBack: entry.back.toString() } : {}),
 			// The bitcoin on the outputs that hold it, as their proofs say, and
 			// the 1,000 sat of an ordinary anchor where that is not read yet.
 			lockedSats: [...entry.anchors].reduce((sum, outPoint) => sum + (anchorValues && Number.isFinite(anchorValues.get(outPoint)) ? anchorValues.get(outPoint) : ANCHOR_SATS), 0),
@@ -359,16 +417,20 @@ const CHANNEL_NO_COOPERATIVE = Object.freeze(['ERRORED']);
  * from a backup leaves. It is no open under way and it carries nothing. It
  * is a live channel all the same, with its last known balance.
  *
+ * `closing` is said only of a channel opened in the older proof format: that
+ * it is in the middle of a close together. With its peer away the node has
+ * another word for it, and that close must not go unseen (formats.js).
+ *
  * ERRORED is a channel the node gave up whose funding transaction is on
  * chain: a failed channel, closed without its peer. One the node gave up
  * before its funding was on chain is no failed channel. Nothing is on chain
  * to close, so it is an open under way until the library ends it.
  */
-function channelWord({ state, confirmed, recovery, engine, signed }) {
+function channelWord({ state, confirmed, recovery, engine, signed, closing }) {
 	if (engine === 'missing' && signed) return 'MISSING';
 	if (!state || state === 'NONE' || state.startsWith('SENT_') || CHANNEL_FUNDING.includes(state)) return 'OPENING';
 	if (state === 'ERRORED' && !confirmed) return 'OPENING';
-	if (state === 'NORMAL' || state === 'AWAITING_REESTABLISH') return !confirmed ? 'OPENING' : recovery && recovery !== 'none' ? 'CLOSING' : 'NORMAL';
+	if (state === 'NORMAL' || state === 'AWAITING_REESTABLISH') return !confirmed ? 'OPENING' : (recovery && recovery !== 'none') || closing ? 'CLOSING' : 'NORMAL';
 	if (state === 'CLOSED') return recovery === 'complete' ? 'CLOSED' : 'CLOSING';
 	if (state === 'FORCE_CLOSED') return recovery === 'complete' ? 'FORCE_CLOSED' : 'FORCE_CLOSING';
 	return state;
@@ -466,7 +528,13 @@ function channelView(c, reg, lookup) {
 		// Only while above zero: how many results of earlier payments on this
 		// channel the wallet has not taken in. A payment through it is refused
 		// with OUTCOMES_UNDELIVERED until it has.
-		...(Number.isInteger(c.undeliveredOutcomes) && c.undeliveredOutcomes > 0 ? { undeliveredOutcomes: c.undeliveredOutcomes } : {})
+		...(Number.isInteger(c.undeliveredOutcomes) && c.undeliveredOutcomes > 0 ? { undeliveredOutcomes: c.undeliveredOutcomes } : {}),
+		// Only for a channel opened in the older proof format, which carries
+		// nothing any more, while there is something to say of it: `opening`,
+		// `closing`, `update`, `close`, `failed`, `forced` or `lost` (formats.js
+		// channelOf), and the block from which the chain takes only the current
+		// format, or null.
+		...(c.old ? { oldFormat: c.old, oldFormatSince: c.oldSince || null } : {})
 	};
 }
 
@@ -530,6 +598,9 @@ function statusView({ cfg, phase, error = null, tip = 0, summary = {}, startup =
 		lockedSats: summary.lockedSats || 0,
 		anchorCount: summary.anchorCount || 0,
 		startup: startup || null,
+		// Only when there is something to say of what the wallet holds
+		// on-chain: each a code and a sentence of the host's.
+		...(Array.isArray(summary.warnings) && summary.warnings.length ? { warnings: summary.warnings.map((w) => ({ code: String(w.code), text: String(w.text) })) } : {}),
 		// 'off' for a wallet that was not asked for asset channels, and for
 		// one whose engine or library cannot carry them whatever was asked.
 		// `warning` is there only when something of the wallet's channels
@@ -587,6 +658,9 @@ module.exports = {
 	rowView,
 	brief,
 	isLive,
+	isRefused,
+	counts,
+	usableRecords,
 	heldByAsset,
 	assetViews,
 	activeReceives,
