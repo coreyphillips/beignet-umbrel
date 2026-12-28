@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.48.0"
+version: "0.49.0"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -32,17 +32,93 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/4.png
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/5.png
 releaseNotes: >-
-  Press your total balance to change how amounts are shown. It goes from
+  Do not send assets or close an asset channel with app 0.48.0 or
+  earlier. Update to 0.49.0 first. For an existing asset channel, update
+  both sides first, then close it together, never by force.
+
+
+  Do not go back to app 0.48.0 or earlier with assets in any wallet.
+  Never downgrade while an asset channel is closing.
+
+
+  App 0.49.0 uses the Taproot Assets proof format required on mainnet
+  since block 978,493 (2 December 2026). Updated wallets reject
+  transfers in the old format that confirm at or after that block. Both
+  the amount sent and the change can be lost. Transfers confirmed before
+  that block remain valid. If none of your wallets have assets or asset
+  channels, no action is needed.
+
+
+  1. If a close is already under way, update both sides immediately, one
+  right after the other, and keep both running until it finishes. After
+  about ten blocks a pending close can turn into a force close. If both
+  sides hold units in an old channel, a force close can lose all of
+  them, even after you update.
+
+
+  2. Check the Assets tab. Units that no updated wallet accepts appear
+  separately from your balance and cannot be sent. Valid units that
+  share an output with them stay in your balance but cannot be sent yet
+  either. This version does not broadcast a send or burn prepared in the
+  old format. If the server still reports it missing after six blocks,
+  the wallet cancels it and frees the units. Check its status before
+  trying again.
+
+
+  3. Older asset channels can no longer carry payments. Follow the
+  instructions on each channel's card. If you started opening a channel
+  in the old format and its funding has not confirmed, select "Take the
+  funding back" immediately. For a working channel funded before block
+  978,493, update both sides, then close it together to get the units
+  back. Do not request a close from a wallet that has not updated. A
+  wallet may force close if the other side is away for about two weeks.
+  A channel funded in the old format at or after that block has already
+  lost its units. A failed channel with units on both sides cannot
+  return them either.
+
+
+  4. Open a new channel to continue. Both sides must be updated. Asset
+  channels with a peer running Lightning Labs' daemons (lnd with tapd)
+  are not supported in the new format yet.
+
+
+  Anyone receiving assets from you needs this version or tapd 0.8.9 or
+  later. An older wallet may need to update before it can credit the
+  transfer.
+
+
+  With assets enabled, app 0.48.0 can lose its entire Lightning
+  connection to a peer running tapd 0.9 or later, including ordinary
+  channels. This version advertises the feature those peers require.
+
+
+  The older app cannot watch asset channels opened with this version and
+  may no longer load your assets. Only go back to app 0.48.0 if none of
+  your wallets have assets or asset channels, including channels that
+  are opening or closing.
+
+
+  Settings has a new button, Test price sources. It asks Kraken,
+  Coinbase and Bitfinex once, over Tor, what a bitcoin costs, and says
+  whether they agree. Nothing in the app uses the price yet.
+
+
+  Bundles beignet 0.47.11. A wallet that reaches Lightning through a
+  primary node no longer shows its channel balance twice while that node
+  is away, including after a restart. If another transaction spent a
+  coin needed for a splice and blocked payments, the channel now shows
+  the affected sats beside the balance and explains how to recover them.
+  More failed payments show the reason. Opening an asset channel can
+  cost less in fees because the wallet gathers only the coins it needs.
+
+
+  From app 0.48.0: Press your total balance to change how amounts are shown. It goes from
   sats to ₿ to BTC with all eight decimals, and back to sats. Every amount
   in the app follows, and the choice stays in the browser you made it in.
   Amounts you type are still in sats.
 
 
   A large balance now shrinks to fit its card on very narrow phones.
-
-
-  The engine is the same as in 0.45.1, 0.46.0 and 0.47.0, so the advice
-  below about going back to an older version still applies.
 
 
   From app 0.47.0: Pick your own background. Settings opens on a new Background section
