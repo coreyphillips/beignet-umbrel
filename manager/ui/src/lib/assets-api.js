@@ -167,7 +167,9 @@ export function assetsApi(api) {
 		/** { pendingChannelId, phase }. PEER_NO_ASSET_CHANNELS when the peer does not take them. */
 		openChannel: ({ peer, key: assetKey, amount, feeRate }, key) =>
 			once('/channels/open', { peer, key: assetKey, amount, feeRate }, key),
-		closeChannel: ({ channelId, force }) => post('/channels/close', { channelId, force: !!force }),
+		/** `loseUnits` is the reader's word for a force close that loses the units in the channel: FORCE_LOSES_UNITS without it. */
+		closeChannel: ({ channelId, force, loseUnits }) =>
+			post('/channels/close', { channelId, force: !!force, ...(loseUnits ? { loseUnits: true } : {}) }),
 		/**
 		 * Take the funding of an open that has not confirmed back, with a transaction at `feeRate`.
 		 * { channelId, pendingChannelId, txid, feeSats, feeRate }

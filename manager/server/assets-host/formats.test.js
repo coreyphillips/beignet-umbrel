@@ -153,8 +153,10 @@ test('good units in one output with marked ones stay in the balance, say that th
 	assert.deepEqual([whole.balance.onchain, whole.heldBack, whole.balance.channelable, whole.refused], ['45', '40', '5', undefined]);
 	const err = await refused(send(up, { assetId: second }, '41'));
 	assert.deepEqual([err.extensionCode, err.message], ['INSUFFICIENT_ASSET_BALANCE', 'That much cannot be sent yet: a part of the balance shares an output with units no wallet accepts.']);
+	assert.equal(typeof (err.extensionDetails || err.details).heldBack, 'string', 'said apart, so that a form has these words and not those of a balance that is too small');
 	const open = await refused(up.call('POST /channels/quote', { key: second, amount: '41', feeRate: 2 }));
 	assert.deepEqual([open.extensionCode, open.message], ['INSUFFICIENT_ASSET_BALANCE', 'That much cannot be sent yet: a part of the balance shares an output with units no wallet accepts.']);
+	assert.equal(typeof (open.extensionDetails || open.details).heldBack, 'string', 'said apart, so that a form has these words and not those of a balance that is too small');
 	assert.equal((await send(up, { assetId: second }, '5')).state, 'broadcast');
 	// Asked for more than there is at all: the plain answer stands.
 	assert.notEqual((await refused(send(up, { assetId: second }, '46'))).message, err.message);

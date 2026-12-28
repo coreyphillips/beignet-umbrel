@@ -3,7 +3,22 @@ import AssetAvatar from '../../../../components/AssetAvatar.jsx';
 import { AssetAmount } from '../../../../components/AssetAmount.jsx';
 import { Badge, Button, CopyText, ExplorerLink, FeeField, Modal } from '../../../../components/ui.jsx';
 import { fmtAsset } from '../../../../lib/asset-amount.js';
-import { bitcoinShortNote, canClose, canReclaim, channelState, closeWays, paymentsLeft, peerAway, peerName, reclaimSent, sharePct, undeliveredNote, waitsNote } from '../../../../lib/asset-lightning.js';
+import {
+	bitcoinShortNote,
+	canClose,
+	canReclaim,
+	channelState,
+	closeWays,
+	oldChannel,
+	oldCloseWords,
+	paymentsLeft,
+	peerAway,
+	peerName,
+	reclaimSent,
+	sharePct,
+	undeliveredNote,
+	waitsNote
+} from '../../../../lib/asset-lightning.js';
 import { txUrl } from '../../../../lib/explorer.js';
 import { FEE_CAP_MULTIPLE } from '../../../../lib/fees.js';
 import { fmtSats, shortId } from '../../../../lib/format.js';
@@ -40,6 +55,10 @@ import { FeePresets } from '../shared.jsx';
  * says what to do about it. A state this page has not met is shown in the
  * wallet's own word, and can be closed like any other.
  *
+ * A channel opened in the older proof format (`oldFormat`) says right under
+ * its name what has to be done about it, and none of the notes that would
+ * say otherwise: what brings its units back depends on it.
+ *
  * An open that failed after the wallet had taken it on (`failure`) stays
  * listed for a while as what it is: the wallet's sentence for why, what it
  * was for, and no figures, since nothing is in it and nothing left the
@@ -55,6 +74,7 @@ export default function AssetChannelRows({ channels, network, onClose, onReclaim
 				const failed = c.failure && typeof c.failure === 'object' ? c.failure : null;
 				const away = peerAway(c);
 				const errored = String(c.state || '').toUpperCase() === 'ERRORED';
+				const old = failed ? null : oldChannel(c);
 				const reclaim = onReclaim && canReclaim(c) && (
 					<div className="note-actions">
 						<Button className="sm" data-testid="asset-channel-reclaim" onClick={(e) => onReclaim(c, e)}>
@@ -86,13 +106,28 @@ export default function AssetChannelRows({ channels, network, onClose, onReclaim
 								</span>
 							)}
 							{/* An open whose funding is being taken back cannot be closed: it ends by itself. */}
-							{onClose && canClose(c) && !takingBack && (
+							{onClose && canClose(c) && !takingBack && !(old?.state === 'opening' && reclaim) && (
 								<Button className="sm" data-testid="asset-channel-close" onClick={(e) => onClose(c, e)}>
 									Close
 								</Button>
 							)}
 						</div>
 
+						{old && !takingBack && (
+							<div
+								className={`${old.tone === 'error' ? 'error-note' : 'info-note'} asset-channel-old${old.state === 'opening' && reclaim ? ' note-with-action' : ''}`}
+								role="note"
+								data-testid="asset-channel-old"
+								data-old={old.state}
+							>
+								<div>
+									{old.text.map((t) => (
+										<p key={t}>{t}</p>
+									))}
+								</div>
+								{old.state === 'opening' && reclaim}
+							</div>
+						)}
 						{failed && (
 							<div className="error-note" role="note" data-testid="asset-channel-failure" data-code={failed.code}>
 								{failed.message || 'This channel was not opened, and nothing was spent.'} It was for{' '}
@@ -190,14 +225,14 @@ export default function AssetChannelRows({ channels, network, onClose, onReclaim
 									<dt>Your bitcoin in it</dt>
 									<dd>
 										{fmtSats(c.localSats)}
-										<small className="asset-channel-carries">Comes home when the channel closes.</small>
+										{!['forced', 'failed'].includes(old?.state) && <small className="asset-channel-carries">Comes home when the channel closes.</small>}
 									</dd>
 								</div>
 							)}
 						</dl>
 							</>
 						)}
-						{errored && (
+						{errored && !old && (
 							<div className="error-note" role="note" data-testid="asset-channel-errored">
 								This channel has failed and carries no payments. Force close it to bring what is in it back on-chain.
 							</div>
@@ -217,7 +252,7 @@ export default function AssetChannelRows({ channels, network, onClose, onReclaim
 								{undeliveredNote(c)}
 							</div>
 						)}
-						{away && !errored && state.word !== 'opening' && (
+						{away && !errored && !old && state.word !== 'opening' && (
 							<div className="field-hint" data-testid="asset-channel-away">
 								The peer of this channel is not connected, so it carries no payments until it is back.
 							</div>
@@ -233,7 +268,8 @@ export default function AssetChannelRows({ channels, network, onClose, onReclaim
 								{reclaim}
 							</div>
 						) : (
-							state.word === 'opening' && (
+							state.word === 'opening' &&
+							!old && (
 								<div className="field-hint note-with-action" data-testid="asset-channel-opening">
 									<span>Opening. It can carry payments once its funding transaction has confirmed.</span>
 									{reclaim}
@@ -268,6 +304,8 @@ export function ReclaimFundingModal({ channel, fees, origin, onClose, onConfirm 
 	const name = channel.asset?.name || 'asset';
 	const rate = parseInt(feeRate, 10) || fees?.fast || null;
 	const label = again ? 'Raise the fee' : 'Take the funding back';
+	// Waiting costs nothing, but for an open that must not confirm.
+	const urgent = oldChannel(channel)?.state === 'opening';
 
 	const run = async () => {
 		if (busy || !rate) return;
@@ -292,8 +330,10 @@ export function ReclaimFundingModal({ channel, fees, origin, onClose, onConfirm 
 				) : (
 					<p className="wallet-meta">
 						This sends a transaction that spends the same bitcoin back to this wallet at a higher fee, so the funding of
-						the {name} channel with {who} can never confirm and the {name} stays in the wallet. Most fundings confirm by
-						themselves, and waiting costs nothing.
+						the {name} channel with {who} can never confirm and the {name} stays in the wallet.{' '}
+						{urgent
+							? 'Do it now: once the funding confirms, the units in it are lost.'
+							: 'Most fundings confirm by themselves, and waiting costs nothing.'}
 					</p>
 				)}
 				<FeeField
@@ -341,8 +381,13 @@ export function ReclaimFundingModal({ channel, fees, origin, onClose, onConfirm 
  * with its peer at all: its dialog is the force close, worded for that.
  * An open has no force close at all: nothing of it is on chain to close.
  *
- * `onConfirm(force)` does the close and may reject; the dialog stays open
- * with the reason when it does.
+ * A channel opened in the older proof format has words of its own
+ * (oldCloseWords). Where a force close loses its units, the button and the
+ * page say so, and `loseUnits` goes with the request: without it the wallet
+ * refuses such a close.
+ *
+ * `onConfirm(force, loseUnits)` does the close and may reject; the dialog
+ * stays open with the reason when it does.
  */
 export function CloseAssetChannelModal({ channel, origin, onClose, onConfirm }) {
 	const ways = closeWays(channel);
@@ -351,12 +396,13 @@ export function CloseAssetChannelModal({ channel, origin, onClose, onConfirm }) 
 	const [error, setError] = useState(null);
 	const who = peerName(channel);
 	const mine = fmtAsset(channel.localBalance, channel.asset);
+	const old = oldCloseWords(channel);
 
 	const run = async (force) => {
 		setBusy(true);
 		setError(null);
 		try {
-			await onConfirm(force);
+			await onConfirm(force, force && !!old?.force);
 		} catch (e) {
 			setError(e?.text || e?.message || 'The channel could not be closed.');
 			setBusy(false);
@@ -368,24 +414,31 @@ export function CloseAssetChannelModal({ channel, origin, onClose, onConfirm }) 
 			<div data-testid="asset-channel-close-dialog" data-step={forcing ? 'force' : 'cooperative'}>
 				{!forcing ? (
 					<>
-						<p className="wallet-meta">
-							Close the {channel.asset?.name} channel with {who}? Your side of it, {mine}, comes back to this wallet
-							on-chain, along with the bitcoin the channel holds, once the closing transaction confirms.
+						<p className="wallet-meta" data-testid="asset-channel-close-what">
+							Close the {channel.asset?.name} channel with {who}?{' '}
+							{old
+								? old.comesBack
+								: `Your side of it, ${mine}, comes back to this wallet on-chain, along with the bitcoin the channel holds, once the closing transaction confirms.`}
 						</p>
-						<p className="wallet-meta">
-							After that this wallet can no longer send or receive {channel.asset?.name} over Lightning through this
-							peer.
+						<p className="wallet-meta" data-testid="asset-channel-close-first">
+							{old ? old.first : `After that this wallet can no longer send or receive ${channel.asset?.name} over Lightning through this peer.`}
 						</p>
 						{ways.peerAway && (
 							<div className="info-note" role="note" data-testid="asset-channel-close-offline">
 								The peer is not connected. A channel is closed together with its peer only while it is, so this will be
 								refused until the peer is back.{' '}
-								{ways.force
-									? 'If the peer is gone for good, a force close brings your side back without it.'
-									: 'An open that does not go through ends by itself.'}
+								{old?.away
+									? old.away
+									: ways.force
+										? 'If the peer is gone for good, a force close brings your side back without it.'
+										: 'An open that does not go through ends by itself.'}
 							</div>
 						)}
 					</>
+				) : old?.force ? (
+					<div className="error-note" role="alert" data-testid="asset-channel-close-loses">
+						{old.force.warning}
+					</div>
 				) : !ways.cooperative ? (
 					<>
 						<div className="error-note" role="alert">
@@ -430,7 +483,7 @@ export function CloseAssetChannelModal({ channel, origin, onClose, onConfirm }) 
 										setForcing(true);
 									}}
 								>
-									Force close…
+									{old?.force ? old.force.button : 'Force close…'}
 								</Button>
 							)}
 							<Button onClick={onClose}>Cancel</Button>
@@ -438,7 +491,7 @@ export function CloseAssetChannelModal({ channel, origin, onClose, onConfirm }) 
 					) : (
 						<>
 							<Button variant="danger" busy={busy} data-testid="asset-channel-close-force-confirm" onClick={() => run(true)}>
-								Force close anyway
+								{old?.force ? old.force.confirm : 'Force close anyway'}
 							</Button>
 							{ways.cooperative ? (
 								<Button

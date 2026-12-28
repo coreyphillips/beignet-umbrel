@@ -55,16 +55,18 @@ export default function AssetChannelsCard({ id, api, tick, bump, route, go, stat
 		if (bump) bump();
 	};
 
-	const close = async (channel, force) => {
+	const close = async (channel, force, loseUnits) => {
 		try {
-			await assets.closeChannel({ channelId: channel.channelId, force });
+			await assets.closeChannel({ channelId: channel.channelId, force, loseUnits });
 		} catch (e) {
 			throw lightningRefusal(e, { asset: channel.asset });
 		}
 		toast(
-			force
-				? `Force closing the ${channel.asset?.name} channel. The funds come back after its safety delay.`
-				: `Closing the ${channel.asset?.name} channel. The funds come back on-chain once it confirms.`,
+			loseUnits
+				? `Force closing the ${channel.asset?.name} channel. The units in it are lost.`
+				: force
+					? `Force closing the ${channel.asset?.name} channel. The funds come back after its safety delay.`
+					: `Closing the ${channel.asset?.name} channel. ${channel.oldFormat === 'lost' ? 'Its bitcoin comes' : 'The funds come'} back on-chain once it confirms.`,
 			'success'
 		);
 		setModal(null);
@@ -159,7 +161,7 @@ export default function AssetChannelsCard({ id, api, tick, bump, route, go, stat
 					channel={modal.channel}
 					origin={modal.origin}
 					onClose={() => setModal(null)}
-					onConfirm={(force) => close(modal.channel, force)}
+					onConfirm={(force, loseUnits) => close(modal.channel, force, loseUnits)}
 				/>
 			)}
 			{modal?.type === 'reclaim' && (

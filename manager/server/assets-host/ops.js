@@ -740,7 +740,7 @@ function insufficientAsset(needed, held) {
 				: 'Part of this asset is in a send that has not confirmed yet. Wait for it to confirm, then try again.'
 			: 'This wallet does not hold that much of the asset on-chain.',
 		409,
-		{ needed: needed.toString(), available: free.toString() }
+		{ needed: needed.toString(), available: free.toString(), ...(busy && held.total - held.back < needed ? { heldBack: held.back.toString() } : {}) }
 	);
 }
 
