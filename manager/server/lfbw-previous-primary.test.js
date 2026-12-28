@@ -160,6 +160,16 @@ test('moveHome refuses when there is no previous primary, and when its channel i
 	assert.equal(closing.m.calls.some((c) => c.path === '/channel/close'), false);
 });
 
+test('moveHome passes over a channel on hold, which the engine will not close, and closes the usable one behind it', async () => {
+	const held = { ...oldOpen, channelId: 'held', htlcUsable: false, fundingConflict: { exit: 'none' } };
+	const both = harness({ answers: { 'GET /channels': [held, oldOpen, home] } });
+	assert.deepEqual((await both.m.moveHome('w1')).closed, ['old1']);
+	assert.deepEqual(both.m.calls.filter((c) => c.path === '/channel/close').map((c) => c.body.channelId), ['old1']);
+	const alone = harness({ answers: { 'GET /channels': [held, home] } });
+	await assert.rejects(() => alone.m.moveHome('w1'), (e) => e.code === 'NO_PREVIOUS_CHANNEL' && /on hold/.test(e.message));
+	assert.equal(alone.m.calls.some((c) => c.path === '/channel/close'), false);
+});
+
 test('moveHome forgets a previous primary whose channel is already gone, and says so', async () => {
 	const { m, rec } = harness({ answers: { 'GET /channels': [home] } });
 	await assert.rejects(() => m.moveHome('w1'), (e) => e.code === 'NO_PREVIOUS_CHANNEL');

@@ -36,8 +36,9 @@ import RecoveryAutoApplyField from '../components/RecoveryAutoApplyField.jsx';
 import { clickOrigin, openNewWallet } from '../lib/app-events.js';
 import { assetChannelBitcoin } from '../lib/asset-lightning.js';
 import { openBackup } from '../lib/backup.js';
-import { openBitcoinChannelCount } from '../lib/channels.js';
+import { bitcoinChannels, openBitcoinChannelCount } from '../lib/channels.js';
 import { copy, fmtSats } from '../lib/format.js';
+import { heldSats, isHeldChannel } from '../lib/held-channel.js';
 import { irohBody } from '../lib/iroh.js';
 import { springs, viewMotion } from '../lib/motion.js';
 import { usesOnion, usesPublic } from '../lib/node-uris.js';
@@ -188,7 +189,12 @@ function WalletCard({ wallet: w, info, received, onOpen, onStart, onStop, onDele
 				</div>
 			)}
 			<AssetsBackupLine wallet={w} />
-			<AssetChannelBitcoinLine wallet={w} balance={info?.assetChannelBalance} />
+			<AssetChannelBitcoinLine wallet={w} balance={info?.balance} />
+			{heldSats(info?.balance) > 0 && (
+				<div className="wallet-meta" data-testid={`wallet-held-sats-${w.id}`}>
+					+ {fmtSats(heldSats(info.balance))} on hold in a channel: its page says why
+				</div>
+			)}
 		</m.article>
 	);
 }
@@ -252,17 +258,19 @@ export default function WalletsPage() {
 							// rather than showing nothing.
 							// Bitcoin channels only: an asset channel, open or closing, is
 							// no channel of this count (lib/channels.js).
+							let held = false;
 							try {
-								const open = await api.get('/channels').then(openBitcoinChannelCount);
-								info.openChannelCount = open ?? info.channelCount;
+								const channels = await api.get('/channels').then(bitcoinChannels);
+								info.openChannelCount = openBitcoinChannelCount(channels) ?? info.channelCount;
+								held = channels.some(isHeldChannel);
 							} catch (_) {
 								info.openChannelCount = info.channelCount;
 							}
-							// The bitcoin on a wallet's side of its asset channels is in no
-							// figure of /info. It is asked for only where a wallet can have
-							// such a channel, so a box that cannot carry them asks nothing more.
-							if (config?.assetChannelsAvailable && !w.onchainOnly) {
-								info.assetChannelBalance = await api.get('/balance').catch(() => null);
+							// The bitcoin on a wallet's side of its asset channels, and of a
+							// channel on hold, is in no figure of /info. It is asked for only
+							// where a wallet can have one, so another asks nothing more.
+							if (held || (config?.assetChannelsAvailable && !w.onchainOnly)) {
+								info.balance = await api.get('/balance').catch(() => null);
 							}
 							infos[w.id] = info;
 						} catch (_) {
@@ -318,6 +326,7 @@ export default function WalletsPage() {
 	const sum = (key) => counted.reduce((total, w) => total + (infos[w.id][key] || 0), 0);
 	const onchain = sum('onchainBalanceSats');
 	const lightning = sum('lightningBalanceSats');
+	const held = counted.reduce((total, w) => total + heldSats(infos[w.id].balance), 0);
 
 	const grid = (list) => (
 		<m.div className="wcards" variants={staggerContainer} initial="hidden" animate="show">
@@ -393,6 +402,11 @@ export default function WalletsPage() {
 										<span className="rail-key lightning">
 											Lightning <b>{fmtSats(lightning)}</b>
 										</span>
+										{held > 0 && (
+											<span>
+												On hold <b>{fmtSats(held)}</b>
+											</span>
+										)}
 									</div>
 								</>
 							)}

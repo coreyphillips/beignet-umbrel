@@ -175,13 +175,17 @@ test('the direct-funding minimum is edited in place and the clamped readback is 
 	}
 });
 
-test('a stopped primary wallet is said so beside the connection badge', async () => {
+test('a stopped primary wallet is said so beside the connection badge, and the channel with it is counted once', async () => {
 	stubManager({ primaryStatus: 'stopped' });
-	const view = await mount(stubApi({ peers: [] }), rec());
+	const away = { ...HOME, state: 'AWAITING_REESTABLISH', preReestablishState: 'NORMAL', htlcUsable: false };
+	const view = await mount(stubApi({ channels: [away], peers: [] }), rec());
 	try {
 		await settle(50);
 		assert.match(view.text(), /offline/);
 		assert.match(view.text(), /wallet stopped/);
+		assert.match(view.$('.total').textContent, /^200,000/);
+		assert.match(view.text(), /reconnecting/);
+		assert.doesNotMatch(view.text(), /confirming/, 'the channel is open');
 	} finally {
 		await view.unmount();
 	}

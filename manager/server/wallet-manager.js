@@ -278,9 +278,9 @@ class WalletManager {
 			String(process.env.BEIGNET_ASSETS || '').toLowerCase() !== 'off';
 		// Assets in Lightning channels (Milestone B): the engine's contract
 		// has to hand an extension the node, and the adapter has to carry
-		// its Lightning entry. The adapter under vendor/ carries it, and the
-		// engine this app is built on, Beignet 0.43.0, hands over the node, so
-		// on the bundled engine this is true. On an older engine it is false.
+		// its Lightning entry. The adapter under vendor/ carries it, and an
+		// engine hands over the node from Beignet 0.43.0 on, so on the bundled
+		// engine this is true. On an older one it is false.
 		this.assetChannelsSupported = this.assetsSupported && assetChannelsAvailable();
 		// Lightning-first setups in flight, one per wallet at a time.
 		this.lfbwSetupRunning = new Set();
@@ -4253,9 +4253,10 @@ class WalletManager {
 		if (this._forgetPreviousPrimary(rec, channels)) {
 			throw httpError(409, 'NO_PREVIOUS_CHANNEL', 'There is no channel with the previous primary left to move');
 		}
-		const open = lfbw.previousPrimaryChannels(previous, channels).filter((c) => c.state === 'NORMAL');
+		// One on hold (`fundingConflict`) stays NORMAL, but the engine takes no cooperative close of it.
+		const open = lfbw.previousPrimaryChannels(previous, channels).filter((c) => c.state === 'NORMAL' && !c.fundingConflict);
 		if (open.length === 0) {
-			throw httpError(409, 'NO_PREVIOUS_CHANNEL', 'The channel with the previous primary is already closing');
+			throw httpError(409, 'NO_PREVIOUS_CHANNEL', 'The channel with the previous primary is already closing, or on hold');
 		}
 		const closed = [];
 		for (const c of open) {

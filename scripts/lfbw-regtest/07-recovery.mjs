@@ -50,31 +50,32 @@ check('quorum status names the profile and the three guardians', st.profile === 
 
 const G4 = await mk({ name: 'Guardian 4', network: 'regtest', guardianServe: true });
 await healthy(G4.id);
-const c4 = (await api('/guardians/candidates')).find((c) => c.id === G4.id);
+// Offered once the manager has read its node id, a moment after it is healthy.
+const c4 = await waitFor('the fourth guardian is offered', async () => (await api('/guardians/candidates')).find((c) => c.id === G4.id));
 const e4 = (await w(G[0].id, '/recovery/resolve-guardian', { method: 'POST', body: { uri: c4.localUri } })).entry;
 const nextSet = [entries[1], entries[2], e4];
 
-// Rotation needs a journal to hand over. A wallet that has written nothing
-// is refused at the switch, and beignet #862 is worse than a refusal: the
-// attempt leaves guardian_rotation_pending_v1 behind on an empty frame
-// store, which the journal's torn-write guard then refuses to write past,
-// so the wallet can never persist a channel again. Probe it on a wallet
-// nothing else depends on.
-const Doomed = await mk({ name: 'Empty journal rotation probe', network: 'regtest', recoveryMode: 'quorum' });
-await healthy(Doomed.id);
-try {
-	await api(`/wallets/${Doomed.id}/recovery/rotate`, { method: 'POST', body: { guardians: nextSet } });
-	check('rotating an empty journal (beignet #862 says it is refused)', false, 'it succeeded: #862 may be fixed, update this check');
-} catch (e) {
-	skip('rotating a wallet with an empty journal', `${e.code}: ${e.message} (beignet #862)`);
-}
+// A wallet that has written nothing has no journal to hand over, and rotates
+// all the same. Before Beignet 0.31.1 (beignet #862) it was refused at the
+// switch, and the attempt left the wallet unable to persist a channel ever
+// again, so this one opens a channel afterwards, as Q does before it rotates.
+const Fresh = await mk({ name: 'Empty journal rotation', network: 'regtest', recoveryMode: 'quorum' });
+await healthy(Fresh.id);
+await api(`/wallets/${Fresh.id}/recovery/rotate`, { method: 'POST', body: { guardians: nextSet } });
+const stF = await w(Fresh.id, '/recovery/status');
+check('a wallet with an empty journal rotates (beignet #862)', stF.generation === '2' && stF.rotation?.pending === false, `generation ${stF.generation} pending ${stF.rotation?.pending}`);
 
-await fund(Q.id, 2_000_000);
 const g1 = await rec(G[0].id);
-await w(Q.id, '/channel/connect-and-open', { method: 'POST', body: { pubkey: g1.nodeId, host: PRIMARY_LOCAL_HOST, port: g1.listenPort, amountSats: 500_000 } });
+for (const id of [Q.id, Fresh.id]) {
+	await fund(id, 2_000_000);
+	await w(id, '/channel/connect-and-open', { method: 'POST', body: { pubkey: g1.nodeId, host: PRIMARY_LOCAL_HOST, port: g1.listenPort, amountSats: 500_000 } });
+}
 await mine(6);
-const seq = await waitFor('Q has journal content to hand over', async () => { const s = await w(Q.id, '/recovery/status'); return s.node?.lastDurableSequence && s.node.lastDurableSequence !== '0' ? s.node.lastDurableSequence : null; }, { timeoutMs: 180000 });
+const journalOf = (name, id) => waitFor(`${name} has journal content`, async () => { const s = await w(id, '/recovery/status'); return s.node?.lastDurableSequence && s.node.lastDurableSequence !== '0' ? s.node.lastDurableSequence : null; }, { timeoutMs: 180000 });
+const seq = await journalOf('Q', Q.id);
 check('the wallet writes a durable journal', seq !== '0', `lastDurableSequence ${seq}`);
+const seqF = await journalOf('the rotated wallet', Fresh.id);
+check('and so does the one that rotated before it had one', seqF !== '0', `lastDurableSequence ${seqF}`);
 
 await api(`/wallets/${Q.id}/recovery/rotate`, { method: 'POST', body: { guardians: nextSet } });
 const st2 = await w(Q.id, '/recovery/status');
@@ -110,4 +111,4 @@ else skip('a capsule is available to restore from', `no storage peer has returne
 try { await w(R.id, '/recovery/restore-capsule', { method: 'POST', body: {} }); check('capsule restore needs confirm', false); }
 catch (e) { check('capsule restore needs confirm', e.code === 'INVALID_PARAMS' || e.code === 'NOT_FOUND', `${e.code}: ${e.message.slice(0, 90)}`); }
 
-console.log(JSON.stringify({ G: G.map((g) => g.id), G4: G4.id, Q: Q.id, R: R.id, doomed: Doomed.id, entries }));
+console.log(JSON.stringify({ G: G.map((g) => g.id), G4: G4.id, Q: Q.id, R: R.id, fresh: Fresh.id, entries }));

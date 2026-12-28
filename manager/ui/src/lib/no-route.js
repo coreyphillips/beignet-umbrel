@@ -19,6 +19,7 @@
  * daemon said "no route or invalid invoice" and nothing else.
  */
 import { fmtSats, shortId } from './format.js';
+import { heldReason, isHeldChannel } from './held-channel.js';
 import { channelSendableSats, liquiditySendableSats } from './sendable.js';
 
 /** Codes after which pressing Pay cannot do better than the estimate did. */
@@ -125,6 +126,7 @@ export function explainNoRoute(facts) {
 	const payee = f.decoded?.payeeNodeKey || null;
 	const graph = f.graph || {};
 	const answer = (code, message, remedy = null) => ({ code, message, remedy });
+	const onHold = (c) => heldReason(c, f.lightningFirst ? 'Advanced view, Channels' : 'Channels tab');
 
 	if (!(amount > 0) || !payee) {
 		return answer('INVALID_INVOICE', 'The wallet could not read the amount or the recipient of this invoice.');
@@ -143,20 +145,25 @@ export function explainNoRoute(facts) {
 
 	const ready = open.filter(usable);
 	if (ready.length === 0) {
-		const down = open.find((c) => !connected(f.peers, c.peerPubkey));
+		// A channel on hold does not come back by itself, so it is spoken of only when there is no other.
+		const waiting = open.filter((c) => !isHeldChannel(c));
+		if (waiting.length === 0) {
+			return answer('CHANNEL_NOT_READY', onHold(open[0]));
+		}
+		const down = waiting.find((c) => !connected(f.peers, c.peerPubkey));
 		if (down) {
 			return answer(
 				'CHANNEL_NOT_READY',
 				`Your channel with ${nameOf(down.peerPubkey, graph)} is open, but its peer is not connected right now, so nothing can be sent through it. It resumes by itself when the peer comes back.`
 			);
 		}
-		if (open.some((c) => c.state === 'SPLICING')) {
+		if (waiting.some((c) => c.state === 'SPLICING')) {
 			return answer(
 				'CHANNEL_NOT_READY',
 				'Your channel is mid-splice, and payments resume when the splice transaction confirms and locks.'
 			);
 		}
-		return answer('CHANNEL_NOT_READY', `Your channel cannot send yet (${inWords(open[0].state)}). Payments resume once it is ready.`);
+		return answer('CHANNEL_NOT_READY', `Your channel cannot send yet (${inWords(waiting[0].state)}). Payments resume once it is ready.`);
 	}
 
 	const reported =
@@ -224,7 +231,9 @@ export function explainNoRoute(facts) {
 	}
 
 	if (viaOpen.length > 0) {
-		const stuck = viaOpen[0];
+		// One on hold is spoken of last here too.
+		const stuck = viaOpen.find((c) => !isHeldChannel(c));
+		if (!stuck) return answer('CHANNEL_NOT_READY', `${head} ${reachedThrough}. ${onHold(viaOpen[0])}`);
 		const why = connected(f.peers, stuck.peerPubkey) ? inWords(stuck.state) : 'its peer is not connected';
 		const which = direct ? 'and it' : `and this wallet's channel with ${those}`;
 		return answer(

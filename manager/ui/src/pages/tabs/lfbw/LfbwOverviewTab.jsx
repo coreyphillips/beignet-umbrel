@@ -13,11 +13,14 @@ import {
 import RecentActivity from '../../../components/RecentActivity.jsx';
 import WalletHero from '../../../components/WalletHero.jsx';
 import { fmtSats, shortId } from '../../../lib/format.js';
+import { heldReason, isHeldChannel } from '../../../lib/held-channel.js';
 import { lfbwStatus } from '../../../lib/lfbw.js';
 import { manager } from '../../../api.js';
 import { bitcoinChannels } from '../../../lib/channels.js';
 
 const CLOSED = new Set(['CLOSED', 'FORCE_CLOSED']);
+/** Where a lightning-first wallet force closes a channel on hold: this page has no such button. */
+const HELD_EXIT = 'Advanced view, Channels';
 
 /**
  * The whole dashboard for a lightning-first wallet: one balance, one
@@ -186,7 +189,7 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 				{[
 					<Stat key="send" label="Can send" num={status.canSend} sats />,
 					<Stat key="recv" label="Can receive" num={status.canReceive} sats sub={lf?.setup === 'ready' ? 'more is provisioned as needed' : undefined} />,
-					<Stat key="pending" label="Pending" num={status.pending} sats sub={status.pending > 0 ? 'arriving' : undefined} />
+					<Stat key="pending" label="Pending" num={status.pending} sats sub={status.pending > 0 ? (status.homeHeld ? 'on-chain' : 'arriving') : undefined} />
 				]}
 			</WalletHero>
 
@@ -210,16 +213,17 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 				{status.previousChannels.length > 0 && (
 					<Card title="Channel with your previous primary" className="grid-full">
 						<div className="wallet-meta" style={{ marginBottom: 10 }}>
-							You changed your primary node. This channel stays open with the previous one, and its
-							balance is part of your Total; it moves into your new channel once the channel below is
-							closed and the payout confirms.
+							{status.previousChannels.every(isHeldChannel)
+								? 'You changed your primary node. This channel stays with the previous one, and its balance is not part of your Total while it is on hold.'
+								: 'You changed your primary node. This channel stays open with the previous one, and its balance is part of your Total; it moves into your new channel once the channel below is closed and the payout confirms.'}
 						</div>
 						{status.previousChannels.map((c) => {
 							const open = c.htlcUsable ?? c.state === 'NORMAL';
+							const held = isHeldChannel(c);
 							return (
 								<div key={c.channelId} style={{ marginBottom: 12 }} data-testid="previous-primary-channel">
 									<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-										<Badge tone={open ? 'yellow' : 'muted'}>{open ? 'previous primary' : 'moving'}</Badge>
+										<Badge tone={held ? 'red' : open ? 'yellow' : 'muted'}>{held ? 'on hold' : open ? 'previous primary' : 'moving'}</Badge>
 										<span className="wallet-meta">
 											{shortId(c.peerPubkey)} · capacity {fmtSats(c.capacitySats)}
 										</span>
@@ -227,8 +231,9 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 									<BalanceBar local={c.localBalanceSats} remote={c.remoteBalanceSats} />
 									<div className="wallet-meta" style={{ marginTop: 4 }}>
 										{fmtSats(c.localBalanceSats)} yours / {fmtSats(c.remoteBalanceSats)} theirs
-										{!open && ' · closing; the funds move into your new channel once this confirms'}
+										{!open && !held && ' · closing; the funds move into your new channel once this confirms'}
 									</div>
+									{held && <div className="wallet-meta">{heldReason(c, HELD_EXIT)}</div>}
 								</div>
 							);
 						})}
@@ -299,8 +304,8 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 						status.channels.map((c) => (
 							<div key={c.channelId} style={{ marginBottom: 12 }}>
 								<div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-									<Badge tone={c.htlcUsable ?? c.state === 'NORMAL' ? 'green' : 'yellow'}>
-										{c.htlcUsable ?? c.state === 'NORMAL' ? 'active' : c.state === 'SPLICING' ? 'splicing' : 'confirming'}
+									<Badge tone={isHeldChannel(c) ? 'red' : c.htlcUsable ?? c.state === 'NORMAL' ? 'green' : 'yellow'}>
+										{isHeldChannel(c) ? 'on hold' : c.htlcUsable ?? c.state === 'NORMAL' ? 'active' : c.state === 'SPLICING' ? 'splicing' : c.state === 'AWAITING_REESTABLISH' ? 'reconnecting' : 'confirming'}
 									</Badge>
 									<span className="wallet-meta">capacity {fmtSats(c.capacitySats)}</span>
 								</div>
@@ -308,6 +313,7 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 								<div className="wallet-meta" style={{ marginTop: 4 }}>
 									{fmtSats(c.localBalanceSats)} yours / {fmtSats(c.remoteBalanceSats)} theirs
 								</div>
+								{isHeldChannel(c) && <div className="wallet-meta">{heldReason(c, HELD_EXIT)}</div>}
 								{(c.htlcUsable ?? c.state === 'NORMAL') && (
 									<div style={{ marginTop: 10 }}>
 										<Button className="sm" onClick={() => setClosing(c)}>
@@ -357,7 +363,7 @@ export default function LfbwOverviewTab({ id, api, info, rec, tick, bump, config
 				<Modal title="Move funds to the new primary" onClose={() => setConfirmMoveHome(false)}>
 					<p className="wallet-meta">
 						This cooperatively closes your channel with the previous primary, which pays an on-chain
-						fee. The balance ({fmtSats(status.previousChannels.reduce((s, c) => s + (c.localBalanceSats || 0), 0))})
+						fee. The balance ({fmtSats(status.previousChannels.filter((c) => !isHeldChannel(c)).reduce((s, c) => s + (c.localBalanceSats || 0), 0))})
 						returns to this wallet on-chain and moves into your channel with the new primary by itself
 						once the close confirms.
 					</p>

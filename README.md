@@ -51,7 +51,7 @@ Hover or tap the **?** beside a setting in the dashboard for what it does.
 - **Receive** by picking an asset you hold, or looking one up by its ID, and sharing the address as text or a QR. The row follows the payment from the chain to a verified proof by itself.
 - **Send** by pasting an asset address: the asset, the amount, where the proof goes and the exact fee are shown first, and nothing is broadcast until you confirm. **Burn** an amount for good from the asset's page.
 - **On mainnet, testnet and regtest**, for Lightning and on-chain only wallets, interoperable with Lightning Labs' `tapd`.
-- **Over Lightning**, on an engine that can carry asset channels: open a channel that holds an asset with another wallet of this app, make an invoice for an amount of the asset, pay an invoice with it, and close together or alone. Beignet 0.43.0, the engine this app bundles, is the first that can. On an older engine this stays hidden.
+- **Over Lightning**, on an engine that can carry asset channels: open a channel that holds an asset with another wallet of this app, make an invoice for an amount of the asset, pay an invoice with it, and close together or alone. Beignet 0.43.0 is the first that can. On an older engine this stays hidden.
 - **Know the limits first**: a recovery phrase alone does not restore assets (the box backup does), there is no fee bumping for asset transactions yet, and none of it has had an independent security review. No backup brings an asset channel back, and a wallet with one has to come online regularly and keep some confirmed bitcoin on-chain for fees. See [docs/ASSETS.md](docs/ASSETS.md).
 
 ### Channels and peers
@@ -195,7 +195,7 @@ docker buildx build \
 
 CI builds and pushes multi-arch images to GHCR on any `v*` tag. The engine version it bundles is pinned as `BEIGNET_VERSION` in `.github/workflows/build-image.yml`.
 
-The image also installs the two ts-tap tarballs in `vendor/` beside the engine, after checking them against `vendor/SHA256SUMS`, and fails the build if that leaves two copies of the engine or an engine outside the range the adapter was built for. Bumping `BEIGNET_VERSION` past that range therefore needs a ts-tap build for the new engine first: `scripts/vendor-ts-tap.sh <ts-tap checkout> <commit>` rebuilds both tarballs from one commit and rewrites the checksums and `vendor/ts-tap.lock.json`. See [docs/ASSETS.md](docs/ASSETS.md#for-operators-and-developers).
+The image also installs the two ts-tap tarballs in `vendor/` beside the engine, after checking them against `vendor/SHA256SUMS`, and fails the build if that leaves two copies of the engine, of ts-tap or of a package whose objects they hand each other, or an engine outside the range the adapter was built for. Bumping `BEIGNET_VERSION` past that range therefore needs a ts-tap build for the new engine first: `scripts/vendor-ts-tap.sh <ts-tap checkout> <commit>` rebuilds both tarballs from one commit and rewrites the checksums and `vendor/ts-tap.lock.json`. See [docs/ASSETS.md](docs/ASSETS.md#for-operators-and-developers).
 
 ## Releasing
 

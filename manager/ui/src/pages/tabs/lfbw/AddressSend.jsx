@@ -16,7 +16,8 @@ import {
 	persistFallback,
 	sendDirectFunding
 } from '../../../lib/direct-funding.js';
-import { homeChannel } from '../../../lib/lfbw.js';
+import { isHeldChannel } from '../../../lib/held-channel.js';
+import { homeChannel, primaryChannels } from '../../../lib/lfbw.js';
 import { LiveFundingSteps } from '../../../components/FundingSteps.jsx';
 import { manager, walletApi } from '../../../api.js';
 
@@ -341,6 +342,8 @@ export default function AddressSend({ id, api, rec, channels, bump, state, patch
 						: quoteError
 						? `Could not price the transaction: ${quoteError}`
 						: 'Pricing…'
+					: primaryChannels(channels, rec?.lfbw?.primaryPubkey).some(isHeldChannel)
+					? 'Nothing to send from: your Lightning balance lives in the channel with your primary node, and it is on hold.'
 					: 'Nothing to send from yet: your Lightning balance lives in the channel with your primary node, and there is none open.'}
 			</div>
 			{others.length > 0 && (

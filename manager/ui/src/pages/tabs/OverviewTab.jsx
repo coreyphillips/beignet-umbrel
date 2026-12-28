@@ -23,6 +23,7 @@ import { useAssetBalances } from '../../hooks/useAssets.js';
 import { assetsShown } from '../../lib/wallet-assets.js';
 import { assetChannelBitcoin } from '../../lib/asset-lightning.js';
 import { fmtSats, pct } from '../../lib/format.js';
+import { heldNote, heldSats } from '../../lib/held-channel.js';
 import { bitcoinChannels, isClosedChannel } from '../../lib/channels.js';
 import { describeRecovery } from '../../lib/recovery.js';
 
@@ -137,10 +138,12 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 	// A tile has room for the figure only, so that it comes home when the
 	// channel closes is said in the help.
 	const channelBitcoin = assetChannelBitcoin(bal);
-	const lightningSub = channelBitcoin ? (
+	const held = heldSats(bal);
+	const lightningSub = channelBitcoin || held > 0 ? (
 		<>
 			{splicing > 0 && <span className="sub-line">+ {fmtSats(splicing)} splicing</span>}
-			{channelBitcoin.map((line, i) => (
+			{held > 0 && <span className="sub-line">+ {fmtSats(held)} on hold</span>}
+			{channelBitcoin?.map((line, i) => (
 				<span
 					key={line.kind}
 					className="sub-line"
@@ -211,6 +214,11 @@ export default function OverviewTab({ id, api, info, health, recovery, rec, tick
 				<div className="info-note" style={{ marginBottom: 14 }}>
 					A splice is confirming: {fmtSats(splicing)} rejoin your Lightning
 					balance when it locks. Payments keep working in the meantime.
+				</div>
+			)}
+			{held > 0 && (
+				<div className="error-note" style={{ marginBottom: 14 }} data-testid="overview-held">
+					{heldNote(held)} The Channels tab says why, and what you can do.
 				</div>
 			)}
 			<WalletHero

@@ -491,6 +491,8 @@ thead + tbody .day-row:first-child th {
 .channel-local { grid-area: local; }
 .channel-capacity { grid-area: capacity; }
 .channel-remote { grid-area: remote; text-align: right; }
+/* Under the whole row, in either layout: why the engine holds the channel. */
+.channel-held { grid-column: 1 / -1; margin-top: 12px; font-size: 13.5px; }
 
 .channel-peer .peer-id {
 	display: flex;
