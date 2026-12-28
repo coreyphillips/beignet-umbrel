@@ -707,8 +707,14 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 			else {
 				for (const p of parcel.proofs || []) {
 					const l = p.locator || {};
-					const file = p.file ? unhex(p.file) : l.anchorOutPoint ? await host.tap.stores.proofs.getProofFile(l.assetId, l.scriptKey, l.anchorOutPoint) : null;
-					if (file && lib.oldProof(file)) old = true;
+					try {
+						const file = p.file ? unhex(p.file) : l.anchorOutPoint ? await host.tap.stores.proofs.getProofFile(l.assetId, l.scriptKey, l.anchorOutPoint) : null;
+						if (file && lib.oldProof(file)) old = true;
+					} catch (err) {
+						// One that cannot be read says nothing of its format.
+						if (isFenced(err)) throw err;
+						say('debug', `assets: a proof of the transfer ${parcel.id} could not be read: ${plainMessage(err)}`);
+					}
 				}
 			}
 			mem.formats.set(parcel.id, old);
@@ -887,24 +893,27 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		const since = formats.sinceOf(host);
 		const from = (rows.get('formats') || {}).lookedAt || 0;
 		const at = now();
+		// A row that cannot be looked at keeps neither the others nor the pass
+		// from going on: this only adds a sentence to what is over.
+		const quietly = async (id, look) => {
+			try {
+				await lock.run(look);
+			} catch (err) {
+				if (isFenced(err)) throw err;
+				say('debug', `assets: the finished ${id} could not be looked at: ${plainMessage(err)}`);
+			}
+		};
 		if (since !== null) {
 			const refused = (await host.tap.stores.assets.listAssets()).filter(views.isRefused);
 			for (const { id } of host.listRows()) {
 				if (mem.stopped) return;
-				await lock.run(async () => {
+				await quietly(id, async () => {
 					const row = host.getRow(id);
 					if (!row || row.notice || row.state !== 'complete' || !formats.appliesAt(host, row.blockHeight)) return;
 					if ((row.at.completed || row.at.created || 0) < from) return;
 					const next = clone(row);
 					if (row.kind === 'send' || row.kind === 'burn') {
-						let parcel = null;
-						try {
-							parcel = await host.tap.freighter.getParcel(row.ref);
-						} catch (err) {
-							if (isFenced(err)) throw err;
-							return;
-						}
-						await noteFormat(next, parcel);
+						await noteFormat(next, await host.tap.freighter.getParcel(row.ref));
 					} else if (row.kind === 'receive') {
 						const mine = new Set((row.assets || []).map((a) => a.assetId));
 						if (row.txid && refused.some((r) => mine.has(r.assetId) && String(r.anchorOutPoint).startsWith(`${row.txid}:`))) next.notice = formats.receivedOld(since);

@@ -203,6 +203,25 @@ test('a finished send, burn and receive of the earlier version say on their rows
 	assert.equal(up.events.filter(([name, data]) => name === 'transfer' && data.row.id === sent.id && data.row.notice).length, 1);
 });
 
+test('a proof that cannot be read keeps no wallet from starting: its row says nothing, and the next one is looked at', async () => {
+	const { h, asset } = await earlier();
+	const unread = await send(h, asset, '100');
+	await h.confirm(unread.txid, SINCE);
+	const sent = await send(h, asset, '100');
+	await h.confirm(sent.txid, SINCE + 1);
+	const parcel = await h.tap.freighter.getParcel(unread.id.replace('send-', ''));
+	parcel.proofs = [{ locator: { assetId: asset.assetId, scriptKey: '02'.repeat(33), anchorOutPoint: `${unread.txid}:0` } }];
+	h.tap.stores.proofs.getProofFile = async () => {
+		throw new Error('the proof is damaged');
+	};
+	const up = await update(h);
+	assert.deepEqual([(await up.get('/status')).phase, (await rowOf(up, unread.id)).notice, (await rowOf(up, sent.id)).notice.code], ['ready', undefined, 'OLD_FORMAT']);
+	// The loop does its work all the same.
+	const { row } = await up.call('POST /mint', { seedlings: [{ ...COIN, name: 'other' }], feeRate: 2 }, 'mint-other');
+	await up.confirm(row.txid, SINCE + 5);
+	assert.equal((await rowOf(up, row.id)).state, 'complete');
+});
+
 test('a send no wallet accepts whose proof the server never takes is on its way nowhere: not in the balance, and not in the count of what is happening', async () => {
 	const { h, asset } = await earlier();
 	h.tap.opts.courierDown = true;
