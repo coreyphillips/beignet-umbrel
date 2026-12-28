@@ -319,7 +319,8 @@ function assetViews({ records, registry, groups = new Map(), rows = [], channels
 				// with one issuance, so it is what is held of the largest one.
 				channelable: (largest < onchain ? largest : onchain).toString(),
 				pendingIn: sumRows(rows, entry.key, ['receive'], ['confirming', 'proofs']).toString(),
-				pendingOut: sumRows(rows, entry.key, ['send'], ['pending', 'broadcast', 'confirming', 'proofs']).toString(),
+				// What was sent in a proof format no wallet accepts arrives nowhere.
+				pendingOut: sumRows(rows.filter((r) => (r.notice || {}).code !== 'OLD_FORMAT'), entry.key, ['send'], ['pending', 'broadcast', 'confirming', 'proofs']).toString(),
 				channelLocal: ln.local.toString(),
 				lightningSendable: ln.sendable.toString(),
 				lightningReceivable: ln.receivable.toString()

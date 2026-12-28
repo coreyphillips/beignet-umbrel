@@ -14,9 +14,10 @@ import { assetsBackend, mountAssets } from '../../../../test/assets-backend.mjs'
 import { click, render, settle, type } from '../../../../test/render.mjs';
 import { ToastProvider } from '../../../components/Toast.jsx';
 import { oldChannel, oldCloseWords, lightningRefusal, waitsNote } from '../../../lib/asset-lightning.js';
-import { canRebroadcast, headline, statusOf, stepsOf, stuckNote } from '../../../lib/asset-progress.js';
+import { canRebroadcast, headline, isPending, statusOf, stepsOf, stuckNote } from '../../../lib/asset-progress.js';
 import { assetWarnings, describeAssetEvent, movableOf, refusedNote, sendRefusal } from '../../../lib/assets.js';
 import AssetChannelsCard from './lightning/AssetChannelsCard.jsx';
+import { inProgress } from './HoldingsView.jsx';
 
 test.beforeEach(() => sessionStorage.clear());
 
@@ -313,6 +314,10 @@ test('a transfer that confirmed after the block reads as accepted by nobody, sen
 	assert.equal(headline(sent), 'Sent 2,500.00 BUSD: no wallet accepts it');
 	assert.deepEqual(statusOf(sent), { text: 'not accepted', tone: 'red' });
 	assert.equal(step(sent).detail, 'The proof is in the older format, which no wallet accepts.');
+	// Nothing is left to wait for: it is in sight for a day, and then history.
+	const day = 24 * 60 * 60 * 1000;
+	assert.equal(isPending(sent), false);
+	assert.deepEqual([1, 2].map((days) => inProgress([sent], sent.at.created + days * day - 1).length), [1, 0]);
 	const done = row({ state: 'complete', notice });
 	assert.equal(stepsOf(done).at(-1).detail, 'It is over. The recipient cannot use what it sent.');
 	const received = row({ kind: 'receive', state: 'complete', notice });

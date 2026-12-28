@@ -25,9 +25,12 @@ export function confirmationsNeeded(row, network) {
 
 const TERMINAL = new Set(['complete', 'failed', 'cancelled']);
 
-/** Still going: worth polling for, and worth a line under "In progress". */
+/**
+ * Still going: worth polling for, and worth a line under "In progress". Not
+ * a transfer that no wallet accepts, whose proof no server takes either.
+ */
 export function isPending(row) {
-	return !!row && !TERMINAL.has(row.state) && !row.failed && !handedOver(row);
+	return !!row && !TERMINAL.has(row.state) && !row.failed && !handedOver(row) && !notAccepted(row);
 }
 
 /**

@@ -203,6 +203,20 @@ test('a finished send, burn and receive of the earlier version say on their rows
 	assert.equal(up.events.filter(([name, data]) => name === 'transfer' && data.row.id === sent.id && data.row.notice).length, 1);
 });
 
+test('a send no wallet accepts whose proof the server never takes is on its way nowhere: not in the balance, and not in the count of what is happening', async () => {
+	const { h, asset } = await earlier();
+	h.tap.opts.courierDown = true;
+	const sent = await send(h, asset, '100');
+	await h.confirm(sent.txid, SINCE);
+	assert.equal((await rowOf(h, sent.id)).state, 'proofs');
+	assert.equal((await assetOf(h, asset.key)).balance.pendingOut, '100');
+	const up = await update(h);
+	const row = await rowOf(up, sent.id);
+	assert.deepEqual([row.state, row.notice.code], ['proofs', 'OLD_FORMAT']);
+	assert.equal((await assetOf(up, asset.key)).balance.pendingOut, '0');
+	assert.equal((await up.get('/status')).pending.sends, 0);
+});
+
 test('no backup fails for units nobody accepts: it is written, and restored over the wallet it was made from before they were marked', async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-format-'));
 	const file = path.join(dir, 'backup.json');
