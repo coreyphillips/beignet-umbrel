@@ -86,7 +86,7 @@ async function burn(h, asset, amount = '100') {
 	return (await h.call('POST /burn/commit', { previewId: preview.previewId, confirmAmount: amount }, `commit-${serial}`)).row;
 }
 
-/* ------------------------------------------------ units nobody accepts (R2) */
+/* ----------------------------------------------------- units nobody accepts */
 
 test('units an earlier version moved in the older format after the block are in no balance and no form, their output stays protected, and the rest works', async () => {
 	const { h, asset } = await earlier();
@@ -304,7 +304,7 @@ test('a payment whose sender is not updated is not credited: the row says why, t
 	assert.deepEqual([err.extensionCode, err.message], ['OLD_FORMAT', text]);
 });
 
-/* ------------------------------------------ a transfer that is not out (R5) */
+/* ----------------------------------------------- a transfer that is not out */
 
 const NOT_YET =
 	'This was prepared before the update, in the older proof format, which the network no longer takes. The wallet does not send it. If it is not on the chain after about an hour, its units are free again and you can send them again.';
@@ -516,7 +516,7 @@ test('a backup made while such a send waits counts the blocks anew where it is r
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/* ------------------------------------ a channel from before the update (R3) */
+/* ----------------------------------------- a channel from before the update */
 
 /** A channel of 600 coin opened by the earlier version, `remote` of them on the peer's side, and the update. */
 async function oldChannel({ remote = 200n, height = 105, ...fields } = {}) {
@@ -864,7 +864,7 @@ test('an open this wallet began in the older format and that is in no block is t
 	assert.equal((await (await update(soon.h)).get('/channels')).channels[0].oldFormat, undefined);
 });
 
-/* ------------------------------------------------------- a new channel (R4) */
+/* ------------------------------------------------------------ a new channel */
 
 test('a new channel is refused before anything moves with a peer that is not updated, and with one it cannot have a channel with yet', async () => {
 	const { h, asset } = await earlier();
