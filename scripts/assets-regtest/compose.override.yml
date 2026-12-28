@@ -30,3 +30,7 @@ services:
       - --universe.no-default-federation
       - --proofactivationheight=1
       - --splittreeactivationheight=${ASSETS_SPLIT_TREE_HEIGHT:-1}
+    environment:
+      # From v0.9 on tapd checks the certificate of a proof server. Here that
+      # server is this tapd itself, with a certificate it signed itself.
+      SSL_CERT_FILE: /root/.tapd/tls.cert

@@ -49,7 +49,7 @@ here as it would be there.
 | Before `stack.sh up` | Default | Meaning |
 | --- | --- | --- |
 | `ASSETS_SPLIT_TREE_HEIGHT` | `1` | The block from which only the current proof format is taken, by tapd and by the wallets. `0` for never: both keep the older one |
-| `ASSETS_TAPD_IMAGE` | `lightninglabs/taproot-assets:v0.8.9`, by digest | Another released tapd, v0.8.9 or later: an earlier one does not know the second flag |
+| `ASSETS_TAPD_IMAGE` | `lightninglabs/taproot-assets:v0.8.9`, by digest | Another released tapd, v0.8.9 or later: an earlier one does not know the second flag. `lightninglabs/taproot-assets:v0.9.2` was run too |
 
 `stack.sh down` stops this project's containers and keeps the chain;
 `stack.sh wipe` deletes it.
