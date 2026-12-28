@@ -222,6 +222,19 @@ test('a proof that cannot be read keeps no wallet from starting: its row says no
 	assert.equal((await rowOf(up, row.id)).state, 'complete');
 });
 
+test('what is noted of the earlier version\'s finished rows keeps no wallet from starting when it cannot be written', async () => {
+	const { h, asset } = await earlier();
+	const sent = await send(h, asset, '100');
+	await h.confirm(sent.txid, SINCE);
+	const set = h.storage.set;
+	h.storage.set = function (key, value) {
+		if (key === 'h/formats') throw new Error('the disk is full');
+		return set.call(this, key, value);
+	};
+	const up = await update(h);
+	assert.deepEqual([(await up.get('/status')).phase, (await rowOf(up, sent.id)).notice.code], ['ready', 'OLD_FORMAT']);
+});
+
 test('a send no wallet accepts whose proof the server never takes is on its way nowhere: not in the balance, and not in the count of what is happening', async () => {
 	const { h, asset } = await earlier();
 	h.tap.opts.courierDown = true;

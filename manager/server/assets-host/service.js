@@ -1359,7 +1359,14 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		await lock.run(() => host.expirePreview());
 		if (!mem.guarded) await guard();
 		if (mem.guarded) {
-			await noteFinishedFormats();
+			// One that fails is said and made again at the next pass: the
+			// transfers and the channels do not wait for it.
+			try {
+				await noteFinishedFormats();
+			} catch (err) {
+				if (isFenced(err)) throw err;
+				say('warn', `assets: finished transfers could not be looked at for the older proof format: ${plainMessage(err)}`);
+			}
 			const marks = host.markers();
 			for (const b of await host.tap.stores.batches.listBatches()) {
 				if (mem.stopped) return;
