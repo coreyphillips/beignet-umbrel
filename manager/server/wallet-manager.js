@@ -1885,19 +1885,21 @@ class WalletManager {
 	}
 
 	/**
-	 * Clear a single-instance lock left behind by a daemon hard-killed in a
-	 * PREVIOUS container. The engine's lock records {pid, hostname} but its
-	 * liveness check probes the pid in the CURRENT pid namespace, so after a
-	 * container recreate (every app update) the old pid can belong to some
-	 * unrelated process and the daemon refuses to start forever with
-	 * START_FAILED. The manager is the only thing that spawns daemons in
-	 * this container, and it only calls this with no child running for the
-	 * wallet, so a lock naming another hostname cannot have a live holder
-	 * here and is safe to remove. A same-hostname lock is left alone: the
-	 * engine's own pid check is valid inside one container, and reclaiming
-	 * or refusing it is the daemon's call to make.
+	 * Clear a single-instance lock left behind by a daemon hard-killed before
+	 * this manager started. The engine's lock records {pid, hostname} but its
+	 * liveness check probes the pid in the CURRENT pid namespace, so once the
+	 * container is recreated (every app update) or started again, the old pid
+	 * can belong to some unrelated process and the daemon refuses to start
+	 * forever with START_FAILED. The manager is the only thing that spawns
+	 * daemons in this container, and it only calls this with no child running
+	 * for the wallet, so a lock naming another hostname cannot have a live
+	 * holder here and is safe to remove. A container that is started again
+	 * keeps its hostname and hands out nearly the same pids, so there the lock
+	 * goes only when its pid belongs to what never held it. Any other is the
+	 * engine's to judge: an orphaned daemon of this wallet holds its lock
+	 * rightly.
 	 */
-	_clearStaleInstanceLock(rec, p) {
+	_clearStaleInstanceLock(rec, p, procDir = '/proc') {
 		const lockPath = path.join(p.data, `${rec.network}.lock`);
 		let holder;
 		try {
@@ -1905,19 +1907,33 @@ class WalletManager {
 		} catch (_) {
 			return; // no lock, or unreadable (the engine reclaims corrupt locks)
 		}
-		if (!holder || holder.hostname === os.hostname()) return;
+		if (!holder) return;
+		const sameHost = holder.hostname === os.hostname();
+		if (sameHost && !this._pidIsOfAnother(rec.id, holder.pid, procDir)) return;
 		try {
 			fs.unlinkSync(lockPath);
 			this._log(
 				rec.id,
-				`cleared stale instance lock left by pid ${holder.pid} on ` +
-					`${holder.hostname}; this container is ${os.hostname()}`
+				`cleared stale instance lock left by pid ${holder.pid} on ${holder.hostname}; ` +
+					(sameHost ? 'that pid now belongs to something else' : `this container is ${os.hostname()}`)
 			);
 		} catch (err) {
 			this._log(
 				rec.id,
 				`stale instance lock could not be cleared: ${err.message}`
 			);
+		}
+	}
+
+	/** Whether a pid is that of a thread, of this manager or of another wallet's daemon. */
+	_pidIsOfAnother(id, pid, procDir) {
+		if (pid === process.pid) return true;
+		for (const [other, { proc }] of this.runtime) if (other !== id && proc?.pid === pid) return true;
+		try {
+			const status = fs.readFileSync(path.join(procDir, String(pid), 'status'), 'utf8');
+			return Number(/^Tgid:\s*(\d+)$/m.exec(status)[1]) !== pid;
+		} catch (_) {
+			return false;
 		}
 	}
 
