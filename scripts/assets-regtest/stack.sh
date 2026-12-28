@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # The regtest chain the assets scenarios run on: ts-tap's own Docker stack
-# (bitcoind, electrs, lnd and a tapd built from its pinned commit), started
-# under a project name and ports of its own so it runs beside anything else.
+# (bitcoind, electrs and lnd, with tapd as published), started under a project
+# name and ports of its own so it runs beside anything else.
 #
 #   scripts/assets-regtest/stack.sh up        start it, fund lnd, write env.sh
 #   scripts/assets-regtest/stack.sh upstream  start the upstream peer beside it
@@ -11,8 +11,11 @@
 #   scripts/assets-regtest/stack.sh wipe      stop it and delete its volumes
 #
 # TS_TAP_DIR names the ts-tap checkout whose docker/compose.yml is used
-# (default: ../ts-tap beside this repository). Only this project's
-# containers are ever started or stopped.
+# (default: ../ts-tap beside this repository). ASSETS_TAPD_IMAGE names another
+# tapd, v0.8.9 or later. ASSETS_SPLIT_TREE_HEIGHT is the block from which tapd
+# and the wallets apply the proof rules mainnet has from block 978,493 on
+# (default 1; 0 for a chain that never does). Only this project's containers
+# are ever started or stopped.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,6 +28,7 @@ export TAP_BITCOIND_PORT="${TAP_BITCOIND_PORT:-18543}"
 export TAP_ELECTRUM_PORT="${TAP_ELECTRUM_PORT:-60501}"
 export TAPD_REST_PORT="${TAPD_REST_PORT:-18189}"
 export TAPD_RPC_PORT="${TAPD_RPC_PORT:-10129}"
+export ASSETS_SPLIT_TREE_HEIGHT="${ASSETS_SPLIT_TREE_HEIGHT:-1}"
 STATE="${ASSETS_REGTEST_STATE:-$HERE/.state}"
 # compose.upstream.yml and compose.litd.yml add the two peers of
 # 25-ln-upstream.mjs, which only `upstream` and `litd` start; naming them
@@ -54,11 +58,16 @@ up)
 		if "${compose[@]}" exec -T lnd lncli --network=regtest getinfo 2>/dev/null | grep -q '"synced_to_chain": *true'; then break; fi
 		sleep 1
 	done
-	if docker image inspect "${ASSETS_TAPD_IMAGE:-ts-tap-regtest-tapd:latest}" >/dev/null 2>&1; then
-		"${compose[@]}" up -d --no-build --wait tapd
-	else
-		"${compose[@]}" up -d --build --wait tapd
-	fi
+	# lnd says that it is synced a little before the notifier takes calls, so
+	# one that ended at its start is started again.
+	for try in 1 2 3; do
+		if "${compose[@]}" up -d --no-build --wait tapd; then break; fi
+		if [ "$try" = 3 ]; then
+			"${compose[@]}" logs --tail 20 tapd >&2
+			exit 1
+		fi
+		sleep 5
+	done
 	# A tapd universe takes proofs from nobody until it is told to. The app
 	# publishes each issuance it creates and delivers each transfer proof
 	# there, as it does to a public universe on the other networks.
@@ -80,6 +89,8 @@ export DEFAULT_ELECTRUM_TLS=false
 export ASSETS_REGTEST_UNIVERSE_COURIER=universerpc://tapd:10029
 export ASSETS_REGTEST_UNIVERSE_REST=https://localhost:$TAPD_REST_PORT
 export ASSETS_REGTEST_UNIVERSE_CA=$STATE/tapd.cert
+export ASSETS_SPLIT_TREE_HEIGHT=$ASSETS_SPLIT_TREE_HEIGHT
+export BEIGNET_ASSETS_SPLIT_TREE_HEIGHT=$([ "$ASSETS_SPLIT_TREE_HEIGHT" = 0 ] || echo "$ASSETS_SPLIT_TREE_HEIGHT")
 ENV
 	echo "stack up: electrs 127.0.0.1:$TAP_ELECTRUM_PORT, tapd REST https://localhost:$TAPD_REST_PORT"
 	echo "source $STATE/env.sh"
