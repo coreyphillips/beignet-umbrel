@@ -112,6 +112,31 @@ test('the installed library is the version this host was written for', { skip },
 	assert.deepEqual([lib.AddressVersion.V1, lib.AddressVersion.V2], [1, 2]);
 });
 
+test('the installed library knows from which block each chain takes only the current proof format, and names what it refuses for that', { skip }, () => {
+	const { tap } = loadLibrary(MODULES);
+	const lib = createLib(tap);
+	// The blocks tapd 0.8.9 has for the same chains.
+	assert.deepEqual(['mainnet', 'testnet3', 'testnet4', 'regtest'].map(lib.formatHeight), [978493, 5360000, 164500, null]);
+	assert.equal(lib.isOldFormat(new tap.TapError('ERR_VM_SPLIT_TREE_V1_REQUIRED', 'x')), true);
+	for (const code of ['ERR_VM_INVALID_SPLIT_COMMITMENT_PROOF', 'ERR_PROOF_INVALID_TX_MERKLE_PROOF']) assert.equal(lib.isOldFormat(new tap.TapError(code, 'x')), false, code);
+	// What cannot be read says nothing about its format.
+	assert.equal(lib.oldPackets(['00']), false);
+	assert.equal(lib.oldProof(Buffer.from('00', 'hex')), false);
+	// Both ways to ask are there: neither may come to nothing by being gone.
+	for (const [where, name] of [[tap.tapsend, 'validateSplitRootLocators'], [tap.tappsbt, 'decodePacket'], [tap.vm, 'splitTreeVersions'], [tap.vm, 'verifySplitCommitmentProof'], [tap.proof, 'decodeFile'], [tap.proof, 'fileLastProof'], [tap.proof, 'proofRefusal']]) {
+		assert.equal(typeof where[name], 'function', name);
+	}
+	// A wallet on a public chain makes the current format by itself; a regtest one from the block it was given.
+	const made = (network, env = {}) => {
+		const cfg = parseConfig(network, { BEIGNET_ASSETS_MODULES: MODULES, ...env });
+		let options = null;
+		buildAdapter({ tap, bridge: { createBeignetAdapter: (_, o) => (options = o) }, wallet: {}, storage: memoryStorage().storage, cfg: { ...cfg, tapNetwork: cfg.tapNetwork || 'testnet4' }, lock: null, courierFor: null, proofPublisher: null });
+		return tap.proof.splitTreeToMake(options.splitTreeActivationHeight ?? tap.proof.networkSplitTreeActivationHeight(options.tapNetwork));
+	};
+	const { V0, V1 } = tap.mssmt.BranchVersion;
+	assert.deepEqual([made('mainnet'), made('testnet'), made('regtest'), made('regtest', { BEIGNET_ASSETS_SPLIT_TREE_HEIGHT: '120' })], [V1, V1, V0, V1]);
+});
+
 test('the library\'s own errors come out in the dashboard\'s codes', { skip }, () => {
 	const lib = createLib(loadLibrary(MODULES).tap);
 	for (const text of ['not an address', 'taprt1qqqsqq', 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4']) {
