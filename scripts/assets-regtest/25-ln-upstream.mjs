@@ -15,6 +15,12 @@
 //
 // Start the peer first: scripts/assets-regtest/stack.sh upstream.
 //
+// That is for a stack with ASSETS_SPLIT_TREE_HEIGHT=0, where proofs keep the
+// older format. With a height set, which is the stack's default and what
+// mainnet has, a channel with such a peer is not supported, whatever its
+// version: the scenario then checks that an open is refused with the reason,
+// before anything moves, and ends there.
+//
 // ASSETS_UPSTREAM_PEER=litd runs it against Lightning Terminal v0.17.11 as
 // published instead (stack.sh litd): lnd v0.21.8-beta and tapd from
 // taproot-assets v0.8.8 in one process. It checks macaroons, so each call is
@@ -25,8 +31,8 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PROJECT, api, x, post, idem, check, done, waitFor, mine, sendTo, sleep, newWallet, mintAndConfirm, balances } from './lib.mjs';
-import { channelOf, split, total, handToTapd, noteBitcoin, restart, channelOver, liveChannels } from './ln-lib.mjs';
+import { PROJECT, api, x, post, idem, check, done, waitFor, mempool, mine, refusal, sendTo, sleep, newWallet, mintAndConfirm, balances } from './lib.mjs';
+import { bitcoinOf, channelOf, split, total, handToTapd, noteBitcoin, restart, channelOver, liveChannels } from './ln-lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The records an asset HTLC carries for its first hop come from the library
@@ -109,6 +115,16 @@ async function conserved(what) {
 	const ch = peerChannel(walletNodeId);
 	const peer = peerUnits(assetId) + peerChannelUnits(ch).local;
 	check(`${what}: the wallet and the peer hold all that was minted between them`, wallet + peer + handed === MINTED, `wallet ${wallet} + peer ${peer} + handed to tapd ${handed}`);
+}
+
+if (process.env.BEIGNET_ASSETS_SPLIT_TREE_HEIGHT) {
+	const held = async () => JSON.stringify([await bitcoinOf(A.id), await split(A.id, key), mempool().length]);
+	const before = await held();
+	const no = await refusal(() => post(A.id, '/channels/open', { peer: { pubkey: peerPubkey, host: PEER_HOST, port: PEER_PORT }, key, amount: '40000', feeRate: 2 }, idem()));
+	check('with the current proof format an open with the peer is refused, with the reason', !!no && ['PEER_OUTDATED', 'PEER_NOT_SUPPORTED'].includes(no.code) && /Nothing was opened and nothing was spent\./.test(no.message), no ? `${no.code}: ${no.message}` : 'accepted');
+	await sleep(5000);
+	check('nothing moved, and neither side lists a channel', (await held()) === before && ((await x(A.id, '/channels')).channels || []).length === 0 && !peerChannel(walletNodeId), await held());
+	done({ wallet: A.id, asset: assetId, peer: peerPubkey });
 }
 
 // The peer checks what a channel is funded with against its universe: it

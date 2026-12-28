@@ -9,9 +9,9 @@ failed.
 
 ## The chain
 
-`stack.sh` starts ts-tap's own Docker stack (bitcoind, electrs, lnd, and a
-tapd built from the commit ts-tap pins) under a project name and ports of its
-own, so it runs beside any other stack on the machine:
+`stack.sh` starts ts-tap's own Docker stack (bitcoind, electrs and lnd), with
+Lightning Labs' released tapd v0.8.9 in it, under a project name and ports of
+its own, so it runs beside any other stack on the machine:
 
 ```sh
 TS_TAP_DIR=/path/to/ts-tap scripts/assets-regtest/stack.sh up
@@ -36,17 +36,23 @@ assets host has no proof server and says so.
 and transfer proofs). A stock tapd refuses them, and a mint here would then
 finish with its proof unpublished and the wallet saying so.
 
-The stack's tapd also runs with `--proofactivationheight=1`
-(`compose.override.yml`). A stock regtest tapd keeps the proof rules of
-before v0.8.5 for ever; with the flag it applies today's from the first
-block, the ones mainnet, testnet3 and testnet4 are past the activation height
-for. So what tapd accepts here is what those networks' rules accept, and a
-proof made the old way would be refused here as it would be there.
+The stack's tapd also runs with `--proofactivationheight=1` and
+`--splittreeactivationheight=1` (`compose.override.yml`). A stock regtest tapd
+keeps the proof rules of before v0.8.5, and the proof format of before
+v0.8.9, for ever; with the flags it applies today's from the first block, the
+ones mainnet, testnet3 and testnet4 have a block for. `env.sh` gives the
+manager the same height (`BEIGNET_ASSETS_SPLIT_TREE_HEIGHT`), so the wallets
+make and take the format tapd asks for. So what tapd accepts here is what
+those networks' rules accept, and a proof made the old way would be refused
+here as it would be there.
 
-tapd takes several minutes to build the first time. `stack.sh` reuses the
-image ts-tap's own `npm run regtest` builds (`ts-tap-regtest-tapd:latest`)
-when it is there. `stack.sh down` stops this project's containers and keeps
-the chain; `stack.sh wipe` deletes it.
+| Before `stack.sh up` | Default | Meaning |
+| --- | --- | --- |
+| `ASSETS_SPLIT_TREE_HEIGHT` | `1` | The block from which only the current proof format is taken, by tapd and by the wallets. `0` for never: both keep the older one |
+| `ASSETS_TAPD_IMAGE` | `lightninglabs/taproot-assets:v0.8.9`, by digest | Another released tapd, v0.8.9 or later: an earlier one does not know the second flag |
+
+`stack.sh down` stops this project's containers and keeps the chain;
+`stack.sh wipe` deletes it.
 
 ## The engine
 
@@ -132,7 +138,7 @@ node 21-ln-pay.mjs            # an invoice and its payment both ways, replay, th
 node 22-ln-close.mjs          # closed together: each side's share back on-chain
 node 23-ln-force-close.mjs    # closed alone with the peer stopped: the delay, the sweeps, the peer coming back
 node 24-ln-crash-restore.mjs  # daemons killed before an open has answered, as it answers and with a payment in flight, then the opener restored from an archive
-node 25-ln-upstream.mjs       # the same with a peer that runs Lightning Labs' daemons, and payments it prices to and from a node with no asset
+node 25-ln-upstream.mjs       # a peer that runs Lightning Labs' daemons: refused, or on a stack with ASSETS_SPLIT_TREE_HEIGHT=0 the same as above and payments it prices to and from a node with no asset
 ASSETS_UPSTREAM_PEER=litd node 25-ln-upstream.mjs   # the same against Lightning Terminal v0.17.11 (stack.sh litd)
 ```
 
@@ -170,7 +176,13 @@ minutes, covered by the host's unit tests with a clock), fee bumping (the
 library has none yet), and Tor (the stack has no Tor; the outbound rules are
 covered by `manager/server/outbound.test.js` and the host's tests).
 
-`25-ln-upstream.mjs` needs a peer that runs Lightning Labs' daemons: lnd
+`25-ln-upstream.mjs` has two forms. With the height set, which is the
+default, a channel with a peer that runs Lightning Labs' daemons is not
+supported: the scenario checks that an open is refused with the reason and
+that nothing moves, and ends. All that follows is the other form, on a stack
+started with `ASSETS_SPLIT_TREE_HEIGHT=0`.
+
+It needs a peer that runs Lightning Labs' daemons: lnd
 and tapd in one process (`tapd-integrated`), built by ts-tap's
 `docker/native-interop` from taproot-assets at the commit it pins, with no
 patch. ts-tap's `npm run regtest:lightning:upstream` builds the image
