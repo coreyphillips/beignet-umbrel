@@ -167,7 +167,11 @@ Until both sides are updated:
 - **The other side must not ask for the close before it is updated.** Its wallet gets no answer, and closes by force after about ten blocks.
 - **Do it soon.** A wallet also closes by force when the other side has been away for about two weeks.
 
-**Do not update while a close is under way.** If one is, update both sides right after each other and keep both running until it is done: a close that takes longer than about ten blocks is made by force. The app connects to the other side by itself, when it starts and then once a minute, as long as it knows its address. Where it cannot, the channel's card says so, and the Peers tab connects by hand.
+**Do not close an asset channel with an earlier version of the app, and do not let a close finish there.** From that block on, two sides that are not updated make the close in the older format, and the units of both are lost.
+
+- **If a close is under way and not finished**, update both sides right after each other, and keep both running until it is done. Two updated sides make it in the current format. One that is not finished after about ten blocks is made by force, which loses the units as well.
+- The app connects to the other side by itself for this, when it starts and then once a minute, as long as it knows its address. Where it cannot, the channel's card says so, and the Peers tab connects by hand.
+- If the closing transaction is already on the chain, nothing can be done about it any more, and the update changes nothing about it.
 
 Two rarer cases. A channel whose funding confirmed after the block in the older format has lost its units, however it closes. Its bitcoin is not lost: update the other side and close the channel together. And an open that is not in a block yet can still be taken back, with **Take the funding back** on its row.
 
@@ -267,11 +271,11 @@ What a row offers, by what it reads:
 
 | The row reads | What it means | What you can do |
 | --- | --- | --- |
+| any of what follows, with a note about the older proof format | An earlier version of the app opened it. It carries nothing any more | What the note says, and not what stands below. A close under way must not simply be waited for: [An asset channel from before the update](#an-asset-channel-from-before-the-update) |
 | opening | The funding transaction has not confirmed | Wait, or take the funding back |
 | open | It carries payments | Invoice, pay, close |
 | open, peer offline | The peer is not connected, so the channel carries nothing until it is back | Wait, or force close if the peer is gone for good |
 | failed | The wallet's node gave the channel up. It carries nothing | Force close. It can no longer be closed together with its peer |
-| any of these, with a note about the older proof format | An earlier version of the app opened it. It carries nothing any more | What the note says: [An asset channel from before the update](#an-asset-channel-from-before-the-update) |
 | closing | A close is under way | Wait |
 | closed, force closed | Over. The row stays for a while and then goes | Nothing |
 | not opened | An open that ended before anything left the wallet | Nothing. The open can be tried again |
@@ -409,7 +413,7 @@ With an asset channel, also:
 With any asset:
 
 14. **Do not go back to app 0.48.0 or earlier.** Those versions make the older proof format, so what they send on mainnet is lost, its change included. If a wallet has to go back all the same, first close its asset channels together and wait until the units are back on-chain, never while a close is under way, and then move no asset with the older app. What it does with what this version left: it does not read a channel that this version opened, so nothing answers that channel's peer meanwhile, and in a wallet that holds units this version moved its assets part does not start and says "The chain could not be reached". The wallet's bitcoin works. Neither loses anything by itself: with this version back, the units and the channel are there as they were.
-15. **Update before you move an asset, and see that whoever you deal with has too.** See [The proof format of today](#the-proof-format-of-today).
+15. **Update before you move an asset or close an asset channel, and see that whoever you deal with has too.** See [The proof format of today](#the-proof-format-of-today).
 
 ## Not covered
 
@@ -519,7 +523,7 @@ What an earlier version left in [the older proof format](#the-proof-format-of-to
 | --- | --- |
 | `GET /status`, `warnings` | `[{ code: 'UNITS_REFUSED', text }]` while the wallet holds units that no wallet accepts |
 | An asset in `GET /balances` | `refused: { amount, since }`, those units and the block, which are in no figure of `balance`; and `heldBack`, the part of `balance.onchain` that cannot be sent yet because it shares an output with them |
-| A channel | `oldFormat`: `update` (update the other side, then close together), `close` (all units on one side: close it together), `closing` (a close is under way and must be finished), `opening` (take the funding back), `lost` (funded after the block: its units are lost), `failed` and `forced` (a force close is left, or under way, and loses the units). `oldFormatSince` is the block, or `null`. `peerUnreachable: true` while the peer is needed and the wallet could not connect to it |
+| A channel | `oldFormat`: `update` (update the other side, then close together), `close` (all units on one side: close it together), `closing` (a close is under way: update the other side now, and keep both running until it is done), `opening` (take the funding back), `lost` (funded after the block: its units are lost), `failed` and `forced` (a force close is left, or under way, and loses the units). `oldFormatSince` is the block, or `null`. `peerUnreachable: true` while the peer is needed and the wallet could not connect to it |
 | A row of `GET /activity` | `failure` with the code `OLD_FORMAT` for a transfer that is not sent or a receipt that cannot be credited, `OVERTAKEN` for a transfer that never can confirm, because an earlier one that was given up did and used the same units or the same coin for its fee; `notice` with the code `OLD_FORMAT` for a transfer that confirmed and that no wallet accepts |
 
 Every refusal carries a `code` and a sentence that can be shown as it is. The codes a client of these routes meets:
