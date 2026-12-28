@@ -165,7 +165,7 @@ Until both sides are updated:
 
 - **A close together is refused**, in a sentence, and nothing changes.
 - **The other side must not ask for the close before it is updated.** Its wallet gets no answer, and closes by force after about ten blocks.
-- **Do it soon.** A wallet also closes by force when the other side has been away for about two weeks.
+- **Do it now.** If the other side has asked for the close already, its wallet closes by force after about ten blocks. A wallet also closes by force when the other side has been away for about two weeks.
 
 **Do not close an asset channel with an earlier version of the app, and do not let a close finish there.** From that block on, two sides that are not updated make the close in the older format, and the units of both are lost.
 

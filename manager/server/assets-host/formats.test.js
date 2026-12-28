@@ -514,7 +514,7 @@ test('a channel from before the update says so on its row and at the top, keeps 
 	const status = await h.get('/status');
 	assert.deepEqual(status.lightning.warnings[0], {
 		code: 'CHANNEL_OUTDATED',
-		text: 'An asset channel of this wallet was opened before the current proof format. Update the wallet on the other side too, then close the channel together. Do not force close it: the units of both sides would be lost.'
+		text: 'An asset channel of this wallet was opened before the current proof format. Update the wallet on the other side now, then close the channel together. Do not wait: if the other side has asked for the close, its wallet closes by force after about ten blocks, and the units of both sides are lost. Do not force close it either.'
 	});
 	assert.equal(status.lightning.usableChannels, 0);
 	const { balance } = await assetOf(h, asset.key);

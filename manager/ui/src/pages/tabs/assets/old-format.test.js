@@ -70,8 +70,8 @@ test('a channel from before the current proof format says what to do: update the
 		assert.equal(note.getAttribute('data-old'), 'update');
 		assert.equal(note.className.includes('error-note'), true);
 		assert.deepEqual([...note.querySelectorAll('p')].map(words), [
-			'This channel was opened before the current proof format, so nothing is sent or received over it any more. Update the wallet on the other side too, then close the channel together: each side gets its units back. Do it soon: after about two weeks without the other side, this wallet closes the channel by force.',
-			'Do not force close it: the units of both sides would be lost. The other side must not ask for the close before it is updated, because its wallet then closes by force after about ten blocks without an answer.'
+			'This channel was opened before the current proof format, so nothing is sent or received over it any more. Update the wallet on the other side now, then close the channel together: each side gets its units back. Do not wait: if the other side has asked for the close, its wallet closes by force after about ten blocks, and the units of both sides are lost.',
+			'Do not force close it: the units of both sides would be lost. The other side must not ask for the close before it is updated. A wallet also closes by force when the other side has been away for about two weeks.'
 		]);
 		// Nothing beside it that says the channel would carry payments again.
 		assert.equal(r.test('asset-channel-away'), null);
