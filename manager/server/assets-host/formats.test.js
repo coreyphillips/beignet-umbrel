@@ -783,6 +783,16 @@ test('a failed one says that only a force close is left, and what it costs', asy
 	assert.equal((await refused(h.call('POST /channels/close', { channelId: channel.channelId, force: true }))).message, `Nothing was done. ${failed}`);
 });
 
+test('the units of a failed one are in no balance, since the only close it has left loses them, unless they are all on one side', async () => {
+	const balanceOf = async (more) => {
+		const { h, asset, channel } = await oldChannel({ state: 'ERRORED', ...more });
+		const { balance } = await assetOf(h, asset.key);
+		return [channel.oldFormat, balance.total, balance.channelLocal];
+	};
+	assert.deepEqual(await balanceOf({}), ['failed', '400', '0']);
+	assert.deepEqual(await balanceOf({ remote: 0n }), [undefined, '1000', '600']);
+});
+
 test('one the earlier version opened after the block has lost its units and not its bitcoin: out of the balance, and said so', async () => {
 	const { h, asset, channel } = await oldChannel({ height: SINCE });
 	assert.deepEqual([channel.oldFormat, channel.oldFormatSince], ['lost', SINCE]);

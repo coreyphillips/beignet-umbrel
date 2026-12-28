@@ -111,8 +111,8 @@ const losesUnits = (old) => FORCE_LOSES.includes(old);
 const MET = Object.freeze(['FORCE_CLOSING', 'ERRORED', 'MISSING', ...OVER_WORDS]);
 const needsPeer = (c, word) => !!c.oldFormat && !!c.confirmed && c.state !== 'CLOSED' && !MET.includes(word);
 
-/** Whether the units of a channel in this state are in no balance: no wallet accepts them. */
-const isLost = (old) => old === 'lost' || old === 'forced';
+/** Whether the units of a channel in this state are in no balance: no wallet accepts them, or the only close it has left loses them. */
+const isLost = (old) => old === 'lost' || old === 'forced' || old === 'failed';
 
 /* --------------------------------------------------------------- sentences */
 
