@@ -22,7 +22,7 @@ services:
     # exact multi-arch index that version's build published, and proves it
     # exists: main must never name an image that has not been built (see
     # check-release).
-    image: ghcr.io/coreyphillips/beignet-app:0.49.0@sha256:30dc1dbf2813860264b58f4ed84381615e4c9aafe770721d862bfce31791bf85
+    image: ghcr.io/coreyphillips/beignet-app:0.50.0@sha256:6f77d7f37eef54ca4d4e23096c65eeb47affe97d328dbac5bd51c8a9f94d28b5
     restart: on-failure
     init: true
     stop_grace_period: 1m

@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.49.0"
+version: "0.50.0"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -33,7 +33,7 @@ gallery:
   - https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/gallery/5.png
 releaseNotes: >-
   Do not send assets or close an asset channel with app 0.48.0 or
-  earlier. Update to 0.49.0 first. For an existing asset channel, update
+  earlier. Update to 0.49.0 or later first. For an existing asset channel, update
   both sides first, then close it together, never by force.
 
 
@@ -41,7 +41,20 @@ releaseNotes: >-
   Never downgrade while an asset channel is closing.
 
 
-  App 0.49.0 uses the Taproot Assets proof format required on mainnet
+  New in 0.50.0, with beignet 0.47.12. You can fund a Chicory
+  Lightning channel directly over Iroh without a Tor fallback. Keep
+  Chicory open, paste its full Bitcoin link into Send on-chain and
+  leave Pay as direct funding checked. This works when your Beignet
+  wallet is the primary or can reach the primary through a trusted
+  connection. If Iroh funding is declined, you choose whether to pay
+  the address separately.
+
+
+  A wallet can also start again after an unexpected stop leaves a
+  lock from an earlier run.
+
+
+  From 0.49.0. This app uses the Taproot Assets proof format required on mainnet
   since block 978,493 (2 December 2026). Updated wallets reject
   transfers in the old format that confirm at or after that block. Both
   the amount sent and the change can be lost. Transfers confirmed before
