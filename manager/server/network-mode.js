@@ -237,7 +237,21 @@ function irohEnv(rec, available, relayOnlyAvailable = false) {
 	};
 }
 
+// Match Chicory's public mainnet primary only when the wallet already
+// uses its relay in private mode. Never learn a new route from a QR code.
+const CHICORY_RELAY = 'https://use1-1.relay.n0.iroh.link./';
+const CHICORY_PRIMARY = '025501f56b72e7b999443b836ae1bff4c6fff514943d3f6677302a9189949bd99c@iroh:8ec01f040891cb3f9973a1f6139d36c24a4e42b2939186e1508848fc09f8a640?relay=https%3A%2F%2Fuse1-1.relay.n0.iroh.link.%2F';
+
+function fundingPeerEnv(rec, relayOnlyAvailable, peer = process.env.BEIGNET_DF_IROH_PEER) {
+	if (!relayOnlyAvailable) return {};
+	if (peer?.trim()) return { BEIGNET_DF_IROH_PEER: peer.trim() };
+	if (rec.network !== 'mainnet' || rec.onchainOnly || !rec.iroh?.enabled ||
+		!rec.iroh.relayOnly || !rec.iroh.relays?.includes(CHICORY_RELAY)) return {};
+	return { BEIGNET_DF_IROH_PEER: CHICORY_PRIMARY };
+}
+
 module.exports = {
+	fundingPeerEnv,
 	normalizeIroh,
 	irohEnv,
 	MODES,

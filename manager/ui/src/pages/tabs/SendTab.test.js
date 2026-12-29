@@ -488,6 +488,23 @@ test('declining direct funding pays the address plainly, and Max turns it off', 
 	await view.unmount();
 });
 
+test('a declined Iroh request requires an explicit switch to payment by address', async () => {
+	const source = Buffer.from(REQUEST, 'base64url');
+	const descriptor = Buffer.concat([Buffer.from([6, 0, 34]), source.subarray(49, 82), Buffer.from([0])]);
+	const funding = Buffer.concat([source.subarray(0, -66), Buffer.from([1]), descriptor, source.subarray(-65)]).toString('base64url');
+	const api = stubFundingApi(refused('no route', 'NO_TRANSPORT'));
+	const view = await mountSend(api);
+	await type(view.$('input[placeholder^="bc1"]'), buildBip21({ address: ADDR, funding }));
+	await settle(400);
+	assert.match(view.text(), /Iroh funding/);
+	await click(sendButton(view));
+	await settle(50);
+	assert.ok(api.calls.some(([m, p]) => m === 'POST' && p === '/direct-funding/send'));
+	assert.equal(api.calls.some(([m, p]) => m === 'POST' && p === '/send'), false);
+	assert.equal(sendButton(view).textContent.trim(), 'Pay as direct funding');
+	await view.unmount();
+});
+
 test('a rejected direct funding falls back to the plain send; a signed one never does', async () => {
 	const rejected = stubFundingApi(refused('request expired', 'EXPIRED'));
 	let view = await mountSend(rejected);

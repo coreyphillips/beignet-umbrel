@@ -757,6 +757,10 @@ function OnChain({ id, api, info, rec, bump, state, patch, arrival, onLightning,
 					bump();
 					return;
 				}
+				if (funding.iroh) {
+					toast(`Direct funding declined (${outcome.reason}). To pay the address, uncheck Pay as direct funding and send again.`, 'error');
+					return;
+				}
 				fallback = fallbackRecord(outcome.reason, {
 					funding,
 					address: parsed.address,
@@ -915,6 +919,7 @@ function OnChain({ id, api, info, rec, bump, state, patch, arrival, onLightning,
 					<div className="info-note" role="status">
 						This request comes from a beignet wallet
 						{funding.nodeId ? ` (node ${shortId(funding.nodeId)})` : ''}.
+						{funding.iroh && !maxMode && directFunding ? ' Keep the receiving wallet online. If Iroh funding fails, the address will not be paid automatically.' : ''}
 						{maxMode ? ' A direct funding takes a fixed amount, so it is off while Max is on.' : ''}
 					</div>
 					<label className="checkbox field">

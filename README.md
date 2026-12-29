@@ -90,6 +90,14 @@ Every role is off until you switch it on for a wallet, except that a wallet pick
 
 Controls for a feature stay hidden until the bundled engine has the routes behind it, so an older image never shows a button that cannot work.
 
+### Pay a Chicory request over Iroh
+
+In Chicory, create an online receive request and copy the full Bitcoin URI. Paste it into **Send on-chain** and leave **Pay as direct funding** checked. Keep Chicory open until the payment completes. A Lightning invoice on its own does not carry the `bgnq` extension. If Iroh funding is declined before signing, uncheck the box and send again only if you want an ordinary address payment.
+
+When this wallet is Chicory's primary, the payment uses the phone's Iroh connection. Another payer can use a connection to the primary it already has. Neither case needs a Tor fallback. Private pairing links stay out of the request.
+
+For a new connection, the payer needs a trusted primary. On mainnet, a wallet already using relay-only Iroh with `https://use1-1.relay.n0.iroh.link./` in its relay list recognizes Chicory's published primary. For a different primary, the operator can set `BEIGNET_DF_IROH_PEER` to its independently verified `pubkey@iroh:endpoint?relay=...` link before starting the manager. That setting applies to all wallets. With the listener off, the daemon uses an outbound relay-only endpoint and restricts dials to learned TCP addresses to the proxy. The relay sees the payer's IP. An existing listener retains its own privacy and relay settings. Pasting a request alone never opens a new Iroh connection.
+
 ## Architecture
 
 ```

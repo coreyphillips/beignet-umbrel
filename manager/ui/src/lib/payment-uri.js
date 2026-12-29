@@ -858,6 +858,7 @@ function parseBip21(text, warnings, opts) {
 		else {
 			funding = {
 				envelope: fundingValue,
+				...(env.iroh ? { iroh: true } : {}),
 				// The receiver's own id for this request, which is what names it
 				// in the record a fallback leaves behind (umbrel #121).
 				requestId: env.requestId,
