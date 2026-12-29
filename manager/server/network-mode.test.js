@@ -247,3 +247,16 @@ test('a relay-only wallet starts Iroh with the switch, or not at all', () => {
 	assert.deepEqual(nm.irohEnv({ iroh: { enabled: false, relayOnly: true } }, true, true), {});
 	assert.deepEqual(nm.irohEnv({ onchainOnly: true, iroh: { enabled: true, relayOnly: true } }, true, true), {});
 });
+
+test('Iroh funding defaults only to the configured public relay on mainnet', () => {
+	const rec = { network: 'mainnet', iroh: { enabled: true, relayOnly: true, relays: ['https://use1-1.relay.n0.iroh.link./'] } };
+	const pin = nm.fundingPeerEnv(rec, true, '').BEIGNET_DF_IROH_PEER;
+	assert.match(pin, /^[a-f0-9]{66}@iroh:[a-f0-9]{64}\?relay=/);
+	assert.equal(new URLSearchParams(pin.split('?')[1]).get('relay'), rec.iroh.relays[0]);
+	for (const change of [{ network: 'regtest' }, { onchainOnly: true }, { iroh: undefined },
+		{ iroh: { ...rec.iroh, relayOnly: false } }, { iroh: { ...rec.iroh, relays: ['https://custom.example/'] } }]) {
+		assert.deepEqual(nm.fundingPeerEnv({ ...rec, ...change }, true, ''), {});
+	}
+	assert.deepEqual(nm.fundingPeerEnv(rec, false, pin), {});
+	assert.deepEqual(nm.fundingPeerEnv({}, true, pin), { BEIGNET_DF_IROH_PEER: pin });
+});

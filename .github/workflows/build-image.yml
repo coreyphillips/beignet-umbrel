@@ -953,7 +953,8 @@ env:
   # runtime dependencies are unchanged since 0.47.4, and the capability
   # probes in server/engine.js answer as for it. The vendored adapter still
   # accepts Beignet from 0.45.1 up to, but excluding, 0.48.0.
-  BEIGNET_VERSION: "0.47.11"
+  # 0.47.12 adds direct funding over an Iroh primary (Beignet #2436).
+  BEIGNET_VERSION: "0.47.12"
 
 jobs:
   build:

@@ -15,13 +15,9 @@
  *   +65 u8   num_transports, then length-prefixed descriptors
  *   tail 65  signature
  *
- * Only the first seven fields are read here, and only to SHOW the payer who
- * is asking, for how much, and until when, before the daemon is involved.
- * Nothing about paying turns on this reading: the daemon decodes the whole
- * envelope again, verifies the signature against the receiver node id, and
- * refuses a foreign chain, so a request this decoder gets wrong is one the
- * daemon refuses rather than one that pays the wrong thing. That is also why
- * a reading failure is a null and never a throw.
+ * The header drives the preview. Transport tags tell the UI when to
+ * require an explicit choice before paying the address. The daemon checks
+ * the full envelope and signature and selects the route.
  */
 
 const VERSION = 3;
@@ -75,6 +71,18 @@ export function base64urlEncode(bytes) {
 	return globalThis.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function carriesIroh(view, at) {
+	const end = view.byteLength - 65; // Exclude the signature.
+	if (at >= end) return false;
+	const count = view.getUint8(at++);
+	for (let i = 0; i < count && at + 3 <= end; i++) {
+		const type = view.getUint8(at);
+		if (type === 5 || type === 6) return true; // Iroh blinded path or relay.
+		at += 3 + view.getUint16(at + 1);
+	}
+	return false;
+}
+
 /**
  * What a payment request says about itself, or null when the string is not a
  * v3 envelope this decoder can read.
@@ -102,6 +110,7 @@ export function decodeFundingEnvelope(text) {
 	const chainHash = toHex(bytes.subarray(17, 49));
 	return {
 		version: VERSION,
+		...(carriesIroh(view, HEADER_BYTES + (hasAmount ? AMOUNT_BYTES : 0) + 65) ? { iroh: true } : {}),
 		requestId: toHex(bytes.subarray(1, 17)),
 		chainHash,
 		network: CHAIN_HASHES[chainHash] || null,

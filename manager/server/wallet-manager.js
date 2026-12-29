@@ -1767,6 +1767,7 @@ class WalletManager {
 			publicPort: this.publicPort(rec)
 		});
 		Object.assign(env, netmode.irohEnv(rec, this.irohAvailable(), this.irohRelayOnlyAvailable()));
+		Object.assign(env, netmode.fundingPeerEnv(rec, this.irohRelayOnlyAvailable()));
 		if (announced.length) env.BEIGNET_ANNOUNCE_ADDRESSES = announced.join(',');
 		// Channel backup (the Recovery Protocol). Off contributes nothing, so
 		// an engine that predates the feature sees the env it always saw. It

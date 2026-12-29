@@ -43,6 +43,8 @@ services:
       - "19101-19130:9101-9130"
     environment:
       PORT: "3000"
+      # Optional operator pin for outbound direct funding via Iroh.
+      BEIGNET_DF_IROH_PEER: "${BEIGNET_DF_IROH_PEER:-}"
       DATA_DIR: /data
       # Electrum is optional: this app declares no dependency, so a local
       # Electrs/Fulcrum is not required. If those apps are installed their
