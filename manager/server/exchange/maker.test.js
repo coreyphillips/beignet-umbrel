@@ -203,6 +203,7 @@ test('what the engine leaves is read back: another kind, and words that are in u
 	standIn.says({});
 	for (const [what, wrong] of Object.entries({
 		'cut short': JSON.stringify(good).slice(0, 60),
+		'broken where the parser would quote the words': `{"mnemonic":${'zoo '.repeat(11)}wrong}`,
 		'no object': 'null',
 		'no words': JSON.stringify({ ...good, mnemonic: undefined }),
 		'words of a wallet here': JSON.stringify({ ...good, mnemonic: ORDINARY.words }),
@@ -214,7 +215,7 @@ test('what the engine leaves is read back: another kind, and words that are in u
 		fs.writeFileSync(settings(id), wrong);
 		fs.writeFileSync(marker, JSON.stringify({ regtest: id }));
 		await assert.rejects(app().make(input), (err) => {
-			for (const word of ['legal winner', good.mnemonic.slice(0, 12)]) assert.equal(err.message.includes(word), false, what);
+			for (const word of ['legal winner', good.mnemonic.slice(0, 12), 'zoo']) assert.equal(err.message.includes(word), false, what);
 			return refused('MAKING_FAILED')(err);
 		}, what);
 		assert.deepEqual(records(), [], what);
