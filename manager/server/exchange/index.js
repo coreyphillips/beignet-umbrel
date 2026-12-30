@@ -193,7 +193,7 @@ class AssetExchange {
 		this._refuseIfUnread();
 		if (this.manager.registry.loadError) throw httpError(409, 'REGISTRY_UNREADABLE', 'The list of wallets on this Umbrel could not be read.');
 		const there = this.registry.list().find((rec) => rec.network === network);
-		if (there) return { exchange: this.state(there.id), made: false };
+		if (there) return { exchange: await this.look(there.id), made: false };
 		if (!this.networks().includes(network))
 			throw httpError(409, 'EXCHANGE_UNAVAILABLE', 'This version of the app cannot make an asset exchange on this network.');
 		const server = await this._checked(this.manager._resolveElectrum(electrum), network);
@@ -201,7 +201,7 @@ class AssetExchange {
 		this.freePort();
 		const id = await makeExchange(this, network, server);
 		this._start(id);
-		return { exchange: this.state(id), made: true };
+		return { exchange: await this.look(id), made: true };
 	}
 
 	/** Another Electrum server. The old one stays until the new one was found to be one for this exchange. */
@@ -404,8 +404,8 @@ class AssetExchange {
 		this.registry.upsertPersisted({ ...rec, ...change });
 	}
 
-	/** One change at a time, each on what the one before left. */
-	async _turn(id, change, answer = () => this.state(id)) {
+	/** One change at a time, each on what the one before left. The page shows the answer as it shows a look. */
+	async _turn(id, change, answer = () => this.look(id)) {
 		this._record(id);
 		const turn = (this.turns.get(id) ?? Promise.resolve()).catch(() => {}).then(async () => {
 			await change(this._record(id), this._live(id));

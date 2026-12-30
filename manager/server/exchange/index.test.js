@@ -59,17 +59,25 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		assert.deepEqual([before.phrasePending, before.link, before.wallets, before.warnings], [true, null, null, null], 'nothing before its words');
 		const { mnemonic } = (await ask('POST', `/${id}/recovery-phrase`)).body.result;
 		assert.equal(mnemonic, fs.readFileSync(path.join(folder(id), 'secrets/mnemonic'), 'utf8'));
-		assert.equal((await ask('POST', `/${id}/phrase-saved`)).body.result.phrasePending, false);
+		const saved = (await ask('POST', `/${id}/phrase-saved`)).body.result;
 		const after = await look();
+		assert.equal(after.phrasePending, false);
+		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'link', 'linkProblem', 'wallets', 'warnings']);
+		assert.deepEqual(saved, after, 'the page shows what an act answers as it shows a look');
+		assert.deepEqual((await own.make()).body.result, { exchange: after, made: false });
+		assert.deepEqual((await ask('PATCH', '/' + id, { electrum: own.endpoint })).body.result, after);
 		assert.match(after.link, /^02[0-9a-f]{64}@iroh:[0-9a-f]{64}\?relay=https%3A%2F%2F/);
 		assert.deepEqual([after.wallets, after.warnings], [[{ nodeId: PEER, connected: true, channel: false }], []]);
 
 		const told = ({ wanted, running, ready, reason }) => ({ wanted, running, ready, code: reason.code, retrying: reason.retrying });
-		assert.deepEqual(told((await ask('POST', `/${id}/stop`)).body.result), { wanted: false, running: false, ready: false, code: 'STOPPED', retrying: false });
-		assert.deepEqual([(await look()).link, (await look()).wallets], [null, null]);
+		const stopped = (await ask('POST', `/${id}/stop`)).body.result;
+		assert.deepEqual(told(stopped), { wanted: false, running: false, ready: false, code: 'STOPPED', retrying: false });
+		assert.deepEqual([stopped.link, stopped.wallets], [null, null]);
+		assert.deepEqual(stopped, await look());
 		await sleep(300);
 		assert.equal(standIn.starts(id), 1);
-		await Promise.all([ask('POST', `/${id}/start`), ask('POST', `/${id}/start`)]);
+		const [started] = await Promise.all([ask('POST', `/${id}/start`), ask('POST', `/${id}/start`)]);
+		assert.deepEqual(Object.keys(started.body.result), Object.keys(after));
 		await reaches(id, 'ready');
 		assert.equal(standIn.starts(id), 2);
 
@@ -80,6 +88,7 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		assert.equal(fs.readFileSync(path.join(folder(id), 'secrets/mnemonic'), 'utf8'), mnemonic, 'its folder stays');
 		const again = (await own.make()).body.result;
 		assert.equal(again.made, true);
+		assert.deepEqual(Object.keys(again.exchange), Object.keys(after));
 		assert.notEqual(again.exchange.id, id);
 		await reaches(again.exchange.id, 'ready');
 		await app.stop();

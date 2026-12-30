@@ -23,8 +23,11 @@ const READY = {
 	id: 'one', name: 'Asset exchange', network: 'regtest', electrum: SERVER, phrasePending: false, createdAt: '2026-12-29T00:00:00.000Z', wanted: true,
 	running: true, ready: true, reason: null, link: LINK, linkProblem: null, wallets: [], warnings: []
 };
+// The app answers an act as it answers a look, and says nothing of these four before the words are confirmed or while it is not ready.
+const UNSAID = { link: null, linkProblem: null, wallets: null, warnings: null };
+const PENDING = { ...READY, phrasePending: true, ...UNSAID };
 const config = { defaultNetwork: 'regtest', defaultElectrum: SERVER, electrumPresets: [], electrumPublicServers: [] };
-const not = (code, message, retrying = true) => ({ ready: false, running: false, link: null, wallets: null, warnings: null, reason: { code, message, retrying } });
+const not = (code, message, retrying = true) => ({ ready: false, running: false, ...UNSAID, reason: { code, message, retrying } });
 const refusal = (code, message) => Object.assign(new Error(message), { code, status: 409 });
 
 /** The dialog over an app that answers `state`, and everything that it was asked to do. */
@@ -47,7 +50,7 @@ async function open(t, first, props = {}) {
 		makeAssetExchange: async (body) => {
 			app.done.push(['make', body]);
 			if (app.refuses) throw app.refuses;
-			app.state = { ...READY, phrasePending: true, link: null, wallets: null };
+			app.state = PENDING;
 			return { exchange: app.state, made: true };
 		},
 		changeAssetExchange: act('change'),
@@ -56,7 +59,7 @@ async function open(t, first, props = {}) {
 			if (app.refuses) throw app.refuses;
 			return { mnemonic: WORDS };
 		},
-		assetExchangePhraseSaved: act('saved', { phrasePending: false, link: LINK, wallets: [] }),
+		assetExchangePhraseSaved: act('saved', { phrasePending: false, link: LINK, wallets: [], warnings: [] }),
 		startAssetExchange: act('start', { wanted: true, ...not('STARTING', 'It is starting.') }),
 		stopAssetExchange: act('stop', { wanted: false, ...not('STOPPED', 'You stopped it.', false) }),
 		removeAssetExchange: async (id, name) => {
@@ -84,7 +87,7 @@ async function open(t, first, props = {}) {
 test('what it can lose stands at the top, word for word, in every state, and cannot be closed', async (t) => {
 	const states = {
 		none: null,
-		'words not confirmed': { ...READY, phrasePending: true, link: null, wallets: null },
+		'words not confirmed': PENDING,
 		ready: READY,
 		stopped: { ...READY, wanted: false, ...not('STOPPED', 'You stopped it.', false) },
 		'never again': { ...READY, ...not('CANNOT_START_HERE', 'It can never start here again.', false) }
@@ -128,7 +131,7 @@ test('without one it says what it is, and makes it with the server that is typed
 test('while it is being made there is nothing to press twice', async (t) => {
 	const r = await open(t, null);
 	let arrive;
-	manager.makeAssetExchange = () => new Promise((resolve) => { arrive = () => resolve({ exchange: { ...READY, phrasePending: true }, made: true }); });
+	manager.makeAssetExchange = () => new Promise((resolve) => { arrive = () => resolve({ exchange: PENDING, made: true }); });
 	await r.press('Make it');
 	assert.match(r.text(), /It is being made\. This can take a minute\./);
 	assert.equal(r.$$('.modal-body button').filter((b) => /Make/.test(b.textContent)).every((b) => b.disabled), true);
@@ -138,7 +141,7 @@ test('while it is being made there is nothing to press twice', async (t) => {
 });
 
 test('its words come before anything else, and only when they are asked for', async (t) => {
-	const r = await open(t, { ...READY, phrasePending: true, link: null, wallets: null });
+	const r = await open(t, PENDING);
 	for (const absent of ['Stop', 'Change', 'Remove']) assert.ok(!r.button(absent), absent);
 	assert.ok(!r.$('[role="img"]'));
 	assert.match(r.text(), /bring back the bitcoin of this exchange that is on the chain, and nothing else/);
