@@ -15,7 +15,7 @@ const { marketOf, numberOf, rateOf } = require('./rate');
 
 const price = (text, market = 'usd') => ({ mid: decimal.read(text), market });
 
-// The host's arithmetic (ts-tap, src/rfq/math.ts) for a rate in whole units.
+// The host's arithmetic (doberge, src/rfq/math.ts) for a rate in whole units.
 const MSAT_PER_BTC = 100_000_000_000n;
 const unitsFor = (msat, rate) => (msat * rate) / MSAT_PER_BTC;
 const msatFor = (units, rate) => (((units * 10n ** 22n) / (rate * 10n ** 11n)) * MSAT_PER_BTC) / 10n ** 11n;

@@ -238,7 +238,7 @@ test('Electrum certificate verification needs the env parser and the option wiri
 
 // Taproot Assets (docs/ASSETS.md): the engine's host extension contract, and
 // the two packages the assets host is built on, installed beside the engine.
-function assetsInstall({ contract = true, loader = true, packages = ['ts-tap', '@ts-tap/beignet'], lightning = false } = {}) {
+function assetsInstall({ contract = true, loader = true, packages = ['doberge', '@doberge/beignet'], lightning = false } = {}) {
 	const install = fakeInstall('0.42.0');
 	const cli = path.join(install.root, 'node_modules', 'beignet', 'dist', 'cli');
 	if (contract) {
@@ -252,7 +252,7 @@ function assetsInstall({ contract = true, loader = true, packages = ['ts-tap', '
 		const dir = path.join(install.root, 'node_modules', ...name.split('/'));
 		fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
 		fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '0.0.1' }));
-		if (lightning && name === '@ts-tap/beignet') fs.writeFileSync(path.join(dir, 'dist', 'lightning.js'), '');
+		if (lightning && name === '@doberge/beignet') fs.writeFileSync(path.join(dir, 'dist', 'lightning.js'), '');
 	}
 	return install;
 }
@@ -263,8 +263,8 @@ test('assets need the extension contract in the engine and both packages install
 		[{}, true, true],
 		[{ contract: false }, false, false],
 		[{ loader: false }, false, false],
-		[{ packages: ['ts-tap'] }, true, false],
-		[{ packages: ['@ts-tap/beignet'] }, true, false],
+		[{ packages: ['doberge'] }, true, false],
+		[{ packages: ['@doberge/beignet'] }, true, false],
 		[{ packages: [] }, true, false]
 	];
 	for (const [options, extensions, available] of cases) {
@@ -316,10 +316,10 @@ test('asset channels need the Lightning half of both the engine contract and the
 		assert.equal(assetChannelsAvailable(onChain.bin), false);
 		assert.equal(assetChannelsAvailable(both.bin), true);
 		// The adapter's entry alone is not enough.
-		fs.writeFileSync(path.join(onChain.root, 'node_modules', '@ts-tap', 'beignet', 'dist', 'lightning.js'), '');
+		fs.writeFileSync(path.join(onChain.root, 'node_modules', '@doberge', 'beignet', 'dist', 'lightning.js'), '');
 		assert.equal(assetChannelsAvailable(onChain.bin), false);
 		// Nor is the engine's half alone.
-		fs.rmSync(path.join(both.root, 'node_modules', '@ts-tap', 'beignet', 'dist', 'lightning.js'));
+		fs.rmSync(path.join(both.root, 'node_modules', '@doberge', 'beignet', 'dist', 'lightning.js'));
 		assert.equal(assetChannelsAvailable(both.bin), false);
 	} finally {
 		fs.rmSync(onChain.root, { recursive: true, force: true });

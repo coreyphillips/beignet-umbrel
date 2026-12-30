@@ -5,8 +5,8 @@
  * Taproot Assets library, and a real daemon with a real wallet.
  *
  * Skipped unless ASSETS_ENGINE_PREFIX names a directory whose node_modules
- * holds the engine (beignet) and the assets packages (ts-tap and
- * @ts-tap/beignet). On an engine from before the host extension contract the
+ * holds the engine (beignet) and the assets packages (doberge and
+ * @doberge/beignet). On an engine from before the host extension contract the
  * tests that need the engine to load the host are skipped too. Nothing here needs a network: the daemons are pointed at
  * an Electrum port nothing listens on, and are given no proof server. So the
  * host never hears which chain it is on, which is the state these daemons
@@ -182,7 +182,7 @@ test('the Lightning entry of the installed adapter is one this host can use, or 
 	const cfg = parseConfig('regtest', { BEIGNET_ASSETS_MODULES: MODULES });
 	if (!entry) {
 		// An adapter from before asset channels: the host has no Lightning side, and nothing was loaded for one.
-		assert.equal(fs.existsSync(path.join(MODULES, '@ts-tap', 'beignet', 'dist', 'lightning.js')), false);
+		assert.equal(fs.existsSync(path.join(MODULES, '@doberge', 'beignet', 'dist', 'lightning.js')), false);
 		assert.equal(createLightning({ entry, storage: memoryStorage().storage, cfg }), null);
 		assert.equal(CHANNELS, false);
 		return;

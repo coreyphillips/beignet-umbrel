@@ -15,7 +15,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const CHECK = path.join(__dirname, '..', '..', 'scripts', 'check-engine-prefix.js');
-const LIBRARY = ['ts-tap', '@ts-tap/beignet'];
+const LIBRARY = ['doberge', '@doberge/beignet'];
 const SHARED = ['bitcoinjs-lib', 'bip32', '@bitcoinerlab/secp256k1'];
 const SQLITE = 'module.exports = class { prepare() { return { get() {} }; } };';
 
@@ -31,8 +31,8 @@ function prefix(t, extra = []) {
 	};
 	add('beignet');
 	add('better-sqlite3', undefined, SQLITE);
-	add('ts-tap');
-	add('@ts-tap/beignet', undefined, '', { peerDependencies: { beignet: '>=1.2.0 <1.3.0' } });
+	add('doberge');
+	add('@doberge/beignet', undefined, '', { peerDependencies: { beignet: '>=1.2.0 <1.3.0' } });
 	for (const name of [...SHARED, '@noble/hashes']) add(name);
 	for (const [name, ...at] of extra) add(name, [...at, name]);
 	return root;
@@ -46,12 +46,12 @@ test('a prefix with one copy of each package passes, and says so', (t) => {
 	const { status, said } = check(prefix(t));
 	assert.equal(status, 0, said);
 	assert.match(said, /^engine: beignet 1\.2\.3, one copy, SQLite loads$/m);
-	assert.match(said, /^ts-tap: 1\.2\.3$/m);
+	assert.match(said, /^doberge: 1\.2\.3$/m);
 });
 
 test('a second copy of the engine, of the library or of what they share is refused, wherever it is', (t) => {
 	for (const name of ['beignet', ...LIBRARY, ...SHARED]) {
-		for (const at of [['@ts-tap/beignet'], ['bip32', '@noble/hashes']]) {
+		for (const at of [['@doberge/beignet'], ['bip32', '@noble/hashes']]) {
 			const { status, said } = check(prefix(t, [[name, ...at]]));
 			assert.equal(status, 1, `${name} under ${at.join(' and ')} was let through: ${said}`);
 			assert.match(said, name === 'beignet' ? /expected one engine at/ : new RegExp(`expected one copy of ${name}, found 2`));

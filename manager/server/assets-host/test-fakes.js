@@ -502,7 +502,7 @@ const fakeInvoice = ({ msat, hash } = {}) =>
 
 /**
  * The fake asset channels: a stand-in for the library's Lightning entry,
- * `@ts-tap/beignet/lightning`, with its exported names and its shapes (ids,
+ * `@doberge/beignet/lightning`, with its exported names and its shapes (ids,
  * keys and hashes as Buffers, amounts and sats as bigint, times in unix
  * seconds as a bigint), and a node for it to be bound to. A host under test
  * is given the real facade (adapter.js createLightning) built over `entry`,

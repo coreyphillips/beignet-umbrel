@@ -69,10 +69,10 @@ function engine(root, { module = true, refuses = true, real } = {}) {
 	};
 	write(beignet + 'package.json', JSON.stringify({ name: 'beignet', version: '0.47.12' }));
 	for (const [file, text] of Object.entries(files)) write(beignet + 'dist/' + file, text);
-	const library = 'node_modules/@ts-tap/beignet/';
+	const library = 'node_modules/@doberge/beignet/';
 	if (module) {
-		write('node_modules/ts-tap/package.json', '{}');
-		write(library + 'package.json', JSON.stringify({ name: '@ts-tap/beignet', exports: { './extension': './extension.js' } }));
+		write('node_modules/doberge/package.json', '{}');
+		write(library + 'package.json', JSON.stringify({ name: '@doberge/beignet', exports: { './extension': './extension.js' } }));
 		write(library + 'dist/lightning.js', '');
 		write(library + 'extension.js', 'exports.createAssetExtension = (options) => ({ id: "assets", options, attach: options.attach });');
 	}
