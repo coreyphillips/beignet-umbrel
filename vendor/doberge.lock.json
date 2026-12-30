@@ -1,0 +1,20 @@
+{
+	"repository": "https://github.com/coreyphillips/doberge",
+	"commit": "0134a7ae6282ea3e2517e54bbf88d7605e01048a",
+	"sourceDateEpoch": 1798615466,
+	"engine": ">=0.47.11 <0.48.0",
+	"packages": [
+		{
+			"name": "doberge",
+			"version": "0.1.0",
+			"file": "doberge-0.1.0-g0134a7ae6282.tgz",
+			"sha256": "d02b50e3874092fc06b92c2f0660b63aa7f1cf9d27f610ecdd1084aeaee926c8"
+		},
+		{
+			"name": "@doberge/beignet",
+			"version": "0.1.0",
+			"file": "doberge-beignet-0.1.0-g0134a7ae6282.tgz",
+			"sha256": "1dd5ce9176b27eafcedaba4c7825e03487048257f0606c3be842eb3fce4e09b8"
+		}
+	]
+}
