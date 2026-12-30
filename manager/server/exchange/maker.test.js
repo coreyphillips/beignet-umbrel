@@ -109,7 +109,7 @@ test('an exchange is a record without secrets, a folder for its owner only, and 
 	delete env.__CF_USER_TEXT_ENCODING;
 	assert.deepEqual(Object.keys(env).sort(), ['BEIGNET_API_TOKEN', 'BEIGNET_DATA_DIR', 'HOME', 'PATH']);
 	assert.deepEqual(todays(), before);
-	assert.deepEqual(await app().make(input), { exchange: app().state(id), made: false }, 'one for a network');
+	assert.deepEqual(await app().make(input), { exchange: await app().look(id), made: false }, 'one for a network');
 	assert.equal((await app().phraseSaved(id)).phrasePending, false);
 	assert.equal(records()[0].phrasePending, false);
 });
