@@ -303,7 +303,8 @@ async function freePorts(t) {
 	});
 	const close = (server) => new Promise((resolve) => server.close(resolve));
 	for (;;) {
-		const first = 20000 + 61 * crypto.randomInt(400);
+		// All below 32768. From there on Linux gives the ports to connections that go out, and a daemon that starts again can find its own taken.
+		const first = 20000 + 61 * crypto.randomInt(200);
 		const held = await listen(first);
 		if (!held) continue;
 		const row = await Promise.all(Array.from({ length: 60 }, (_, i) => listen(first + 1 + i)));
