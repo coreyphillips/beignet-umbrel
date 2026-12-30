@@ -2017,6 +2017,7 @@ function managerRequest(path, method, body) {
 		const network = body.network || null;
 		return { electrum: body, ...r, network, chainMatches: network && r.chain !== 'unknown' ? r.chain === network : null };
 	}
+	if (path === '/asset-exchange') return { networks: [], exchanges: [] };
 	if (path === '/price/test' && method === 'POST') {
 		return { market: 'usd', price: '50025', why: null, agreePercent: 0.5, sources: PRICE_SOURCES };
 	}

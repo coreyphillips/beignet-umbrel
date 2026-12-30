@@ -62,7 +62,7 @@ const LISTS = [
 	['nothing on a box that can make none', 'mainnet', { networks: [], exchanges: [] }, null],
 	['nothing while the default network has none', 'mainnet', { networks: ['regtest'], exchanges: [] }, null],
 	['nothing when the app does not know of it', 'regtest', new Error('Request failed (404)'), null],
-	['a way to make one', 'regtest', { networks: ['regtest'], exchanges: [] }, /A wallet of its own.*Set up/],
+	['a way to make one', 'regtest', { networks: ['regtest'], exchanges: [] }, /A wallet of its own that asset wallets connect to.*Set up$/],
 	['the one that is here', 'regtest', { networks: ['regtest'], exchanges: [EXCHANGE] }, /Asset exchange \(regtest\): It runs\.Open/],
 	['also on another default network', 'mainnet', { networks: [], exchanges: [{ ...EXCHANGE, ready: false, reason: { message: 'You stopped it.' } }] }, /Asset exchange \(regtest\): You stopped it\.Open/],
 	['that its words are not confirmed', 'regtest', { networks: ['regtest'], exchanges: [{ ...EXCHANGE, phrasePending: true }] }, /Asset exchange \(regtest\): Its words are not confirmed yet\.Open/],
@@ -77,7 +77,7 @@ for (const [what, defaultNetwork, list, expected] of LISTS) test('the row of the
 		discoverElectrum: async () => ({ servers: [] }),
 		assetExchanges: async () => {
 			if (list instanceof Error) throw list;
-			return { making: [], ...list };
+			return list;
 		},
 		assetExchange: async () => ({ ...EXCHANGE, electrum: { host: 'x', port: 1 }, wanted: true, link: null, linkProblem: null, wallets: [], warnings: [] })
 	});

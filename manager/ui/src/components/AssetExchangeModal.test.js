@@ -165,7 +165,7 @@ test('one that runs shows its state, its link with a code, and the wallets behin
 	assert.ok(r.$('[role="img"][aria-label="Link of the asset exchange"]'));
 	assert.match(r.text(), /For an asset wallet only\. Your everyday wallet keeps its own primary\./);
 	assert.deepEqual(r.$$('[data-testid="exchange-wallet"]').map((row) => row.textContent), [
-		'02ababab…abcdconnected, with a channel', '03efefef…efefnot connected, with a channel', '02999999…9999connected, without a channel']);
+		'02abab…ababcd connected, with a channel', '03efef…efefef not connected, with a channel', '029999…999999 connected, without a channel']);
 	assert.match(r.text(), /10\.0\.0\.2:60401/);
 });
 
@@ -250,7 +250,7 @@ test('its words can be shown again, and are gone when they are put away', async 
 test('removing it says first what that means, and asks for its name', async (t) => {
 	const r = await open(t, READY);
 	await r.press('Remove');
-	for (const said of [/can then no longer change, pay or be paid through it, and this link never works again/, /Its files stay on the disk/,
+	for (const said of [/can then no longer change, pay or be paid through it, and its link leads to no exchange any more/, /Its files stay on the disk/,
 		/Its words still bring back bitcoin on the chain: import them as a new wallet/, /Units of an asset never come back with the words/]) assert.match(r.text(), said);
 	const last = () => r.$('[data-testid="exchange-remove"]');
 	assert.equal(last().disabled, true);
@@ -271,12 +271,12 @@ test('removing it says first what that means, and asks for its name', async (t) 
 
 test('of one that can never start here again it says what is lost', async (t) => {
 	const r = await open(t, { ...READY, ...not('CANNOT_START_HERE', 'It can never start here again.', false) });
-	assert.match(r.text(), /The units in it are gone, and so is its money in channels\. The wallets behind it have to close their channels by force\./);
+	assert.match(r.text(), /Any units in it are gone, and so is any money it has in channels\. The wallets behind it have to close their channels by force\./);
 	assert.match(r.text(), /Its words still bring back bitcoin on the chain/);
 	assert.equal(r.button('Try again'), undefined);
 	assert.ok(r.button('Show the words'));
 	await r.press('Remove');
-	assert.match(r.text(), /The units in it are gone/);
+	assert.match(r.text(), /Any units in it are gone/);
 });
 
 test('one that was removed in another window says so', async (t) => {

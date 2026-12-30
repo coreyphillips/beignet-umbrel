@@ -7,10 +7,12 @@ import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
 import { ChainMismatchNote, chainKey } from './ElectrumStatus.jsx';
 import BackupStatus from './BackupStatus.jsx';
 import PriceSourcesModal from './PriceSourcesModal.jsx';
+import AssetExchangeModal from './AssetExchangeModal.jsx';
 import WallpaperPicker from './WallpaperPicker.jsx';
 import { guardianEntryLabel, isNodeUri } from '../lib/recovery.js';
 import { openBackup } from '../lib/backup.js';
 import { namesOf } from '../lib/price-sources.js';
+import { settingsRows } from '../lib/asset-exchange.js';
 
 /** What new wallets start out with, the guardians they share, and the backup of all of them. */
 export default function SettingsModal({ config, onClose, onSaved }) {
@@ -31,6 +33,18 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 	const [busy, setBusy] = useState(false);
 	// Where the button of the price test was pressed, while its dialog is open.
 	const [priceTest, setPriceTest] = useState(null);
+	// The asset exchange whose dialog is open, and the rows of its section, read again when that dialog closes.
+	const [exchange, setExchange] = useState(null);
+	const [exchangeRows, setExchangeRows] = useState([]);
+	useEffect(() => {
+		if (exchange) return undefined;
+		let alive = true;
+		const say = (answer) => alive && setExchangeRows(settingsRows(answer, config.defaultNetwork));
+		manager.assetExchanges().then(say, (error) => say({ error }));
+		return () => {
+			alive = false;
+		};
+	}, [exchange, config.defaultNetwork]);
 	// The default server is held to the default network by the manager; a
 	// refusal sits under the fields with a way through. It is filed under the
 	// server and network it was for and shown only while the dialog still
@@ -269,6 +283,22 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 					</Button>
 				</div>
 			</Section>
+			{exchangeRows.length > 0 && (
+				<Section title="Asset exchange">
+					{exchangeRows.map(({ text, press, id, network: on }) => (
+						<div key={on || text}>
+							<div className="field-hint">{text}</div>
+							{press && (
+								<div className="center-actions">
+									<Button data-testid="settings-exchange" onClick={(e) => setExchange({ id, network: on, origin: { x: e.clientX, y: e.clientY } })}>
+										{press}
+									</Button>
+								</div>
+							)}
+						</div>
+					))}
+				</Section>
+			)}
 			<Section
 				title="Backup"
 				help="An encrypted archive of every wallet's recovery phrase, API token and record, with the defaults above. It is what a fresh box needs to become this one."
@@ -303,6 +333,7 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 				onClose={() => setPriceTest(null)}
 			/>
 		)}
+		{exchange && <AssetExchangeModal {...exchange} config={config} onClose={() => setExchange(null)} />}
 		</>
 	);
 }

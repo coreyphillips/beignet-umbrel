@@ -234,15 +234,15 @@ test('a wallet this box already runs holds the restore until it is confirmed', a
 	}
 });
 
-const LEFT_OUT = 'Not in this file: Asset exchange (regtest). It can only run on the disk it was made on.';
+const LEFT_OUT = 'Not in this file: Asset exchange (regtest). An asset exchange can only run on the disk it was made on.';
 
 test('before a backup is written it says what is not in it, by name', async () => {
-	const list = (exchanges) => async () => ({ networks: ['regtest'], making: [], exchanges });
+	const list = (exchanges) => async () => ({ networks: ['regtest'], exchanges });
 	for (const [exchanges, said] of [
 		[list([{ id: 'one', name: 'Asset exchange', network: 'regtest' }]), LEFT_OUT],
 		[list([]), null],
 		[async () => { throw new Error('Request failed (404)'); }, null],
-		[async () => { throw Object.assign(new Error('could not be read'), { code: 'REGISTRY_UNREADABLE' }); }, 'Not in this file: Asset exchange. It can only run on the disk it was made on.']
+		[async () => { throw Object.assign(new Error('could not be read'), { code: 'REGISTRY_UNREADABLE' }); }, 'Not in this file: Asset exchange. An asset exchange can only run on the disk it was made on.']
 	]) {
 		const restore = stub('assetExchanges', exchanges);
 		const r = await mount({ mode: 'export' });
