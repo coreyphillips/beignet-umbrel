@@ -954,7 +954,18 @@ env:
   # probes in server/engine.js answer as for it. The vendored adapter still
   # accepts Beignet from 0.45.1 up to, but excluding, 0.48.0.
   # 0.47.12 adds direct funding over an Iroh primary (Beignet #2436).
-  BEIGNET_VERSION: "0.47.12"
+  # 0.47.13 and 0.47.14 change one thing for the wallets of this app. A
+  # Bitcoin server can answer a request and still give an error for the one
+  # address in it, as a busy one does. That was read as "no transaction":
+  # after three such answers a channel's funding could be reported as
+  # missing, a close on record could be taken back, and a paid swap could be
+  # reported as exposed. Now nothing is concluded from such an answer, and
+  # the next block asks again (coreyphillips/beignet#2447). The rest concerns
+  # final wallets and their asset channels, which are regtest only. No schema
+  # change: it stays 21. The routes, the environment settings and the runtime
+  # dependencies are unchanged since 0.47.12, so each wallet opens on 0.47.12
+  # again, and the vendored adapter's range takes it.
+  BEIGNET_VERSION: "0.47.14"
 
 jobs:
   build:
