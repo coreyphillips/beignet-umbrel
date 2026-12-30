@@ -272,7 +272,21 @@ function assetChannelsAvailable(bin = process.env.BEIGNET_BIN) {
 	return fs.existsSync(path.join(modules, '@ts-tap', 'beignet', 'dist', 'lightning.js'));
 }
 
+/**
+ * True when the engine can run an asset exchange: it makes wallets that switch
+ * a channel to an asset, holds their link to a relay, loads a host extension,
+ * and refuses by itself one that holds units while nothing attached can run
+ * them (coreyphillips/beignet#2403).
+ */
+function assetExchangeAvailable(bin = process.env.BEIGNET_BIN) {
+	return irohRelayOnlyAvailable(bin)
+		&& extensionsAvailable(bin)
+		&& probe(bin, 'cli.js', ['--asset-conversion'])
+		&& probe(bin, '../lightning/channel/auxiliary-api.js', ['finalProviderRequired']);
+}
+
 module.exports = {
+	assetExchangeAvailable,
 	extensionsAvailable,
 	assetsAvailable,
 	assetChannelsAvailable,

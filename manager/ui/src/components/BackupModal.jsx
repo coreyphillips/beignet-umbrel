@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { manager } from '../api.js';
 import { useToast } from './Toast.jsx';
 import { Button, Field, Modal } from './ui.jsx';
 import { fileToBase64, saveFile } from '../lib/backup.js';
+import { leftOutLine, leftOutNow } from '../lib/asset-exchange.js';
 
 // The manager refuses a shorter one; saying so before the request is made
 // keeps the rule in front of the person typing it.
@@ -40,8 +41,29 @@ export default function BackupModal({ mode = 'export', origin, onClose, onRestor
 	);
 }
 
+/** What the file does not hold, by name. */
+function LeftOut({ list }) {
+	const line = leftOutLine(list);
+	return (
+		line && (
+			<div className="error-note" data-testid="backup-left-out">
+				{line}
+			</div>
+		)
+	);
+}
+
 function ExportPanel() {
 	const toast = useToast();
+	const [leftOut, setLeftOut] = useState(null);
+	useEffect(() => {
+		let alive = true;
+		const say = (answer) => alive && setLeftOut(leftOutNow(answer));
+		manager.assetExchanges().then(say, (error) => say({ error }));
+		return () => {
+			alive = false;
+		};
+	}, []);
 	const [passphrase, setPassphrase] = useState('');
 	const [again, setAgain] = useState('');
 	const [busy, setBusy] = useState(false);
@@ -89,6 +111,7 @@ function ExportPanel() {
 				lightning-first link) and the app defaults. Channel databases are not in it; channels come
 				back through the seed and each wallet&apos;s own channel backup.
 			</div>
+			<LeftOut list={leftOut} />
 			<Field
 				label="Passphrase"
 				hint={`At least ${MIN_PASSPHRASE} characters. The archive is only as safe as this.`}
@@ -260,6 +283,7 @@ function RestorePanel({ onClose, onRestored }) {
 							</li>
 						))}
 					</ul>
+					<LeftOut list={preview.leftOut} />
 					{preview.conflicts.length > 0 && (
 						<>
 							<div className="error-note" role="alert">

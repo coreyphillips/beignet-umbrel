@@ -72,7 +72,7 @@ function assertPassphrase(passphrase) {
 	if (text.length < MIN_PASSPHRASE) {
 		throw new ArchiveError(
 			'WEAK_PASSPHRASE',
-			`The backup passphrase must be at least ${MIN_PASSPHRASE} characters: every seed on this box is only as safe as it is.`
+			`The backup passphrase must be at least ${MIN_PASSPHRASE} characters: every seed in the file is only as safe as it is.`
 		);
 	}
 	return text;
@@ -169,7 +169,7 @@ function openArchive(archive, passphrase) {
  * settings files as they are, and each wallet's two secrets. Files are copied
  * verbatim, with their modes, so a restore can put them back exactly.
  */
-function buildPayload({ dataDir, walletIds, app, engine, createdAt, withoutAssets = [] }) {
+function buildPayload({ dataDir, walletIds, app, engine, createdAt, withoutAssets = [], leftOut = [] }) {
 	const files = [];
 	const add = (rel, required) => {
 		const abs = path.join(dataDir, ...rel.split('/'));
@@ -197,7 +197,8 @@ function buildPayload({ dataDir, walletIds, app, engine, createdAt, withoutAsset
 		// file would make the archive larger than a restore accepts.
 		if (!withoutAssets.includes(id)) add(assetsBackupPath(id), false);
 	}
-	return { createdAt, app: app || null, engine: engine || null, files };
+	// What is on the box and not in the archive, by name.
+	return { createdAt, app: app || null, engine: engine || null, files, ...(leftOut.length && { leftOut }) };
 }
 
 /** The archive's files by path, refusing any path this app will not write. */
@@ -360,7 +361,8 @@ function describePayload(payload) {
 	return {
 		createdAt: (payload && payload.createdAt) || null,
 		app: (payload && payload.app) || null,
-		engine: (payload && payload.engine) || null
+		engine: (payload && payload.engine) || null,
+		...(Array.isArray(payload?.leftOut) && { leftOut: payload.leftOut })
 	};
 }
 

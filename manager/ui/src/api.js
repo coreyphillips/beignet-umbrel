@@ -94,6 +94,10 @@ const LNURL_TIMEOUT_MS = 150000;
 const PAYKIT_PUBLISH_TIMEOUT_MS = 200000;
 const PAYKIT_LOOKUP_TIMEOUT_MS = 100000;
 
+// The manager answers for an asset exchange only to its own page, which says so in a header.
+const exchange = (path, method = 'GET', body = {}) =>
+	request(`/api/asset-exchange${path}`, { method, body: method === 'GET' ? undefined : body, headers: { 'x-beignet-asset-exchange': '1' } });
+
 export const manager = {
 	config: () => request('/api/config'),
 	getSettings: () => request('/api/settings'),
@@ -115,6 +119,15 @@ export const manager = {
 	// What bitcoin costs, asked of each exchange once over Tor. The manager
 	// gives up on one that takes too long, so this waits for its answer.
 	testPriceSources: () => request('/api/price/test', { method: 'POST' }),
+	assetExchanges: () => exchange(''),
+	assetExchange: (id) => exchange(`/${id}`),
+	makeAssetExchange: (body) => exchange('', 'POST', body),
+	changeAssetExchange: (id, body) => exchange(`/${id}`, 'PATCH', body),
+	assetExchangePhrase: (id) => exchange(`/${id}/recovery-phrase`, 'POST'),
+	assetExchangePhraseSaved: (id) => exchange(`/${id}/phrase-saved`, 'POST'),
+	startAssetExchange: (id) => exchange(`/${id}/start`, 'POST'),
+	stopAssetExchange: (id) => exchange(`/${id}/stop`, 'POST'),
+	removeAssetExchange: (id, name) => exchange(`/${id}`, 'DELETE', { name }),
 	listWallets: () => request('/api/wallets'),
 	getWallet: (id) => request(`/api/wallets/${id}`),
 	createWallet: (body) => request('/api/wallets', { method: 'POST', body }),

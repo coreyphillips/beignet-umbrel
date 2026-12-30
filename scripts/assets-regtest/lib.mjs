@@ -24,8 +24,8 @@ export const done = (result) => {
 };
 
 /** One request to the manager or, through it, to a wallet's daemon. */
-export async function raw(url, { method = 'GET', body, key } = {}) {
-	const headers = {};
+export async function raw(url, { method = 'GET', body, key, headers: more } = {}) {
+	const headers = { ...more };
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 	if (key) headers['X-Idempotency-Key'] = key;
 	const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });

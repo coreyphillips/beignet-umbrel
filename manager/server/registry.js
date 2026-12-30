@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { atomicSave } = require('./atomic-save');
 
 /**
  * Persists wallet metadata (not secrets) to a JSON file on the data volume.
@@ -49,13 +50,17 @@ class Registry {
 		}
 	}
 
-	save() {
+	_refuseIfUnreadable() {
 		if (this.loadError) {
 			throw new Error(
 				`registry file could not be parsed; refusing to overwrite it (${this.loadError.message})` +
 					(this.loadError.backup ? `; a copy was kept at ${this.loadError.backup}` : '')
 			);
 		}
+	}
+
+	save() {
+		this._refuseIfUnreadable();
 		fs.mkdirSync(path.dirname(this.file), { recursive: true });
 		const tmp = `${this.file}.tmp`;
 		fs.writeFileSync(tmp, JSON.stringify([...this.records.values()], null, 2));
@@ -78,6 +83,24 @@ class Registry {
 	remove(id) {
 		this.records.delete(id);
 		this.save();
+	}
+
+	/** As upsert(), but the list changes only when the disk has it, and only its owner can read the file. */
+	upsertPersisted(rec) {
+		this._persist(new Map(this.records).set(rec.id, rec));
+	}
+
+	/** As remove(), in the same way. */
+	removePersisted(id) {
+		const records = new Map(this.records);
+		records.delete(id);
+		this._persist(records);
+	}
+
+	_persist(records) {
+		this._refuseIfUnreadable();
+		atomicSave(this.file, [...records.values()]);
+		this.records = records;
 	}
 }
 

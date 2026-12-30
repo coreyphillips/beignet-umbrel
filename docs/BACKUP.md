@@ -24,6 +24,11 @@ seed does, syncing from the chain and running whatever channel backup it was
 configured for. A wallet whose archive held assets imports them on that first
 start, checks each one against the chain, and shows them again.
 
+An [asset exchange](ASSETS.md#an-asset-exchange) is never in an archive. The
+engine only runs it on the disk it was made on, so a restored one could never
+start. The app names it before it writes an archive, and before it restores
+one that was written without it.
+
 ## Restoring
 
 From the empty first-run screen or from Settings, pick the file and type the
@@ -59,5 +64,5 @@ names the wallet either way until an archive does hold them:
   copied from there.
 
 Keep the file off this Umbrel, and the passphrase somewhere else again:
-nothing here can recover it. The archive holds every seed on the box, so a
-weak passphrase is the security of every wallet in it.
+nothing here can recover it. The archive holds the seed of every wallet in the
+list, so a weak passphrase is the security of every wallet in it.

@@ -163,6 +163,21 @@ wallet lists the channel as one its node does not hold, keeps everything it
 had on-chain, and the peer, which still holds the channel, force closes it and
 takes its own share home.
 
+## The asset exchange
+
+```sh
+node 30-exchange.mjs          # made, reached by a wallet's node through its link, stopped, started, refused, removed, and what its words bring back
+```
+
+It starts the node of an asset wallet from the engine that `BEIGNET_BIN`
+names (`.engine-prefix` by default), and both reach each other over a public
+Iroh relay, so this one needs the internet. It needs a manager without an
+exchange and leaves none, but the two wallets that it imports from the
+exchanges' words. For a manager in a container set `MANAGER_CONTAINER` to its
+name: the exchange's daemon can only be asked from inside. Behind a router that
+opens ports for whoever asks (UPnP, NAT-PMP) it has to be one: a link that would
+give the address away is never opened, and the scenario then ends without it.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MANAGER_URL` | `http://127.0.0.1:3900` | The manager |
