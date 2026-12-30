@@ -31,13 +31,17 @@ async function ready(t, options) {
 
 const routesOf = (id) => [['GET', ''], ['POST', '', { network: 'regtest' }], ['GET', '/' + id], ['PATCH', '/' + id, { electrum: { host: 'x', port: 1 } }],
 	['POST', `/${id}/recovery-phrase`], ['POST', `/${id}/phrase-saved`], ['POST', `/${id}/start`], ['POST', `/${id}/stop`],
-	['DELETE', '/' + id, { name: 'Asset exchange' }], ['GET', '/anything/else']];
+	['DELETE', '/' + id, { name: 'Asset exchange' }],
+	['POST', `/${id}/wallets`, { wallets: 1, sats: 100000 }], ['POST', `/${id}/bitcoin-address`], ['GET', `/${id}/assets`],
+	['POST', `/${id}/unit-addresses`, { assetId: 'ab'.repeat(32), units: '1', pieces: 1 }], ['DELETE', `/${id}/unit-addresses/:address`],
+	['GET', `/${id}/network-channel`], ['POST', `/${id}/network-channel`, { walletId: ORDINARY.id }], ['POST', `/${id}/network-channel/even`],
+	['GET', `/${id}/network-channel/closing`], ['POST', `/${id}/network-channel/close`], ['GET', '/anything/else']];
 
 test('every one of its routes is in this test', () => {
 	const source = fs.readFileSync(path.join(__dirname, 'routes.js'), 'utf8');
 	const known = new Set(routesOf(':id').map(([method, route]) => `${method} ${route || '/'}`));
 	const found = [...source.matchAll(/router\.(get|post|patch|put|delete)\('([^']+)'/g)].map(([, method, route]) => `${method.toUpperCase()} ${route}`);
-	assert.ok(found.length >= 9);
+	assert.ok(found.length >= 19);
 	assert.deepEqual(found.filter((route) => !known.has(route)), []);
 });
 
@@ -134,7 +138,7 @@ test('its port is taken for a new wallet and for a restored one', async (t) => {
 
 test('a wallet with its words, which an app from before the exchange let in, is named', async (t) => {
 	const { own, id, app, words } = await ready(t);
-	const warnings = async () => (await own.ask('GET', '/' + id)).body.result.warnings;
+	const warnings = async () => (await own.ask('GET', '/' + id)).body.result.warnings?.filter(({ press }) => !press) ?? null;
 	await own.ask('POST', `/${id}/phrase-saved`);
 	assert.deepEqual(await warnings(), []);
 	fs.copyFileSync(words, path.join(own.data, 'wallets', ORDINARY.id, 'secrets/mnemonic'));

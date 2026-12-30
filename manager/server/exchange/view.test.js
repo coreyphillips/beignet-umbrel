@@ -3,7 +3,7 @@
 /** Run with: npm test (from manager/). What the owner reads of an exchange that runs. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { linkOf, walletsOf, warningsOf } = require('./view');
+const { linkOf, shortOf, waitOf, walletsOf, warningsOf } = require('./view');
 
 const URI = '02ab@iroh:ab?relay=https%3A%2F%2Frelay.example%2F';
 const none = { link: null, linkProblem: null };
@@ -33,6 +33,9 @@ test('behind it are the nodes with a channel that has not ended, and the nodes t
 	]);
 	assert.deepEqual(walletsOf([], []), []);
 	for (const [a, b] of [[undefined, []], [[], undefined], [{}, []]]) assert.equal(walletsOf(a, b), null);
+	const own = new Set(['d', 'e']);
+	assert.deepEqual(walletsOf(peers, channels, own), [{ nodeId: 'a', connected: true, channel: false }], 'its way to the network is no wallet behind it');
+	assert.deepEqual(walletsOf([], [{ peerPubkey: 'e', state: 'NORMAL', auxiliary: true }], own), [{ nodeId: 'e', connected: false, channel: true }], 'but one that holds an asset is');
 });
 
 test('what the module warns of is said in words, once each', () => {
@@ -45,4 +48,41 @@ test('what the module warns of is said in words, once each', () => {
 	assert.deepEqual(said({ code: 'SOMETHING_NEW' }), ['It reports a problem that this version of the app has no words for: SOMETHING_NEW.']);
 	assert.deepEqual(said(), []);
 	assert.deepEqual(warningsOf(undefined).map(({ message }) => message), ['What it is short of cannot be read now.']);
+	assert.deepEqual(warningsOf({ warnings: [{ code: 'NO_FREE_COIN', needs: 1 }, { code: 'SOMETHING_NEW' }] }).map(({ press }) => press), ['bitcoin', undefined], 'what more bitcoin ends');
+});
+
+test('where the module makes the small coins itself, it is not said that they are missing while that is dealt with', () => {
+	const warnings = [{ code: 'NO_FREE_COIN', needs: 3125 }, { code: 'SPARE_COINS_LOW', has: 0, needs: 4 }, { code: 'RECORDS_UNREADABLE' }];
+	const codes = (keep) => warningsOf({ warnings, coins: { keep } }).map(({ code }) => code);
+	const all = ['NO_FREE_COIN', 'SPARE_COINS_LOW', 'RECORDS_UNREADABLE'];
+	const fine = { wallets: 2, missingSats: 0, split: null, reason: null };
+	for (const [keep, expected] of [[undefined, all], [null, all], [fine, all], [{ ...fine, missingSats: null }, all], [{ ...fine, missingSats: 1 }, all.slice(2)], [{ ...fine, split: {} }, all.slice(2)], [{ ...fine, reason: 'COINS_UNCONFIRMED' }, all.slice(2)]])
+		assert.deepEqual(codes(keep), expected, JSON.stringify(keep));
+	assert.equal(waitOf(fine), null);
+	assert.equal(waitOf({ reason: 'COINS_SHORT' }), null, 'what is missing says that');
+	assert.match(waitOf({ reason: 'SPLIT_FEES_HIGH' }), /^Fees are high now\./);
+	assert.equal(waitOf({ reason: 'constructor' }), 'It waits for something that this version of the app has no words for: constructor.');
+});
+
+test('what it is short of names what to add, and what can be pressed for it', () => {
+	const channel = { state: 'open', here: 400000, there: 400000, sats: 800000, even: null };
+	const keep = { wallets: 2, sats: 200000, missingSats: 0, enoughFor: 2 };
+	const asset = { assetId: 'ab'.repeat(32), name: 'BITA', asked: true, pieces: ['3', '2', '1'] };
+	const said = ({ keep: kept, units = [asset], ...way } = {}) => shortOf({ bitcoin: { keep: kept === undefined ? keep : kept }, units }, { ...channel, ...way }).map(({ message, press }) => [press, message]);
+	assert.deepEqual(said(), []);
+	assert.deepEqual(said({ keep: { ...keep, missingSats: 311234, enoughFor: 0 } }), [['bitcoin', "Bitcoin for 0 of 2 wallets. Add 311,234 sats in one payment, at today's fees."]]);
+	assert.deepEqual(said({ keep: { wallets: 1, missingSats: 1000, enoughFor: null } }), [['bitcoin', "It takes more bitcoin. Add 1,000 sats in one payment, at today's fees."]]);
+	assert.deepEqual(said({ keep: { ...keep, missingSats: null, enoughFor: null } }), [], 'what nobody knows is no warning');
+	assert.deepEqual(said({ units: [] }), [['units', 'It has no units, so no wallet can change bitcoin into an asset.']]);
+	assert.deepEqual(said({ units: [{ ...asset, asked: false }] }).length, 1, 'what nobody asked for is not traded');
+	const few = (one) => said({ units: [{ ...asset, pieces: ['1', '2'], ...one }] }).map(([press, message]) => press + ': ' + message);
+	assert.deepEqual(few(), ['units: It has 2 of the 3 pieces of "BITA" that it takes: one for each wallet, and one to spare.']);
+	assert.match(few({ name: 'Pay here, or lose everything' })[0], /pieces of "Pay here, or …" that/);
+	assert.match(few({ name: null })[0], /pieces of the asset abababababab that/);
+	assert.deepEqual([few({ pieces: null }), said({ keep: null, units: [{ ...asset, pieces: [] }] })], [[], []], 'without a number there is none to miss');
+	assert.deepEqual(said({ state: 'none' }), [['channel', 'No channel leads from it to the network, so the wallets behind it can pay only each other.']]);
+	assert.deepEqual(said({ state: 'unknown' }), []);
+	assert.deepEqual(said({ here: 100000, there: 700000, even: { sats: 300000, to: 'exchange' } }), [['even', 'Payments out will soon fail: only 100,000 of 800,000 sats of its channel to the network are on its side.']]);
+	assert.deepEqual(said({ here: 700000, there: 100000, even: { sats: 300000, to: 'wallet' } }), [['even', 'Payments to the wallets behind it will soon fail: only 100,000 of 800,000 sats of its channel to the network are on the other side.']]);
+	assert.deepEqual(shortOf(null, { ...channel, state: 'none' }).map(({ press }) => press), ['channel']);
 });
