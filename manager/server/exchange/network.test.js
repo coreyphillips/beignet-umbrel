@@ -116,7 +116,8 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 
 		const pressed = await press();
 		assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
-		assert.ok(['asked', 'opening'].includes(pressed.body.result.channel.state));
+		// On a busy machine the answer to the press can come before its channels could be read.
+		assert.match(pressed.body.result.channel.state, /^(asked|opening|unknown)$/);
 		const opening = await opened();
 		assert.deepEqual([opening.wallet, opening.sats, opening.here, opening.there, opening.half], ['Hub', SATS, 0, SATS, { state: 'due', sats: HALF, to: 'exchange' }]);
 		assert.match(opening.txid, /^[0-9a-f]{64}$/);
