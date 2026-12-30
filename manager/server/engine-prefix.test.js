@@ -59,6 +59,15 @@ test('a second copy of the engine, of the library or of what they share is refus
 	}
 });
 
+test('an engine outside the range that the adapter names is refused', (t) => {
+	const root = prefix(t);
+	const manifest = path.join(root, 'node_modules/@doberge/beignet/package.json');
+	fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), peerDependencies: { beignet: '>=2.0.0 <3.0.0' } }));
+	const { status, said } = check(root);
+	assert.equal(status, 1, said);
+	assert.match(said, /@doberge\/beignet needs beignet >=2\.0\.0 <3\.0\.0 and the prefix holds 1\.2\.3/);
+});
+
 test('two copies of a package that is only functions are no fault', (t) => {
 	const { status, said } = check(prefix(t, [['@noble/hashes', 'bitcoinjs-lib']]));
 	assert.equal(status, 0, said);
