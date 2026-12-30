@@ -263,7 +263,7 @@ test('before a restore it says what the file does not hold, by name', async () =
 		try {
 			await attach(r.$('[data-testid="restore-file"]'), archiveFile());
 			await type(r.$('[data-testid="restore-passphrase"]'), 'a good long passphrase');
-			assert.equal(r.$('[data-testid="backup-left-out"]'), null);
+			assert.ok(!r.$('[data-testid="backup-left-out"]'));
 			await click(r.$('[data-testid="restore-open"]'));
 			await settle(20);
 			assert.equal(r.$('[data-testid="backup-left-out"]')?.textContent ?? null, said);

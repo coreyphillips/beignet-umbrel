@@ -85,10 +85,10 @@ for (const [what, defaultNetwork, list, expected] of LISTS) test('the row of the
 	try {
 		await settle(10);
 		const row = r.$('[data-section="asset-exchange"]');
-		if (!expected) return assert.equal(row, null);
+		if (!expected) return assert.ok(!row);
 		assert.match(row.textContent, expected);
 		const button = row.querySelector('button.btn');
-		if (list instanceof Error) return assert.equal(button, null);
+		if (list instanceof Error) return assert.ok(!button);
 		await click(button);
 		assert.deepEqual(r.$$('[role="dialog"] h3').map((h) => h.firstChild.textContent), ['Settings', 'Asset exchange (regtest)']);
 	} finally {
