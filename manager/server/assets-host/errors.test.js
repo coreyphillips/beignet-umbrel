@@ -323,7 +323,7 @@ test('a proof that does not verify is told apart from trouble reaching anything'
 test('every refusal of a payment that means nothing left the wallet has a sentence here, and the list of them is not kept here', () => {
 	// Which codes those are is the library's to say (its export
 	// ASSET_PAYMENT_REFUSALS, read by adapter.js). These are the ones it
-	// names at ts-tap 2df9663: a row that fails on one says why.
+	// names at doberge 2df9663: a row that fails on one says why.
 	const named = ['NOT_READY', 'INVALID', 'UNKNOWN_CHANNEL', 'NO_QUOTE', 'QUOTE_EXPIRED', 'PRICE_BOUND', 'INSUFFICIENT_OUTBOUND', 'BAD_INVOICE', 'INVOICE_EXPIRED', 'AMOUNT_REQUIRED', 'ALREADY_PAID', 'PAYMENT'];
 	for (const name of named) {
 		const mapped = mapLightning(coded(`ERR_BEIGNET_LN_${name}`, 'the detail of what went wrong'));

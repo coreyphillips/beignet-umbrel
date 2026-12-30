@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The regtest chain the assets scenarios run on: ts-tap's own Docker stack
+# The regtest chain the assets scenarios run on: doberge's own Docker stack
 # (bitcoind, electrs and lnd, with tapd as published), started under a project
 # name and ports of its own so it runs beside anything else.
 #
@@ -10,8 +10,8 @@
 #   scripts/assets-regtest/stack.sh down      stop it and keep its volumes
 #   scripts/assets-regtest/stack.sh wipe      stop it and delete its volumes
 #
-# TS_TAP_DIR names the ts-tap checkout whose docker/compose.yml is used
-# (default: ../ts-tap beside this repository). ASSETS_TAPD_IMAGE names another
+# DOBERGE_DIR names the doberge checkout whose docker/compose.yml is used
+# (default: ../doberge beside this repository). ASSETS_TAPD_IMAGE names another
 # tapd, v0.8.9 or later. ASSETS_SPLIT_TREE_HEIGHT is the block from which tapd
 # and the wallets apply the proof rules mainnet has from block 978,493 on
 # (default 1; 0 for a chain that never does). Only this project's containers
@@ -20,8 +20,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-TS_TAP_DIR="${TS_TAP_DIR:-$ROOT/../ts-tap}"
-[ -f "$TS_TAP_DIR/docker/compose.yml" ] || { echo "no ts-tap checkout at $TS_TAP_DIR (set TS_TAP_DIR)" >&2; exit 1; }
+DOBERGE_DIR="${DOBERGE_DIR:-$ROOT/../doberge}"
+[ -f "$DOBERGE_DIR/docker/compose.yml" ] || { echo "no doberge checkout at $DOBERGE_DIR (set DOBERGE_DIR)" >&2; exit 1; }
 
 export COMPOSE_PROJECT_NAME="${ASSETS_REGTEST_PROJECT:-umbrel-assets-regtest}"
 export TAP_BITCOIND_PORT="${TAP_BITCOIND_PORT:-18543}"
@@ -33,7 +33,7 @@ STATE="${ASSETS_REGTEST_STATE:-$HERE/.state}"
 # compose.upstream.yml and compose.litd.yml add the two peers of
 # 25-ln-upstream.mjs, which only `upstream` and `litd` start; naming them
 # here lets `down` and `wipe` reach them too.
-compose=(docker compose -p "$COMPOSE_PROJECT_NAME" -f "$TS_TAP_DIR/docker/compose.yml" -f "$HERE/compose.override.yml" -f "$HERE/compose.upstream.yml" -f "$HERE/compose.litd.yml")
+compose=(docker compose -p "$COMPOSE_PROJECT_NAME" -f "$DOBERGE_DIR/docker/compose.yml" -f "$HERE/compose.override.yml" -f "$HERE/compose.upstream.yml" -f "$HERE/compose.litd.yml")
 
 btc() {
 	"${compose[@]}" exec -T bitcoind bitcoin-cli -regtest -rpcport=18443 -rpcuser=taptest -rpcpassword=taptest "$@"
@@ -81,7 +81,7 @@ up)
 # Written by scripts/assets-regtest/stack.sh up. Source it before starting
 # the manager and before running a scenario.
 export ASSETS_REGTEST_PROJECT=$COMPOSE_PROJECT_NAME
-export TS_TAP_DIR=$TS_TAP_DIR
+export DOBERGE_DIR=$DOBERGE_DIR
 export DEFAULT_NETWORK=regtest
 export DEFAULT_ELECTRUM_HOST=127.0.0.1
 export DEFAULT_ELECTRUM_PORT=$TAP_ELECTRUM_PORT
@@ -98,9 +98,9 @@ ENV
 upstream)
 	# The peer of 25-ln-upstream.mjs: lnd and tapd of the upstream
 	# implementation in one process, on this stack's chain. `up` first.
-	image="${ASSETS_UPSTREAM_IMAGE:-ts-tap-native-interop:upstream}"
+	image="${ASSETS_UPSTREAM_IMAGE:-doberge-native-interop:upstream}"
 	if ! docker image inspect "$image" >/dev/null 2>&1; then
-		echo "no image $image: ts-tap's npm run regtest:lightning:upstream builds it (docker/native-interop)" >&2
+		echo "no image $image: doberge's npm run regtest:lightning:upstream builds it (docker/native-interop)" >&2
 		exit 1
 	fi
 	"${compose[@]}" up -d --no-build --wait integrated
@@ -110,9 +110,9 @@ litd)
 	# The peer of 25-ln-upstream.mjs with ASSETS_UPSTREAM_PEER=litd:
 	# Lightning Terminal v0.17.11 as published, on this stack's chain. `up`
 	# first.
-	image="${ASSETS_LITD_IMAGE:-ts-tap-native-interop:litd-v0.17.11}"
+	image="${ASSETS_LITD_IMAGE:-doberge-native-interop:litd-v0.17.11}"
 	if ! docker image inspect "$image" >/dev/null 2>&1; then
-		echo "no image $image: ts-tap's NATIVE_INTEROP_PEER=litd npm run regtest:lightning:upstream builds it (docker/native-interop/Dockerfile.litd)" >&2
+		echo "no image $image: doberge's NATIVE_INTEROP_PEER=litd npm run regtest:lightning:upstream builds it (docker/native-interop/Dockerfile.litd)" >&2
 		exit 1
 	fi
 	"${compose[@]}" up -d --no-build --wait litd

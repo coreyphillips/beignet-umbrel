@@ -9,7 +9,7 @@
  * engine. Anything else a handler throws reaches the caller as a generic 500
  * and is logged by the daemon with its stack.
  *
- * The library underneath (ts-tap, and its Beignet adapter) throws errors with
+ * The library underneath (doberge, and its Beignet adapter) throws errors with
  * a stable string `code`. mapError turns the ones a person can act on into
  * the codes the dashboard knows (manager/ui/src/lib/assets-api.js).
  */

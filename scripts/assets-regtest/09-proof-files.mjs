@@ -25,7 +25,7 @@ const exportProof = (id, rowId) => x(id, `/proofs/export?id=${rowId}`);
 // run, from the engine prefix the manager uses.
 const PREFIX = process.env.ENGINE_PREFIX || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '.engine-prefix');
 function forger() {
-	const tap = createRequire(path.join(PREFIX, 'node_modules', 'noop.js'))('ts-tap');
+	const tap = createRequire(path.join(PREFIX, 'node_modules', 'noop.js'))('doberge');
 	return (fileBytes, change) => {
 		const file = tap.proof.decodeFile(Buffer.from(fileBytes));
 		const proofs = tap.proof.fileProofs(file);

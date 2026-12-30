@@ -390,7 +390,7 @@ async function withPackages(fn) {
 		fs.writeFileSync(file, text);
 	};
 	write(
-		path.join(modules, 'ts-tap', 'index.js'),
+		path.join(modules, 'doberge', 'index.js'),
 		`module.exports = {
 	asset: { AssetType: { Normal: 0, Collectible: 1 } },
 	address: { AddressVersion: { V1: 1, V2: 2 } },
@@ -399,9 +399,9 @@ async function withPackages(fn) {
 	store: { keyValueStores: () => ({ stores: {}, keyIndexes: {} }) }
 };`
 	);
-	write(path.join(modules, 'ts-tap', 'package.json'), '{"name":"ts-tap","main":"index.js"}');
-	write(path.join(modules, '@ts-tap', 'beignet', 'index.js'), 'module.exports = { createBeignetAdapter: () => ({ the: "adapter" }) };');
-	write(path.join(modules, '@ts-tap', 'beignet', 'package.json'), '{"name":"@ts-tap/beignet","main":"index.js"}');
+	write(path.join(modules, 'doberge', 'package.json'), '{"name":"doberge","main":"index.js"}');
+	write(path.join(modules, '@doberge', 'beignet', 'index.js'), 'module.exports = { createBeignetAdapter: () => ({ the: "adapter" }) };');
+	write(path.join(modules, '@doberge', 'beignet', 'package.json'), '{"name":"@doberge/beignet","main":"index.js"}');
 	try {
 		return await fn(modules);
 	} finally {

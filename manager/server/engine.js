@@ -110,7 +110,7 @@ const EXTENSION_API_MARKERS = ['beignet-extension-api/1'];
 // The two packages the assets host is built on. They are installed beside
 // the engine, in the same node_modules, so the adapter resolves the one
 // engine copy the daemon runs (docs/ASSETS.md).
-const ASSETS_PACKAGES = ['ts-tap', '@ts-tap/beignet'];
+const ASSETS_PACKAGES = ['doberge', '@doberge/beignet'];
 
 /** The text of a module beside the daemon binary, or null when absent. */
 function siblingModule(bin, file) {
@@ -269,7 +269,7 @@ function assetChannelsAvailable(bin = process.env.BEIGNET_BIN) {
 	const modules = assetsModulesDir(bin);
 	if (!modules || !extensionsAvailable(bin)) return false;
 	if (!probe(bin, 'extension.js', ['auxiliaryChannels'])) return false;
-	return fs.existsSync(path.join(modules, '@ts-tap', 'beignet', 'dist', 'lightning.js'));
+	return fs.existsSync(path.join(modules, '@doberge', 'beignet', 'dist', 'lightning.js'));
 }
 
 /**

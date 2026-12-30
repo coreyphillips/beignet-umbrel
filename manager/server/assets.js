@@ -209,7 +209,7 @@ function assetsEnv(rec, { available, modulesDir, hostModule = HOST_MODULE, mode,
 	const paths = assetsPaths(walletDir);
 	const out = {
 		BEIGNET_EXTENSIONS: hostModule,
-		// Where ts-tap and its adapter are installed, beside the engine.
+		// Where doberge and its adapter are installed, beside the engine.
 		BEIGNET_ASSETS_MODULES: modulesDir,
 		BEIGNET_ASSETS_UNIVERSES: JSON.stringify(universesFor(rec, env)),
 		// The wallet's network mode decides how the host reaches a universe

@@ -2,7 +2,7 @@
 
 /**
  * What one bitcoin is worth in an asset: how many of the asset's smallest units
- * it buys. That is the rate the wallet host quotes by (ts-tap, docs/beignet.md,
+ * it buys. That is the rate the wallet host quotes by (doberge, docs/beignet.md,
  * "units per BTC").
  *
  * `worth` says what one whole unit is worth, in one of three ways:

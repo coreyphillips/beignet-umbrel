@@ -18,7 +18,7 @@ const { beignetExtension, LOADER, libraryThere } = require('./loader');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beignet-exchange-loader-'));
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const LIBRARY = '@ts-tap/beignet';
+const LIBRARY = '@doberge/beignet';
 /** A folder of packages whose library gives back what it was given. */
 function modules(name, attach = '() => "attached"', entry = './extension') {
 	const dir = path.join(root, name, 'node_modules');
@@ -81,8 +81,8 @@ test('the engine accepts the file, and the image keeps it so', () => {
 test('no other file of the exchange names the library', () => {
 	const others = fs.readdirSync(__dirname).filter((name) => name.endsWith('.js') && !name.endsWith('.test.js') && name !== 'loader.js');
 	assert.ok(others.length > 4);
-	for (const name of others) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, name), 'utf8'), /ts-tap/, name);
-	assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../../../scripts/check-exchange-module.mjs'), 'utf8'), /ts-tap/);
+	for (const name of others) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, name), 'utf8'), /doberge/, name);
+	assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../../../scripts/check-exchange-module.mjs'), 'utf8'), /doberge/);
 });
 
 const PREFIX = process.env.ASSETS_ENGINE_PREFIX;

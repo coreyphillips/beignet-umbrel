@@ -5,7 +5,7 @@
  * rest of the host is given in its place.
  *
  * The entry stood in for here has the names and shapes the library ships
- * (ts-tap 2df9663), which is what adapter.js was written to (the numbered
+ * (doberge 2df9663), which is what adapter.js was written to (the numbered
  * list at the top of its Lightning section): each call below is that list,
  * as a check. The last test loads the real entry when it is given a path.
  *
@@ -32,7 +32,7 @@ const hexOf = (b) => b.toString('hex');
 function withModules(files, fn) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-adapter-'));
 	const modules = path.join(dir, 'node_modules');
-	const root = path.join(modules, '@ts-tap', 'beignet');
+	const root = path.join(modules, '@doberge', 'beignet');
 	try {
 		for (const [name, text] of Object.entries(files)) {
 			fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -44,11 +44,11 @@ function withModules(files, fn) {
 	}
 }
 
-const PACKAGE = JSON.stringify({ name: '@ts-tap/beignet', main: 'dist/index.js', exports: { '.': './dist/index.js', './lightning': './dist/lightning.js' } });
+const PACKAGE = JSON.stringify({ name: '@doberge/beignet', main: 'dist/index.js', exports: { '.': './dist/index.js', './lightning': './dist/lightning.js' } });
 const REFUSALS = ['ERR_BEIGNET_LN_NO_QUOTE', 'ERR_BEIGNET_LN_QUOTE_EXPIRED', 'ERR_BEIGNET_LN_PAYMENT'];
 const GROUP = Buffer.concat([Buffer.from([3]), buf(0xcd)]);
 
-/** The entry in the names and shapes the library ships (ts-tap 2df9663), recording what it is asked. */
+/** The entry in the names and shapes the library ships (doberge 2df9663), recording what it is asked. */
 function fakeEntry({ supported = true, startFails = null } = {}) {
 	const seen = { calls: [], made: null, started: null, bound: [], closed: 0, hostClosed: 0, backedUp: [], restored: [] };
 	const note = (name, arg) => {
@@ -924,7 +924,7 @@ test('stopping closes the service once and leaves the provider; closing lets go 
  * must say no, and the host must be the host it was before there was an
  * entry.
  *
- * Run: cd manager && ASSETS_LIGHTNING_ENTRY=/path/to/node_modules/@ts-tap/beignet/dist/lightning.js \
+ * Run: cd manager && ASSETS_LIGHTNING_ENTRY=/path/to/node_modules/@doberge/beignet/dist/lightning.js \
  *        node --test server/assets-host/adapter.test.js
  */
 const REAL_ENTRY = process.env.ASSETS_LIGHTNING_ENTRY ? path.resolve(process.env.ASSETS_LIGHTNING_ENTRY) : null;
@@ -987,7 +987,7 @@ test(
 
 		// The same through the host's own way in, when the entry sits in a node_modules directory.
 		const modules = path.resolve(path.dirname(REAL_ENTRY), '..', '..', '..');
-		if (path.basename(modules) !== 'node_modules' || !fs.existsSync(path.join(modules, 'ts-tap'))) return;
+		if (path.basename(modules) !== 'node_modules' || !fs.existsSync(path.join(modules, 'doberge'))) return;
 		const { attach, lightningFor } = require('./index');
 		const context = () => ({ storage: memoryStorage().storage, network: 'regtest', wallet: {}, logger: { info: () => undefined, warn: () => undefined, error: () => undefined } });
 		const wished = parseConfig('regtest', { BEIGNET_ASSETS_MODULES: modules, BEIGNET_ASSETS_LIGHTNING: 'full' });

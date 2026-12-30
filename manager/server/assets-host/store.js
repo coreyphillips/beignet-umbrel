@@ -38,7 +38,7 @@ const sha256Hex = (text) => crypto.createHash('sha256').update(text).digest('hex
 const longKey = (key) => `${LONG}${key.slice(0, HEAD)}/${sha256Hex(key)}`;
 
 /**
- * The storage the library's reference stores need (ts-tap's
+ * The storage the library's reference stores need (doberge's
  * `store.KeyValueBackend`), over the extension's storage view. A write of
  * several keys is one database transaction.
  */

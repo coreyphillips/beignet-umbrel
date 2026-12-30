@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 
 export const M = process.env.MANAGER_URL || 'http://127.0.0.1:3900';
 export const PROJECT = process.env.ASSETS_REGTEST_PROJECT || 'umbrel-assets-regtest';
-export const TS_TAP_DIR = process.env.TS_TAP_DIR || '';
+export const DOBERGE_DIR = process.env.DOBERGE_DIR || '';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(...a);
