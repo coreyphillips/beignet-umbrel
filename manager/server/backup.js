@@ -72,7 +72,7 @@ function assertPassphrase(passphrase) {
 	if (text.length < MIN_PASSPHRASE) {
 		throw new ArchiveError(
 			'WEAK_PASSPHRASE',
-			`The backup passphrase must be at least ${MIN_PASSPHRASE} characters: every seed on this box is only as safe as it is.`
+			`The backup passphrase must be at least ${MIN_PASSPHRASE} characters: every seed in the file is only as safe as it is.`
 		);
 	}
 	return text;
