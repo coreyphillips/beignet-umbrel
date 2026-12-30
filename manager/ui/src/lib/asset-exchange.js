@@ -115,14 +115,14 @@ export function channelLines({ state, wallet: name, runs, sats: size, here, ther
 		unknown: ['It cannot be read now.'],
 		none: note === 'NOT_OPENED' ? ['The channel was not opened, and nothing was paid.'] : note === 'CLOSED' ? ['It was closed.'] : ['There is none yet.'],
 		asked: [`One of ${sats(size)} is being opened by ${wallet}.`],
-		opening: [`One of ${sats(size)}, opened by ${wallet}. It can be used once it has a few blocks, in about half an hour.`],
+		opening: [`One of ${sats(size)}, opened by ${wallet}. It can be used once it has a few blocks${runs ? ', in about half an hour' : ' and that wallet runs again'}.`],
 		open: [`One of ${sats(size)} with ${wallet}: ${sats(here)} on this side, ${sats(there)} on the other.`],
-		away: [`One of ${sats(size)} with ${wallet}. The two do not reach each other now.`],
+		away: [`One of ${sats(size)} with ${wallet}. The two do not reach each other now${runs ? '' : ', because that wallet does not run'}.`],
 		closing: [`The one with ${wallet} is being closed.`],
 		broken: [`The one with ${wallet} is broken and carries no payments. Close it on the page of that wallet.`]
 	}[state];
-	if (['asked', 'opening', 'away'].includes(state) && !runs) lines.push(`That wallet does not run now${state === 'asked' ? ', so whether it has opened it is not known' : ''}.`);
-	if (half?.state === 'due') lines.push(`${state === 'open' ? 'Next' : 'After that'}, ${sats(half.sats)} move to ${to}.`);
+	if (state === 'asked' && !runs) lines.push('That wallet does not run now, so whether it has opened it is not known.');
+	if (half?.state === 'due') lines.push(`${{ open: 'Next', away: 'Once they do' }[state] ?? 'After that'}, ${sats(half.sats)} move to ${to}.`);
 	if (half?.state === 'asked') lines.push(`${sats(half.sats)} are on their way to ${to}.`);
 	if (half?.state === 'stuck') lines.push(`${half.to === 'exchange' && here === 0 ? 'Half of it has' : `${sats(half.sats)} have`} not moved over yet.`);
 	return lines;

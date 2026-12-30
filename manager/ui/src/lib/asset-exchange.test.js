@@ -71,11 +71,13 @@ test('the way to the network says how it stands, and what of it is not known', (
 	assert.deepEqual(lines({ ...empty, state: 'unknown' }), ['It cannot be read now.']);
 	assert.deepEqual(lines({ ...empty, wallet: 'Hub', sats: 800000, state: 'asked', runs: false }), ['One of 800,000 sats is being opened by Hub.', 'That wallet does not run now, so whether it has opened it is not known.']);
 	assert.deepEqual(lines({ state: 'opening', here: 0, half: due }), ['One of 800,000 sats, opened by Hub. It can be used once it has a few blocks, in about half an hour.', 'After that, 400,000 sats move to the exchange.']);
+	assert.deepEqual(lines({ state: 'opening', runs: false, here: 0, half: due }), ['One of 800,000 sats, opened by Hub. It can be used once it has a few blocks and that wallet runs again.', 'After that, 400,000 sats move to the exchange.']);
 	assert.deepEqual(lines({ here: 0, half: due })[1], 'Next, 400,000 sats move to the exchange.');
 	assert.deepEqual(lines({ here: 0, half: { ...due, state: 'asked' } })[1], '400,000 sats are on their way to the exchange.');
 	assert.deepEqual(lines({ here: 0, half: { ...due, state: 'stuck' } })[1], 'Half of it has not moved over yet.');
 	assert.deepEqual(lines({ half: { state: 'stuck', sats: 300000, to: 'wallet' } })[1], '300,000 sats have not moved over yet.');
-	assert.deepEqual(lines({ state: 'away', runs: false }), ['One of 800,000 sats with Hub. The two do not reach each other now.', 'That wallet does not run now.']);
+	assert.deepEqual(lines({ state: 'away' }), ['One of 800,000 sats with Hub. The two do not reach each other now.']);
+	assert.deepEqual(lines({ state: 'away', runs: false, half: due }), ['One of 800,000 sats with Hub. The two do not reach each other now, because that wallet does not run.', 'Once they do, 400,000 sats move to the exchange.']);
 	assert.deepEqual(lines({ state: 'closing' }), ['The one with Hub is being closed.']);
 	assert.deepEqual(lines({ state: 'broken', wallet: null }), ['The one with a wallet that this app no longer has is broken and carries no payments. Close it on the page of that wallet.']);
 });
