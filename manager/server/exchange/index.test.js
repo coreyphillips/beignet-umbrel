@@ -50,19 +50,19 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		const running = await state(id);
 		assert.deepEqual(Object.keys(running), ['id', 'name', 'network', 'electrum', 'phrasePending', 'createdAt', 'wanted', 'running', 'ready', 'reason']);
 		assert.deepEqual([running.name, running.running, running.reason], ['Asset exchange', true, null]);
-		assert.deepEqual((await ask('GET')).body.result, { networks: ['regtest'], making: [], exchanges: [running] });
+		assert.deepEqual((await ask('GET')).body.result, { networks: ['regtest'], exchanges: [running] });
 		assert.deepEqual((await app.call('GET', '/api/wallets')).body.result.map((w) => w.id), [ORDINARY.id]);
 		assert.deepEqual(own.wallets().map((rec) => rec.id), [ORDINARY.id]);
 
 		says({ 'GET /peers': [{ pubkey: PEER, state: 'ready' }] });
 		const before = await look();
-		assert.deepEqual([before.phrasePending, before.link, before.wallets], [true, null, null], 'nothing before its words');
+		assert.deepEqual([before.phrasePending, before.link, before.wallets, before.warnings], [true, null, null, null], 'nothing before its words');
 		const { mnemonic } = (await ask('POST', `/${id}/recovery-phrase`)).body.result;
 		assert.equal(mnemonic, fs.readFileSync(path.join(folder(id), 'secrets/mnemonic'), 'utf8'));
 		assert.equal((await ask('POST', `/${id}/phrase-saved`)).body.result.phrasePending, false);
 		const after = await look();
 		assert.match(after.link, /^02[0-9a-f]{64}@iroh:[0-9a-f]{64}\?relay=https%3A%2F%2F/);
-		assert.deepEqual(after.wallets, [{ nodeId: PEER, connected: true, channel: false }]);
+		assert.deepEqual([after.wallets, after.warnings], [[{ nodeId: PEER, connected: true, channel: false }], []]);
 
 		const told = ({ wanted, running, ready, reason }) => ({ wanted, running, ready, code: reason.code, retrying: reason.retrying });
 		assert.deepEqual(told((await ask('POST', `/${id}/stop`)).body.result), { wanted: false, running: false, ready: false, code: 'STOPPED', retrying: false });
@@ -134,7 +134,7 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 	});
 
 	t.test('until the module says that it runs, it is not ready and is asked nothing else', async (t) => {
-		const { own, id, standIn, says, state, look, reaches } = await ready(t);
+		const { own, id, standIn, says, state, reaches } = await ready(t);
 		await own.app.stop();
 		says({ [MODULE]: { role: 'primary', ready: false, reason: 'ASSETS_STARTING' } });
 		const before = standIn.asked(id).length;
@@ -150,7 +150,6 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		assert.equal((await state(id)).ready, false, 'a module of another role is not this one');
 		says({});
 		await reaches(id, 'ready');
-		assert.deepEqual((await look()).warnings, []);
 	});
 
 	t.test('a module that does not attach is tried again, and its daemon runs on', async (t) => {
@@ -159,7 +158,7 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		await restart();
 		const failed = await reaches(id, 'MODULE_FAILED');
 		assert.deepEqual([failed.running, failed.ready, failed.reason.retrying], [true, false, true]);
-		assert.match(failed.reason.message, /The app keeps trying\. The reason: no room\.$/);
+		assert.match(failed.reason.message, /The app keeps trying to start it\. The reason: no room\.$/);
 		await until(() => standIn.starts(id) >= 4, 'two more starts');
 		assert.deepEqual(await reasons(id, sleep(1000)), ['MODULE_FAILED'], 'not that it is starting');
 		assert.equal((await state(id)).reason.retrying, true);
@@ -168,9 +167,9 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 	});
 
 	t.test('without the module\'s files it runs on, and says that it cannot trade', async (t) => {
-		const { own, id, standIn, says, reaches, reasons, ask } = await ready(t);
+		const { own, id, standIn, says, reaches, ask } = await ready(t);
 		await own.app.stop();
-		fs.renameSync(standIn.library, standIn.library + '.away');
+		fs.rmSync(standIn.library, { recursive: true });
 		await own.run();
 		const without = await reaches(id, 'MODULE_MISSING');
 		await until(async () => (await own.state(id)).running, 'its daemon');
@@ -186,8 +185,9 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		await sleep(2500);
 		const refused = await reaches(id, 'MODULE_MISSING');
 		assert.deepEqual([refused.running, refused.reason.message, refused.reason.retrying, standIn.starts(id)], [false, without.reason.message, false, 3]);
-		await ask('POST', `/${id}/start`);
-		assert.deepEqual(await reasons(id, sleep(500)), ['STARTING', 'MODULE_MISSING'], 'the owner sees that a start was tried');
+		assert.equal((await ask('POST', `/${id}/start`)).body.result.reason.code, 'STARTING', 'the owner sees that a start is tried');
+		await until(() => standIn.starts(id) === 4, 'a start');
+		await reaches(id, 'MODULE_MISSING');
 	});
 
 	for (const [what, answers] of Object.entries({
@@ -249,6 +249,8 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		await reaches(id, 'ready');
 		says({ [MODULE]: NOT_LOADED });
 		assert.equal((await reaches(id, 'MODULE_FAILED')).ready, false);
+		says({ [MODULE]: { role: 'primary', ready: false, failing: [null, 'x'] } });
+		assert.equal((await reaches(id, 'STARTING')).ready, false, 'an answer in another shape does not end the app');
 	});
 
 	t.test('it waits for an Electrum server that is away', async (t) => {
@@ -392,8 +394,8 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		await reaches(id, 'ready');
 		const asked = standIn.asked(id).length;
 		assert.equal((await remove(id)).status, 200);
-		const last = standIn.asked(id).slice(asked).filter((line) => line !== MODULE);
-		assert.deepEqual(last, ['GET /channels', 'POST /wallet/refresh', 'GET /balance', 'GET /x/assets/primary'], 'the chain is read before the coins');
+		const last = standIn.asked(id).slice(asked).filter((line) => ![MODULE, 'GET /health', 'GET /info'].includes(line));
+		assert.deepEqual(last, ['GET /channels', 'POST /wallet/refresh', 'GET /balance', 'GET /x/assets/primary', 'GET /channels'], 'the chain is read before the coins');
 		assert.deepEqual(own.records(), []);
 	});
 

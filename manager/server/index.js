@@ -8,6 +8,7 @@ const { createDaemonProxy } = require('./daemon-proxy');
 const { RESTORE_BODY_LIMIT_BYTES } = require('./backup');
 const { createAccessGuard } = require('./access-control');
 const { createTransactionsRoute } = require('./dropped-transactions');
+const { exchangeRoutes } = require('./exchange/routes');
 
 function asyncHandler(fn) {
 	return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -75,6 +76,8 @@ async function main() {
 	// The Pubky identity phrase holds the wallet's published identity: the
 	// same guard as the seed it is derived from.
 	app.use('/api/wallets/:id/paykit/phrase', accessGuard.strict);
+	// Every route of an asset exchange, for its words and its money.
+	app.use('/api/asset-exchange', accessGuard.strict, exchangeRoutes(manager.exchange));
 
 	// A restore carries the whole archive in its body (base64), which on a box
 	// with many wallets is larger than any other request here. Mounted first so

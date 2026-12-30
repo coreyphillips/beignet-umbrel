@@ -21,7 +21,7 @@ test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 const LIBRARY = '@ts-tap/beignet';
 /** A folder of packages whose library gives back what it was given. */
 function modules(name, attach = '() => "attached"', entry = './extension') {
-	const dir = path.join(root, name);
+	const dir = path.join(root, name, 'node_modules');
 	const library = path.join(dir, LIBRARY);
 	fs.mkdirSync(library, { recursive: true });
 	fs.writeFileSync(path.join(library, 'package.json'), JSON.stringify({ name: LIBRARY, exports: { [entry]: './built.js' } }));
@@ -49,7 +49,7 @@ test('its proof server is asked over Tor and never in another way, but on regtes
 	assert.deepEqual(await (await ask('regtest', {})(local)).json(), { here: true });
 	await assert.rejects(ask('mainnet', {})('https://proofs.example/x'), { code: 'TOR_UNAVAILABLE' });
 	await assert.rejects(ask('mainnet', { BEIGNET_TOR_PROXY: '127.0.0.1:9' })('https://proofs.example/x'), /over Tor/);
-	await assert.rejects(ask('mainnet', { BEIGNET_TOR_PROXY: '127.0.0.1:9' })(local), { code: 'PRIVATE_URL' });
+	await assert.rejects(ask('mainnet', { BEIGNET_TOR_PROXY: '127.0.0.1:9' })(local), { code: 'INSECURE_URL' });
 });
 
 test('the code of a refusal stands before its sentence, which is all that the engine passes on', async () => {

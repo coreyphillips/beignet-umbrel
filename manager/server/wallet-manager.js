@@ -103,6 +103,7 @@ const {
 	assetsModulesDir
 } = require('./engine');
 const { normalizeElectrumTls, electrumTlsEnv } = require('./electrum-tls');
+const { AssetExchange } = require('./exchange');
 const { electrumRequests, cachedProbe, discoverServers } = require('./electrum-probe');
 const lfbw = require('./lfbw');
 const ffor = require('./ffor');
@@ -293,11 +294,14 @@ class WalletManager {
 		this.prices = createPrices({ torProxy: config.torProxy });
 		// Each wallet's pubky, worked out from its seed once: it is public.
 		this.pubkys = new Map();
+		// The asset exchange is no wallet of the registry (see exchange/index.js).
+		this.exchange = new AssetExchange(this);
 	}
 
 	async init() {
 		this.settings.load();
 		this.registry.load();
+		this.exchange.registry.load();
 
 		process.stdout.write(
 			`engine: beignet ${this.engineVersion || 'unknown version'}` +
@@ -337,6 +341,7 @@ class WalletManager {
 				);
 			}
 		}
+		this.exchange.resume();
 		if (config.torProxy) this._scheduleTorCheck();
 	}
 
@@ -991,6 +996,7 @@ class WalletManager {
 			this.registry
 				.list()
 				.map((rec) => rec.port)
+				.concat(this.exchange?.ports() ?? [])
 				.filter(Boolean)
 		);
 		for (let port = config.childPortBase; port <= config.childPortMax; port++) {
@@ -1389,6 +1395,7 @@ class WalletManager {
 		if (!bip39.validateMnemonic(normalized)) {
 			throw httpError(400, 'BAD_MNEMONIC', 'Invalid mnemonic phrase');
 		}
+		this.exchange?.refuseWords([normalized]);
 		return this._provision({
 			name,
 			network,
@@ -1900,7 +1907,7 @@ class WalletManager {
 	 * engine's to judge: an orphaned daemon of this wallet holds its lock
 	 * rightly.
 	 */
-	_clearStaleInstanceLock(rec, p, procDir = '/proc') {
+	_clearStaleInstanceLock(rec, p, procDir = '/proc', log = (line) => this._log(rec.id, line)) {
 		const lockPath = path.join(p.data, `${rec.network}.lock`);
 		let holder;
 		try {
@@ -1913,23 +1920,19 @@ class WalletManager {
 		if (sameHost && !this._pidIsOfAnother(rec.id, holder.pid, procDir)) return;
 		try {
 			fs.unlinkSync(lockPath);
-			this._log(
-				rec.id,
+			log(
 				`cleared stale instance lock left by pid ${holder.pid} on ${holder.hostname}; ` +
 					(sameHost ? 'that pid now belongs to something else' : `this container is ${os.hostname()}`)
 			);
 		} catch (err) {
-			this._log(
-				rec.id,
-				`stale instance lock could not be cleared: ${err.message}`
-			);
+			log(`stale instance lock could not be cleared: ${err.message}`);
 		}
 	}
 
 	/** Whether a pid is that of a thread, of this manager or of another wallet's daemon. */
 	_pidIsOfAnother(id, pid, procDir) {
 		if (pid === process.pid) return true;
-		for (const [other, { proc }] of this.runtime) if (other !== id && proc?.pid === pid) return true;
+		for (const [other, { proc }] of [...this.runtime, ...(this.exchange?.live ?? [])]) if (other !== id && proc?.pid === pid) return true;
 		try {
 			const status = fs.readFileSync(path.join(procDir, String(pid), 'status'), 'utf8');
 			return Number(/^Tgid:\s*(\d+)$/m.exec(status)[1]) !== pid;
@@ -2854,7 +2857,8 @@ class WalletManager {
 						app: config.appVersion,
 						engine: this.engineVersion,
 						createdAt,
-						withoutAssets
+						withoutAssets,
+						leftOut: this.exchange?.leftOut()
 					}),
 				seal: (payload) => sealArchive(payload, passphrase)
 			}));
@@ -2919,7 +2923,9 @@ class WalletManager {
 		try {
 			const payload = openArchive(Buffer.from(String(archive || ''), 'base64'), passphrase);
 			const files = payloadFiles(payload);
-			return { payload, files, records: payloadRegistry(files) };
+			const records = payloadRegistry(files);
+			this.exchange?.refuseWords(records.map((rec) => files.get(mnemonicPath(rec.id))?.data), 'A wallet in this file has');
+			return { payload, files, records };
 		} catch (err) {
 			throw this._backupError(err);
 		}
@@ -2981,7 +2987,8 @@ class WalletManager {
 			const rec = { ...records.find((r) => r.id === entry.id) };
 			// A port another wallet here already holds would leave two daemons
 			// fighting over one listener.
-			if (this.registry.list().some((other) => other.id !== rec.id && other.port === rec.port)) {
+			const others = this.registry.list().filter((other) => other.id !== rec.id).map((other) => other.port);
+			if (others.concat(this.exchange?.ports() ?? []).includes(rec.port)) {
 				rec.port = this._allocatePort();
 			}
 			rec.network = networks.get(rec.id);
@@ -4548,6 +4555,7 @@ class WalletManager {
 				pending.push(this._killProc(rt.proc));
 			}
 		}
+		pending.push(this.exchange?.shutdown());
 		await Promise.all(pending);
 	}
 }

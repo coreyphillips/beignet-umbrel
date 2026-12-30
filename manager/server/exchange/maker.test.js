@@ -163,7 +163,7 @@ test('two requests at once are one making', async () => {
 	const [a, b] = await Promise.all([exchange.make(input), exchange.make(input)]);
 	assert.deepEqual(b, a);
 	assert.equal(folders().length, 1);
-	assert.deepEqual(exchange.overview().making, []);
+	assert.equal(exchange.making.size, 0);
 });
 
 test('an engine that says no leaves an exchange to go on with, once', async () => {
@@ -281,7 +281,7 @@ test('what stands in the way is said before anything is written', async (t) => {
 	const gone = await electrum(t);
 	await gone.close();
 	const { childPortMax } = config;
-	const away = standIn.library + '.away';
+	const away = path.join(root, 'library-away');
 	const cases = [
 		['REGISTRY_UNREADABLE', {}, () => fs.writeFileSync(list, '[')],
 		['REGISTRY_UNREADABLE', {}, () => fs.writeFileSync(path.join(data, 'registry.json'), '[')],

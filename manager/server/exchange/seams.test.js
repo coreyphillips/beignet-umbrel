@@ -94,7 +94,7 @@ test('no route of a wallet knows it', async (t) => {
 	routes.push(['GET', '/wallets/:id/api/info'], ['GET', '/wallets/:id/api/transactions'], ['POST', '/wallets/:id/api/send'], ['GET', '/wallets/:id/api/x/assets/primary']);
 	const nobody = crypto.randomUUID();
 	const starts = own.standIn.starts(id);
-	const asked = () => own.standIn.asked(id).filter((line) => !['GET /x/assets/info', 'GET /health'].includes(line));
+	const asked = () => own.standIn.asked(id).filter((line) => !['GET /x/assets/info', 'GET /health', 'GET /info'].includes(line));
 	const before = asked();
 	for (const [method, route] of routes) {
 		const answer = async (one) => {
@@ -114,7 +114,7 @@ test('no route of a wallet knows it', async (t) => {
 test('its port is taken for a new wallet and for a restored one', async (t) => {
 	const { own, id, app } = await ready(t);
 	const wallet = (name) => app.call('POST', '/api/wallets', { name, network: 'regtest', electrum: own.endpoint, onchainOnly: true, recoveryMode: 'off' });
-	for (const port of [0, 1, 2]) assert.equal((await wallet('w' + port)).body.result.id.length, 36);
+	for (const port of [0, 1, 2]) assert.equal((await wallet('w' + port)).body.result.record.id.length, 36);
 	assert.deepEqual(own.wallets().map(({ port }) => port).sort(), [3101, own.port, own.port + 1, own.port + 2].sort());
 	assert.deepEqual(code(await wallet('one more')), [507, 'NO_PORT']);
 	const [, last] = own.wallets();
@@ -139,16 +139,16 @@ test('its words are refused as a wallet while it is here', async (t) => {
 		restore: () => app.call('POST', '/api/backup/restore', { passphrase: PASSPHRASE, archive }),
 		'restore, confirmed': () => app.call('POST', '/api/backup/restore', { passphrase: PASSPHRASE, archive, confirm: true })
 	};
-	const refused = async (what) => {
+	const refused = async (what, end) => {
 		for (const [name, ask] of Object.entries(tries)) {
 			const answer = await ask();
 			assert.deepEqual(code(answer), [409, 'EXCHANGE_WORDS'], `${what}: ${name}`);
-			assert.match(answer.body.error.message, /Remove the exchange first\.$/);
+			assert.match(answer.body.error.message, end);
 			assert.equal(answer.body.error.message.includes(mnemonic.split(' ').slice(0, 2).join(' ')), false);
 		}
 		assert.deepEqual(own.wallets(), before);
 	};
-	await refused('while it is here');
+	await refused('while it is here', /Remove the exchange first\.$/);
 	await app.stop();
 	const list = path.join(own.data, 'asset-exchange.json');
 	const records = fs.readFileSync(list);
@@ -157,7 +157,7 @@ test('its words are refused as a wallet while it is here', async (t) => {
 	tries.import = () => own.app.call('POST', '/api/wallets/import', { name: 'x', network: 'regtest', electrum: own.endpoint, mnemonic });
 	tries.inspection = () => own.app.call('POST', '/api/backup/inspect', { passphrase: PASSPHRASE, archive });
 	tries.restore = tries['restore, confirmed'] = () => own.app.call('POST', '/api/backup/restore', { passphrase: PASSPHRASE, archive, confirm: true });
-	await refused('while its list cannot be read');
+	await refused('while its list cannot be read', /cannot be read, so it is not known whether that one is still here\.$/);
 	await own.app.stop();
 	fs.writeFileSync(list, records);
 	await own.run();
@@ -178,9 +178,19 @@ test('a backup file has nothing of it, and says so by name', async (t) => {
 	for (const secret of [id, 'asset-exchange', fs.readFileSync(words, 'utf8')]) assert.equal(inside.includes(secret), false, secret);
 	const inspected = await app.call('POST', '/api/backup/inspect', { passphrase: PASSPHRASE, archive: file.body.toString('base64') });
 	assert.deepEqual(inspected.body.result.leftOut, payload.leftOut);
+	const exported = async () => openArchive((await own.app.call('POST', '/api/backup/export', { passphrase: PASSPHRASE })).body, PASSPHRASE);
+	await app.stop();
+	const list = path.join(own.data, 'asset-exchange.json');
+	const records = fs.readFileSync(list);
+	fs.writeFileSync(list, '[');
+	await own.run();
+	assert.deepEqual((await exported()).leftOut, [{ name: 'Asset exchange', network: null }], 'also when its list cannot be read');
+	await own.app.stop();
+	fs.writeFileSync(list, records);
+	await own.run();
+	await own.reaches(id, 'ready');
 	assert.equal((await own.remove(id)).status, 200);
-	const without = openArchive((await app.call('POST', '/api/backup/export', { passphrase: PASSPHRASE })).body, PASSPHRASE);
-	assert.equal('leftOut' in without, false);
+	assert.equal('leftOut' in await exported(), false);
 });
 
 /** A backup file of these wallets, as the app writes one. */

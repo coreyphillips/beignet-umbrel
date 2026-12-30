@@ -63,7 +63,7 @@ async function ready(t, { times, says = {} } = {}) {
 }
 
 test('a daemon that hangs is started again, and two never stand at one folder', async (t) => {
-	const { manager, exchange, id, reaches, starts, says } = await ready(t, { times: { hangs: 1000 }, says: { deaf: true } });
+	const { manager, exchange, id, reaches, starts, says } = await ready(t, { times: { hangs: 3000 }, says: { deaf: true } });
 	manager.killGraceMs = 500;
 	says({ [MODULE]: 'silence' });
 	await reaches('NOT_ANSWERING');
@@ -168,7 +168,6 @@ test('the end of the app ends an exchange in every state', async (t) => {
 	made.catch(() => {});
 	const inits = standIn.inits().length;
 	await until(() => standIn.inits().length > inits, 'init');
-	assert.deepEqual(making.exchange.overview().making, ['regtest']);
 	await making.manager.shutdown();
 	await assert.rejects(made, { code: 'MAKING_FAILED' });
 	says({});
@@ -182,6 +181,38 @@ test('one whose blocks do not arrive is started again', async (t) => {
 	await reaches('ready');
 	await sleep(1000);
 	assert.equal(starts(), 2);
+});
+
+test('a link that the engine could not open is tried again, with a longer wait each time and not during a payment', async (t) => {
+	const { reaches, starts, says } = await ready(t, { times: { keep: 100, retry: [600, 1200] } });
+	const closed = (state) => ({ 'GET /info': { irohListenError: { state, message: 'no relay' } } });
+	says({ ...closed('failed'), 'GET /channels': [{ state: 'NORMAL', htlcCount: 1 }] });
+	await sleep(1500);
+	assert.equal(starts(), 1, 'a payment is under way');
+	says(closed('failed'));
+	await until(() => starts() === 2, 'a new start');
+	await reaches('ready');
+	await sleep(900);
+	assert.equal(starts(), 2, 'the second wait is longer');
+	await until(() => starts() === 3, 'another start');
+	await reaches('ready');
+	for (const state of ['held', 'fenced']) {
+		says(closed(state));
+		await sleep(1500);
+		assert.equal(starts(), 3, `the engine opens one that is ${state} by itself`);
+	}
+});
+
+test('a wallet that opens a channel during the removal keeps it on the list', async (t) => {
+	const { exchange, id, says } = await ready(t);
+	const call = exchange.call.bind(exchange);
+	exchange.call = async (...asked) => {
+		const answer = await call(...asked);
+		if (asked[2] === '/x/assets/primary') says({ 'GET /channels': [{ state: 'AWAITING_FUNDING_CREATED' }] });
+		return answer;
+	};
+	await assert.rejects(exchange.remove(id, { name: 'Asset exchange' }), { code: 'EXCHANGE_HAS_CHANNELS' });
+	assert.equal(exchange.state(id).ready, true);
 });
 
 test('on an engine that runs units without the module, none is made and none is started', async (t) => {
