@@ -498,7 +498,7 @@ It is a wallet of its own and not one in the list. No wallet's setting or featur
 
 - **It belongs to its disk.** The engine makes it with words of its own (`beignet init --asset-conversion`) and binds it to the very files it made. Copied, moved or restored, it never starts again. Its words bring back the bitcoin that it has on chain, once it is removed and they are imported as a wallet, and no units and no money in channels.
 - **It is only reached by its link**, over an Iroh relay. No port of it is open to your network. The relay and its directory, which n0 runs, see this Umbrel's IP address, and the directory lists the exchange's endpoint ID with its relay.
-- **It cannot be stopped while a wallet has a channel with it**, and not removed while a unit or 1,000 sats are left in it.
+- **It cannot be stopped or removed while a wallet has a channel with it**, and in this version only the wallet can close one. Nor is it removed while a unit or 1,000 sats are left in it.
 
 Its record is `asset-exchange.json` in the app's data directory and its files are `asset-exchange/<id>/`. A version of the app from before the exchange leaves both alone and does not run it; a later one starts it again. A removed exchange leaves its folder on the disk, words included.
 

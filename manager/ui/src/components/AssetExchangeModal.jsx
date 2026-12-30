@@ -171,13 +171,15 @@ function Link({ link, linkProblem }) {
 	);
 }
 
+/** Who is behind it, and what a channel means for the owner. That stands there before the first wallet comes. */
 function Behind({ wallets }) {
-	if (!wallets) return 'The wallets behind it cannot be read now.';
-	if (!wallets.length) return 'No wallet is behind it yet.';
+	const line = { style: { flexBasis: '100%' } };
 	return (
 		<>
-			{wallets.map(({ nodeId, connected, channel }) => (
-				<div key={nodeId} style={{ flexBasis: '100%' }} data-testid="exchange-wallet">
+			{!wallets && <div {...line}>The wallets behind it cannot be read now.</div>}
+			{wallets?.length === 0 && <div {...line}>No wallet is behind it yet.</div>}
+			{wallets?.map(({ nodeId, connected, channel }) => (
+				<div key={nodeId} {...line} data-testid="exchange-wallet">
 					<span className="mono" title={nodeId}>
 						{shortId(nodeId)}
 					</span>{' '}
@@ -187,8 +189,8 @@ function Behind({ wallets }) {
 				</div>
 			))}
 			<div className="field-hint">
-				A channel is money that a wallet and this exchange hold together. While there is one, this exchange has to keep
-				running.
+				A channel is money that a wallet and this exchange hold together. In this version of the app only the wallet can
+				close it. Until it has, you cannot stop or remove this exchange.
 			</div>
 		</>
 	);

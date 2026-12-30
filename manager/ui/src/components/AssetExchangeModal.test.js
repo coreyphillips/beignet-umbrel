@@ -155,6 +155,8 @@ test('its words come before anything else, and only when they are asked for', as
 	assert.ok(r.$('[role="img"]'), 'then its link');
 });
 
+const CHANNELS = /In this version of the app only the wallet can close it\. Until it has, you cannot stop or remove this exchange\./;
+
 test('one that runs shows its state, its link with a code, and the wallets behind it by short ID', async (t) => {
 	const other = '03' + 'ef'.repeat(32);
 	const r = await open(t, { ...READY, wallets: [{ nodeId: NODE, connected: true, channel: true }, { nodeId: other, connected: false, channel: true }, { nodeId: '02' + '99'.repeat(32), connected: true, channel: false }],
@@ -167,12 +169,14 @@ test('one that runs shows its state, its link with a code, and the wallets behin
 	assert.match(r.text(), /For an asset wallet only\. Your everyday wallet keeps its own primary\./);
 	assert.deepEqual(r.$$('[data-testid="exchange-wallet"]').map((row) => row.textContent), [
 		'02abab…ababcd connected, with a channel', '03efef…efefef not connected, with a channel', '029999…999999 connected, without a channel']);
+	assert.match(r.text(), CHANNELS);
 	assert.match(r.text(), /10\.0\.0\.2:60401/);
 });
 
 test('without wallets, without a link and without an answer it says so', async (t) => {
 	const r = await open(t, { ...READY, link: null, linkProblem: 'Its link is not ready yet.' });
 	assert.match(r.text(), /No wallet is behind it yet/);
+	assert.match(r.text(), CHANNELS, 'before its link is given away');
 	assert.match(r.text(), /Its link is not ready yet\./);
 	assert.ok(!r.$('[role="img"]'));
 	r.app.state = { ...READY, wallets: null };
