@@ -301,7 +301,9 @@ export default function SettingsModal({ config, onClose, onSaved }) {
 			)}
 			<Section
 				title="Backup"
-				help="An encrypted archive of every wallet's recovery phrase, API token and record, with the defaults above. It is what a fresh box needs to become this one."
+				help={`An encrypted archive of every wallet's recovery phrase, API token and record, with the defaults above. It is what a fresh box needs to become this one${
+					exchangeRows.some(({ id }) => id) ? ', but for the asset exchange, which is never in it' : ''
+				}.`}
 			>
 			<BackupStatus wallets={wallets} lastBackupAt={lastBackupAt} />
 			{/* Opened over this dialog rather than in place of it, so settings

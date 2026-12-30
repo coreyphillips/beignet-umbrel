@@ -64,5 +64,5 @@ names the wallet either way until an archive does hold them:
   copied from there.
 
 Keep the file off this Umbrel, and the passphrase somewhere else again:
-nothing here can recover it. The archive holds every seed on the box, so a
-weak passphrase is the security of every wallet in it.
+nothing here can recover it. The archive holds the seed of every wallet in the
+list, so a weak passphrase is the security of every wallet in it.

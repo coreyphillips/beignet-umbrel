@@ -84,6 +84,9 @@ for (const [what, defaultNetwork, list, expected] of LISTS) test('the row of the
 	const r = await render(ToastProvider, { children: createElement(SettingsModal, { config, onClose: () => {}, onSaved: () => {} }) });
 	try {
 		await settle(10);
+		await click(r.$('[data-section="backup"] .help-btn'));
+		assert.match(document.querySelector('.help-pop').textContent, list.exchanges?.length
+			? /needs to become this one, but for the asset exchange, which is never in it\.$/ : /needs to become this one\.$/);
 		const row = r.$('[data-section="asset-exchange"]');
 		if (!expected) return assert.ok(!row);
 		assert.match(row.textContent, expected);
