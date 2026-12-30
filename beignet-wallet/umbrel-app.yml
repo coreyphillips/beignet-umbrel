@@ -4,7 +4,7 @@ name: Beignet
 tagline: Self-custodial Bitcoin and Lightning wallets
 icon: https://raw.githubusercontent.com/coreyphillips/beignet-umbrel/main/beignet-wallet/icon.svg
 category: bitcoin
-version: "0.50.0"
+version: "0.50.1"
 port: 2113
 description: >-
   Beignet lets you run one or many self-custodial Bitcoin and Lightning wallets
@@ -41,7 +41,15 @@ releaseNotes: >-
   Never downgrade while an asset channel is closing.
 
 
-  New in 0.50.0, with beignet 0.47.12. You can fund a Chicory
+  New in 0.50.1, with beignet 0.47.14. A busy Bitcoin server can answer
+  with an error for a single address. The app took that for an address
+  without transactions. After several such answers it could report a
+  channel's funding as missing, or take back a channel close that it had
+  already seen. Now it draws no conclusion from such an answer and asks
+  again with the next block.
+
+
+  From 0.50.0. You can fund a Chicory
   Lightning channel directly over Iroh without a Tor fallback. Keep
   Chicory open, paste its full Bitcoin link into Send on-chain and
   leave Pay as direct funding checked. This works when your Beignet
