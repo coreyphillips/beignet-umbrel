@@ -125,17 +125,19 @@ function Removal({ state, lost, busy, error, onRemove, onBack }) {
 	const [name, setName] = useState('');
 	return (
 		<>
-			<div className="error-note">
-				The wallets behind it can then no longer change, pay or be paid through it, and its link leads to no exchange any
-				more.
-			</div>
 			{lost ? (
 				<Lost />
 			) : (
-				<div className="info-note">
-					It can only be removed when no wallet has a channel with it, and when no units and less than 1,000 sats are
-					left in it.
-				</div>
+				<>
+					<div className="error-note">
+						The wallets behind it can then no longer change, pay or be paid through it, and its link leads to no exchange
+						any more.
+					</div>
+					<div className="info-note">
+						It can only be removed when no wallet has a channel with it, and when no units and less than 1,000 sats are
+						left in it.
+					</div>
+				</>
 			)}
 			<div className="info-note">
 				Its files stay on the disk. Its words still bring back bitcoin on the chain: import them as a new wallet. Units of
@@ -223,24 +225,26 @@ function Overview({ state, busy, error, onStart, onStop, onView }) {
 					{message}
 				</div>
 			))}
-			<div className="info-note">{NOT_YET}</div>
+			{!lost && <div className="info-note">{NOT_YET}</div>}
 			<Link {...state} />
-			<div className="detail">
-				{ready && (
-					<DetailRow label="Wallets behind it">
-						<Behind {...state} />
+			{!lost && (
+				<div className="detail">
+					{ready && (
+						<DetailRow label="Wallets behind it">
+							<Behind {...state} />
+						</DetailRow>
+					)}
+					<DetailRow label="Its Electrum server">
+						<span className="mono">
+							{electrum.host}:{electrum.port}
+						</span>
+						{electrum.tls && <span className="wallet-meta">TLS</span>}
+						<Button className="sm" disabled={!!busy} onClick={() => onView('server')}>
+							Change
+						</Button>
 					</DetailRow>
-				)}
-				<DetailRow label="Its Electrum server">
-					<span className="mono">
-						{electrum.host}:{electrum.port}
-					</span>
-					{electrum.tls && <span className="wallet-meta">TLS</span>}
-					<Button className="sm" disabled={!!busy} onClick={() => onView('server')}>
-						Change
-					</Button>
-				</DetailRow>
-			</div>
+				</div>
+			)}
 			<div className="center-actions">
 				<Button disabled={!!busy} onClick={() => onView('words')}>
 					Show the words

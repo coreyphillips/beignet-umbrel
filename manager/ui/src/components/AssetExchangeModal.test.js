@@ -30,7 +30,7 @@ const refusal = (code, message) => Object.assign(new Error(message), { code, sta
 /** The dialog over an app that answers `state`, and everything that it was asked to do. */
 async function open(t, first, props = {}) {
 	const before = { ...manager };
-	const app = { state: first, done: [], closed: 0, refuses: null };
+	const app = { state: first, asked: 0, done: [], closed: 0, refuses: null };
 	const act = (name, change = {}) => async (...given) => {
 		app.done.push([name, ...given]);
 		if (app.refuses) throw app.refuses;
@@ -40,6 +40,7 @@ async function open(t, first, props = {}) {
 	Object.assign(manager, {
 		discoverElectrum: async () => ({ servers: [] }),
 		assetExchange: async () => {
+			app.asked += 1;
 			if (app.gone) throw Object.assign(new Error('Asset exchange not found'), { code: 'NOT_FOUND', status: 404 });
 			return app.state;
 		},
@@ -93,8 +94,8 @@ test('what it can lose stands at the top, word for word, in every state, and can
 		const check = () => {
 			const warning = r.$('[data-testid="exchange-warning"]');
 			assert.equal(warning.textContent, WARNING);
-			assert.equal(warning.querySelector('button'), null);
-			assert.equal(r.$('.modal-body').firstElementChild, warning);
+			assert.ok(!warning.querySelector('button'));
+			assert.ok(r.$('.modal-body').firstElementChild === warning);
 		};
 		check();
 		for (const label of ['Show the words', 'Change', 'Remove']) {
@@ -121,7 +122,7 @@ test('without one it says what it is, and makes it with the server that is typed
 	await r.press('Make it');
 	assert.deepEqual(r.app.done.at(-1), ['make', { network: 'regtest', electrum: { ...SERVER, host: '10.0.0.9' } }]);
 	assert.ok(r.button('Show the words'), 'then its words come first');
-	assert.equal(r.$('[role="alert"]'), null);
+	assert.ok(!r.$('[role="alert"]'));
 });
 
 test('while it is being made there is nothing to press twice', async (t) => {
@@ -138,19 +139,19 @@ test('while it is being made there is nothing to press twice', async (t) => {
 
 test('its words come before anything else, and only when they are asked for', async (t) => {
 	const r = await open(t, { ...READY, phrasePending: true, link: null, wallets: null });
-	for (const absent of ['Stop', 'Change', 'Remove']) assert.equal(r.button(absent), undefined, absent);
-	assert.equal(r.$('[role="img"]'), null);
+	for (const absent of ['Stop', 'Change', 'Remove']) assert.ok(!r.button(absent), absent);
+	assert.ok(!r.$('[role="img"]'));
 	assert.match(r.text(), /bring back the bitcoin of this exchange that is on the chain, and nothing else/);
 	assert.match(r.text(), /Units of an asset and money in channels do not come back with them/);
-	assert.equal(r.$('[data-testid="seed-words"]'), null);
-	assert.equal(r.button('I have written them down'), undefined, 'nobody confirms what he has not seen');
+	assert.ok(!r.$('[data-testid="seed-words"]'));
+	assert.ok(!r.button('I have written them down'), 'nobody confirms what he has not seen');
 	assert.deepEqual(r.app.done, []);
 	await r.press('Show the words');
 	assert.deepEqual(r.app.done, [['phrase', 'one']]);
 	assert.equal(r.$$('.seed-word').length, 12);
 	await r.press('I have written them down');
 	assert.deepEqual(r.app.done.at(-1), ['saved', 'one']);
-	assert.equal(r.$('[data-testid="seed-words"]'), null);
+	assert.ok(!r.$('[data-testid="seed-words"]'));
 	assert.ok(r.$('[role="img"]'), 'then its link');
 });
 
@@ -173,7 +174,7 @@ test('without wallets, without a link and without an answer it says so', async (
 	const r = await open(t, { ...READY, link: null, linkProblem: 'Its link is not ready yet.' });
 	assert.match(r.text(), /No wallet is behind it yet/);
 	assert.match(r.text(), /Its link is not ready yet\./);
-	assert.equal(r.$('[role="img"]'), null);
+	assert.ok(!r.$('[role="img"]'));
 	r.app.state = { ...READY, wallets: null };
 	await settle(3100);
 	assert.match(r.text(), /The wallets behind it cannot be read now/);
@@ -182,8 +183,8 @@ test('without wallets, without a link and without an answer it says so', async (
 test('one that is not ready says why, and shows no link', async (t) => {
 	const r = await open(t, { ...READY, ...not('ELECTRUM_UNREACHABLE', 'Its Electrum server does not answer. It starts when the server does.') });
 	assert.equal(r.$('[data-testid="exchange-state"]').textContent, 'Its Electrum server does not answer. It starts when the server does.');
-	assert.equal(r.$('[role="img"]'), null);
-	assert.equal(r.button('Try again'), undefined, 'the app does that');
+	assert.ok(!r.$('[role="img"]'));
+	assert.ok(!r.button('Try again'), 'the app does that');
 	assert.doesNotMatch(r.text(), /cannot be read now/);
 	r.app.state = { ...READY, ...not('MODULE_REFUSED', 'It cannot run here.', false) };
 	await settle(3100);
@@ -201,11 +202,11 @@ test('stop and start ask for one thing each, and a refusal is said', async (t) =
 	r.app.refuses = null;
 	await r.press('Stop');
 	assert.equal(r.$('[data-testid="exchange-state"]').textContent, 'You stopped it.');
-	assert.equal(r.$('[role="alert"]'), null);
-	assert.equal(r.button('Stop'), undefined);
+	assert.ok(!r.$('[role="alert"]'));
+	assert.ok(!r.button('Stop'));
 	await r.press('Start');
 	assert.deepEqual(r.app.done, [['stop', 'one'], ['stop', 'one'], ['start', 'one']]);
-	assert.equal(r.button('Start'), undefined);
+	assert.ok(!r.button('Start'));
 });
 
 test('an act whose answer got lost is not said to have failed', async (t) => {
@@ -241,9 +242,9 @@ test('its words can be shown again, and are gone when they are put away', async 
 	assert.deepEqual(r.app.done, [], 'not before a second press');
 	await r.press('Show the words');
 	assert.equal(r.$$('.seed-word').length, 12);
-	assert.equal(r.button('I have written them down'), undefined);
+	assert.ok(!r.button('I have written them down'));
 	await r.press('Back');
-	assert.equal(r.$('[data-testid="seed-words"]'), null);
+	assert.ok(!r.$('[data-testid="seed-words"]'));
 	assert.equal(r.$('[data-testid="exchange-state"]').textContent, 'It runs.');
 });
 
@@ -273,16 +274,19 @@ test('of one that can never start here again it says what is lost', async (t) =>
 	const r = await open(t, { ...READY, ...not('CANNOT_START_HERE', 'It can never start here again.', false) });
 	assert.match(r.text(), /Any units in it are gone, and so is any money it has in channels\. The wallets behind it have to close their channels by force\./);
 	assert.match(r.text(), /Its words still bring back bitcoin on the chain/);
-	assert.equal(r.button('Try again'), undefined);
+	for (const vain of ['Try again', 'Start', 'Stop', 'Change']) assert.ok(!r.button(vain), vain);
+	assert.doesNotMatch(r.text(), /a later version of this app/);
 	assert.ok(r.button('Show the words'));
 	await r.press('Remove');
 	assert.match(r.text(), /Any units in it are gone/);
+	assert.doesNotMatch(r.text(), /can then no longer/);
 });
 
 test('one that was removed in another window says so', async (t) => {
 	const r = await open(t, READY);
 	r.app.gone = true;
 	await settle(3100);
+	assert.equal(r.app.asked, 2, 'it asks every three seconds and no more');
 	assert.match(r.text(), /This asset exchange was removed\./);
-	assert.equal(r.button('Stop'), undefined);
+	assert.ok(!r.button('Stop'));
 });
