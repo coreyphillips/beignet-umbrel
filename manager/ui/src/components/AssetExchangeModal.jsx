@@ -44,7 +44,7 @@ function useExchange(id) {
 }
 
 /** A server to type, and what is done with it. */
-function Server({ config, network, electrum, busy, error, press, onPress, children }) {
+function Server({ config, network, electrum, busy, wait, error, press, onPress, children }) {
 	const [typed, setTyped] = useState(electrum || { host: '', port: 50001, tls: false });
 	return (
 		<>
@@ -60,6 +60,11 @@ function Server({ config, network, electrum, busy, error, press, onPress, childr
 				network={network}
 			/>
 			<ErrorNote error={error} />
+			{busy && wait && (
+				<div className="field-hint" role="status" style={{ marginBottom: 10 }}>
+					{wait}
+				</div>
+			)}
 			<div className="center-actions">
 				<Button variant="primary" busy={busy} disabled={!typed.host.trim()} onClick={() => onPress(electrumBody(typed))}>
 					{press}
@@ -312,12 +317,15 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 						into that asset and back, and pay.
 					</div>
 					<div className="info-note">{NOT_YET}</div>
-					<Server {...common} config={config} network={network} electrum={config.defaultElectrum} press="Make it" onPress={make} />
-					{busy && (
-						<div className="field-hint" role="status" style={{ marginTop: 10 }}>
-							It is being made. This can take a minute.
-						</div>
-					)}
+					<Server
+						{...common}
+						wait="It is being made. This can take a minute."
+						config={config}
+						network={network}
+						electrum={config.defaultElectrum}
+						press="Make it"
+						onPress={make}
+					/>
 				</>
 			);
 		}
