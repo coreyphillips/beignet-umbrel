@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { openArchive } = require('./backup');
-const { SERVER, electrum, engine, freePorts, serve, until } = require('./fixtures/stand-in');
+const { SERVER, electrum, engine, freePorts, nodeIdOf, serve, until } = require('./fixtures/stand-in');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'ordinary-wallets.json');
 const recorded = process.env.RECORD ? {} : JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
@@ -119,10 +119,11 @@ async function record(t, count, { exchange = false } = {}) {
 		for (const seen of [one].flat()) if (seen?.id) known.set(seen.id, seen);
 		return answer.result;
 	};
+	// A wallet that was renamed is healthy a moment before the app has read its new node ID.
 	const settled = () => until(async () => {
 		const { body } = await app.call('GET', '/api/wallets');
 		return body.result.every((w) => !w.desiredRunning || (w.healthy && (!w.lfbw || w.lfbw.setup === 'ready') &&
-			(w.onchainOnly || (w.nodeId && w.listening !== null)))) && body.result;
+			(w.onchainOnly || (w.nodeId === nodeIdOf(w.name) && w.listening !== null)))) && body.result;
 	}, 'the wallets to run');
 	const make = { network: 'regtest', electrum: endpoint };
 

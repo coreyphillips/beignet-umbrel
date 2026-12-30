@@ -157,10 +157,13 @@ function alive(pid) {
 	}
 }
 
+/** The node ID of the daemon of a wallet with this name. */
+const nodeIdOf = (name) => '02' + crypto.createHash('sha256').update(name).digest('hex');
+
 /** What a daemon and its module answer when a test says nothing, in the shapes of the engine's and the module's own types. */
 function usual() {
 	const { env } = process;
-	const nodeId = '02' + crypto.createHash('sha256').update(env.BEIGNET_ALIAS ?? env.BEIGNET_DATA_DIR).digest('hex');
+	const nodeId = nodeIdOf(env.BEIGNET_ALIAS ?? env.BEIGNET_DATA_DIR);
 	const link = env.BEIGNET_IROH === 'true' && { irohUri: `${nodeId}@iroh:${nodeId.slice(2)}?relay=${encodeURIComponent(RELAY)}`,
 		...(env.BEIGNET_IROH_RELAY_ONLY === 'true' && { irohRelayOnly: true, irohRelayOnlyMode: 'native' }) };
 	const none = { count: 0, sats: 0 };
@@ -410,4 +413,4 @@ async function box(t, { server = {}, env = {}, ports = 4, ...engineOptions } = {
 	return own;
 }
 
-module.exports = { ORDINARY, SERVER, box, cli, electrum, engine, freePorts, layOut, serve, until, watchWrites };
+module.exports = { ORDINARY, SERVER, box, cli, electrum, engine, freePorts, layOut, nodeIdOf, serve, until, watchWrites };
