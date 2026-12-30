@@ -3,7 +3,7 @@
 /**
  * The one file that touches the Taproot Assets library.
  *
- * ts-tap and its Beignet adapter are installed beside the wallet engine, not
+ * doberge and its Beignet adapter are installed beside the wallet engine, not
  * in the manager, so they are resolved from the directory the manager names
  * (BEIGNET_ASSETS_MODULES) and never by a bare require. Everything else in
  * the host works against two things built here:
@@ -58,14 +58,14 @@ function sameEnum(mine, theirs) {
 	return !!theirs && Object.entries(mine).every(([name, value]) => theirs[name] === value);
 }
 
-/** Load ts-tap and its adapter from `modulesDir`. Throws a sentence when they are not usable. */
+/** Load doberge and its adapter from `modulesDir`. Throws a sentence when they are not usable. */
 function loadLibrary(modulesDir) {
 	const req = createRequire(path.join(modulesDir, 'noop.js'));
 	let tap;
 	let bridge;
 	try {
-		tap = req('ts-tap');
-		bridge = req('@ts-tap/beignet');
+		tap = req('doberge');
+		bridge = req('@doberge/beignet');
 	} catch (err) {
 		throw new Error(`The assets packages could not be loaded from beside the wallet engine (${err.message}).`);
 	}
@@ -267,7 +267,7 @@ const formatOf = (cfg) => (cfg.formatHeight ? { splitTreeActivationHeight: cfg.f
 /*
  * Asset channels.
  *
- * The library's Lightning entry, `@ts-tap/beignet/lightning`, is loaded only
+ * The library's Lightning entry, `@doberge/beignet/lightning`, is loaded only
  * when the adapter beside the engine ships it. The rest of the host never
  * sees it: it works against the facade `createLightning` returns, which
  * deals in plain values (ids, keys and hashes as lower-case hex, amounts of
@@ -278,7 +278,7 @@ const formatOf = (cfg) => (cfg.formatHeight ? { splitTreeActivationHeight: cfg.f
  *
  * WHAT THIS SECTION LEANS ON
  *
- * Read from the entry's source (ts-tap branch asset-lightning-7-reservations
+ * Read from the entry's source (doberge branch asset-lightning-7-reservations
  * at 878e775: packages/beignet/src/lightning*.ts, docs/beignet.md,
  * docs/error-codes.md and CHANGELOG.md), item by item. The entry has
  * run against a fake node only, and the host against a stand-in for the
@@ -324,7 +324,7 @@ const formatOf = (cfg) => (cfg.formatHeight ? { splitTreeActivationHeight: cfg.f
  *     the facade keeps what it was given and starts once both are there.
  *     The options given:
  *       fetchProvenance(proof)   a decoded proof in, a promise of its
- *                                decoded proof file out (ts-tap's proof.Proof
+ *                                decoded proof file out (doberge's proof.Proof
  *                                and proof.File)
  *       acceptIncoming(p)        p is { peer, pendingChannelId, expiresAt,
  *                                assets: [{ assetId, amount }], inputProofs,
@@ -985,10 +985,10 @@ const ENTRY_FUNCTIONS = ['assetLightningSupport', 'lightningStore', 'createAsset
 function loadLightning(modulesDir) {
 	// The file, as the manager looks for it (engine.js assetChannelsAvailable),
 	// so an adapter without the entry is never asked to load anything.
-	if (!fs.existsSync(path.join(modulesDir, '@ts-tap', 'beignet', 'dist', 'lightning.js'))) return null;
+	if (!fs.existsSync(path.join(modulesDir, '@doberge', 'beignet', 'dist', 'lightning.js'))) return null;
 	let entry;
 	try {
-		entry = createRequire(path.join(modulesDir, 'noop.js'))('@ts-tap/beignet/lightning');
+		entry = createRequire(path.join(modulesDir, 'noop.js'))('@doberge/beignet/lightning');
 	} catch (err) {
 		throw new Error(`The asset channels package beside the wallet engine could not be loaded (${err.message}).`);
 	}

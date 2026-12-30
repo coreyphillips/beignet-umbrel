@@ -1,15 +1,15 @@
-# Laid over ts-tap's docker/compose.yml and compose.override.yml by
+# Laid over doberge's docker/compose.yml and compose.override.yml by
 # `stack.sh litd`: Lightning Terminal v0.17.11 (litd) as the peer of
 # 25-ln-upstream.mjs, run with ASSETS_UPSTREAM_PEER=litd, on this stack's
 # bitcoind. litd bundles lnd v0.21.8-beta and tapd from taproot-assets
 # v0.8.8, in one process.
 #
-# The image is the one ts-tap's `NATIVE_INTEROP_PEER=litd npm run
+# The image is the one doberge's `NATIVE_INTEROP_PEER=litd npm run
 # regtest:lightning:upstream` builds (docker/native-interop/Dockerfile.litd):
 # the published litd image, pinned by digest, with only the regtest RPC
 # client added. ASSETS_LITD_IMAGE names another. litd cannot run without
 # macaroons, so lncli, tapcli and the client are given lnd's and tapd's
-# admin macaroons. The flags are those of ts-tap's compose.litd.yml, with
+# admin macaroons. The flags are those of doberge's compose.litd.yml, with
 # the changes compose.upstream.yml makes for this stack: the stack's tapd
 # as proof courier, a port of this stack's own, and the price oracle a
 # little away from one unit to the sat (1.01). It has a volume of its own:
@@ -17,7 +17,7 @@
 # `integrated` service.
 services:
   litd:
-    image: ${ASSETS_LITD_IMAGE:-ts-tap-native-interop:litd-v0.17.11}
+    image: ${ASSETS_LITD_IMAGE:-doberge-native-interop:litd-v0.17.11}
     depends_on:
       bitcoind: { condition: service_healthy }
     ports: ['127.0.0.1:${ASSETS_LITD_P2P_PORT:-19836}:9735']

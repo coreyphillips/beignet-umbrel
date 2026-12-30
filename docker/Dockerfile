@@ -32,9 +32,9 @@ RUN npm install --omit=dev --no-audit --no-fund
 # one, so they install exactly BEIGNET_VERSION from npm.
 COPY vendor/ /vendor/
 COPY scripts/check-engine-prefix.js /usr/local/lib/check-engine-prefix.js
-# Taproot Assets (docs/ASSETS.md): ts-tap is not on npm, so it comes from the
-# two tarballs committed under vendor/ (scripts/vendor-ts-tap.sh). They are
-# held to the checksums committed beside them before anything installs them.
+# Taproot Assets (docs/ASSETS.md): the library, doberge, comes from the two
+# tarballs committed under vendor/ (scripts/vendor-doberge.sh). They are held
+# to the checksums committed beside them before anything installs them.
 RUN cd /vendor && sha256sum -c SHA256SUMS
 # better-sqlite3 needs its install script, which fetches a prebuilt binary (one
 # that node-gyp made here would not match the sums below). The npm in node:24

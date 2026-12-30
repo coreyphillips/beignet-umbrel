@@ -83,7 +83,7 @@ async function walletNode(primary) {
 	const port = await new Promise((resolve) => server.on('listening', () => resolve(server.address().port)));
 	await new Promise((resolve) => server.close(resolve));
 	const loader = path.join(home, 'loader.js');
-	const library = createRequire(BIN).resolve('@ts-tap/beignet/extension');
+	const library = createRequire(BIN).resolve('@doberge/beignet/extension');
 	fs.writeFileSync(loader, `exports.beignetExtension = require(${JSON.stringify(library)}).createAssetExtension({ role: 'wallet', primaryPeer: () => '${primary}', backup: 'app' });`, { mode: 0o600 });
 	const env = {
 		PATH: process.env.PATH, HOME: home, BEIGNET_DATA_DIR: path.join(home, 'data'), BEIGNET_API_TOKEN: 'regtest', BEIGNET_NETWORK: 'regtest',

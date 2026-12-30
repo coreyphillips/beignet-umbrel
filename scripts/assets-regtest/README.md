@@ -9,12 +9,12 @@ failed.
 
 ## The chain
 
-`stack.sh` starts ts-tap's own Docker stack (bitcoind, electrs and lnd), with
+`stack.sh` starts doberge's own Docker stack (bitcoind, electrs and lnd), with
 Lightning Labs' released tapd v0.8.9 in it, under a project name and ports of
 its own, so it runs beside any other stack on the machine:
 
 ```sh
-TS_TAP_DIR=/path/to/ts-tap scripts/assets-regtest/stack.sh up
+DOBERGE_DIR=/path/to/doberge scripts/assets-regtest/stack.sh up
 source scripts/assets-regtest/.state/env.sh
 ```
 
@@ -56,7 +56,7 @@ here as it would be there.
 
 ## The engine
 
-Assets need an engine with the host extension contract and the two ts-tap
+Assets need an engine with the host extension contract and the two doberge
 packages installed beside it. Make a prefix the way the image does:
 
 ```sh
@@ -128,7 +128,7 @@ The scripts from 20 up drive asset channels between two wallets of this app.
 They need an engine that can carry asset channels: `GET
 http://127.0.0.1:3900/api/config` then answers `assetChannelsAvailable: true`,
 and a wallet's assets status reads `lightning.mode: "full"`. Beignet 0.43.0 is
-the first that can, and the library under `vendor/` takes 0.45.1 and later. On
+the first that can, and the library under `vendor/` takes 0.47.11 and later. On
 a prefix of an older release both read off, the first check of
 `20-ln-open.mjs` fails saying so, and the scripts above are unaffected.
 
@@ -198,10 +198,10 @@ that nothing moves, and ends. All that follows is the other form, on a stack
 started with `ASSETS_SPLIT_TREE_HEIGHT=0`.
 
 It needs a peer that runs Lightning Labs' daemons: lnd
-and tapd in one process (`tapd-integrated`), built by ts-tap's
+and tapd in one process (`tapd-integrated`), built by doberge's
 `docker/native-interop` from taproot-assets at the commit it pins, with no
-patch. ts-tap's `npm run regtest:lightning:upstream` builds the image
-(`ts-tap-native-interop:upstream`); `stack.sh upstream` starts it beside the
+patch. doberge's `npm run regtest:lightning:upstream` builds the image
+(`doberge-native-interop:upstream`); `stack.sh upstream` starts it beside the
 stack, on the stack's bitcoind, listening on `127.0.0.1:19835`
 (`ASSETS_UPSTREAM_P2P_PORT`), with tapd's mock price oracle at 1.01 units a
 sat (`ASSETS_UPSTREAM_UNITS_PER_BTC`). The scenario funds the peer, has its
@@ -219,7 +219,7 @@ units out only while its spendable bitcoin covers the payment's whole value.
 Terminal v0.17.11 as published, lnd v0.21.8-beta and tapd from
 taproot-assets v0.8.8 in one process. `stack.sh litd` starts it beside the
 stack (`compose.litd.yml`, `127.0.0.1:19836`, `ASSETS_LITD_P2P_PORT`), from
-the image ts-tap's `NATIVE_INTEROP_PEER=litd npm run
+the image doberge's `NATIVE_INTEROP_PEER=litd npm run
 regtest:lightning:upstream` builds: the published image, pinned by digest,
 with only the RPC client added. It has a volume of its own. litd checks
 macaroons, so the scenario gives each call lnd's or tapd's. It advertises
@@ -229,6 +229,6 @@ A bitcoin channel the scenario opens for the peer reaches the wallet's
 graph a little after it is 6 blocks deep, and the scenario waits for that.
 
 The Lightning scripts do not yet cover a force close with a payment in
-flight, a held invoice, or a revoked commitment being punished (ts-tap's
+flight, a held invoice, or a revoked commitment being punished (doberge's
 own regtest example does), nor a channel that a peer running Lightning
 Labs' daemons opens to the wallet.

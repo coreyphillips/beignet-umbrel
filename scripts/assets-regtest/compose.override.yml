@@ -1,5 +1,5 @@
-# Laid over ts-tap's docker/compose.yml by stack.sh. tapd is the image Lightning
-# Labs publish, v0.8.9 or later, in the place of the one ts-tap builds: the
+# Laid over doberge's docker/compose.yml by stack.sh. tapd is the image Lightning
+# Labs publish, v0.8.9 or later, in the place of the one doberge builds: the
 # scenarios want its rules of today, which are two flags of that release.
 #
 # A stock regtest tapd applies neither of the two changes to the proof rules
@@ -11,7 +11,7 @@
 # accepts is one that the rules of mainnet, testnet3 and testnet4 accept.
 # stack.sh hands the second height to the wallets too; 0 leaves it out on both
 # sides. A list replaces the one it is laid over, so every flag is restated:
-# keep it in step with ts-tap's compose file.
+# keep it in step with doberge's compose file.
 services:
   tapd:
     build: !reset null

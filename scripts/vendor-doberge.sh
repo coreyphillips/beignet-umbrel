@@ -2,25 +2,24 @@
 #
 # Vendors the Taproot Assets library this app bundles (docs/ASSETS.md).
 #
-#   scripts/vendor-ts-tap.sh <ts-tap checkout> [<commit>]
-#   scripts/vendor-ts-tap.sh --verify <ts-tap checkout>
+#   scripts/vendor-doberge.sh <doberge checkout> [<commit>]
+#   scripts/vendor-doberge.sh --verify <doberge checkout>
 #
-# ts-tap is not on npm, so the image installs it from two tarballs committed
-# under vendor/: ts-tap itself and @ts-tap/beignet, the adapter that runs it
-# on this app's engine. This script builds both from one commit of a ts-tap
-# checkout (HEAD by default), with that repository's own `npm run
-# pack:release`, and writes:
+# The image installs the library from two tarballs committed under vendor/:
+# doberge itself and @doberge/beignet, the adapter that runs it on this app's
+# engine. This script builds both from one commit of a doberge checkout (HEAD
+# by default), with that repository's own `npm run pack:release`, and writes:
 #
-#   vendor/ts-tap-<version>-g<commit>.tgz
-#   vendor/ts-tap-beignet-<version>-g<commit>.tgz
+#   vendor/doberge-<version>-g<commit>.tgz
+#   vendor/doberge-beignet-<version>-g<commit>.tgz
 #   vendor/SHA256SUMS         what docker/Dockerfile checks before it installs
-#   vendor/ts-tap.lock.json   the commit, the engine range, each file's hash
+#   vendor/doberge.lock.json  the commit, the engine range, each file's hash
 #
 # The build runs in a temporary worktree of the commit, never in the checkout
 # itself, so uncommitted work there is neither read nor touched. The build
 # time is the commit's own, so one commit packs to the same bytes each time.
 #
-# --verify builds the commit named in vendor/ts-tap.lock.json again and
+# --verify builds the commit named in vendor/doberge.lock.json again and
 # compares it with what is vendored, changing nothing. It needs the Node and
 # npm releases the tarballs were built with to give the same bytes.
 set -euo pipefail
@@ -40,8 +39,8 @@ VENDOR="$ROOT/vendor"
 CHECKOUT="$(cd "$1" && pwd)"
 
 if [ "$VERIFY" = 1 ]; then
-	[ -f "$VENDOR/ts-tap.lock.json" ] || { echo "vendor/ts-tap.lock.json is missing: nothing to verify" >&2; exit 1; }
-	COMMIT="$(node -e "process.stdout.write(require('$VENDOR/ts-tap.lock.json').commit)")"
+	[ -f "$VENDOR/doberge.lock.json" ] || { echo "vendor/doberge.lock.json is missing: nothing to verify" >&2; exit 1; }
+	COMMIT="$(node -e "process.stdout.write(require('$VENDOR/doberge.lock.json').commit)")"
 else
 	COMMIT="${2:-HEAD}"
 fi
@@ -55,7 +54,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Building ts-tap at $SHA"
+echo "Building doberge at $SHA"
 git -C "$CHECKOUT" worktree add --detach "$WORK/src" "$SHA" >/dev/null
 SOURCE_DATE_EPOCH="$(git -C "$CHECKOUT" show -s --format=%ct "$SHA")"
 export SOURCE_DATE_EPOCH
@@ -81,45 +80,32 @@ const packages = manifests.map((manifest) => {
 	return { name: manifest.name, version: manifest.version, file, sha256 };
 });
 const lock = {
-	repository: 'https://github.com/coreyphillips/ts-tap',
+	repository: 'https://github.com/coreyphillips/doberge',
 	commit: sha,
 	sourceDateEpoch: Number(epoch),
 	engine: manifests[1].peerDependencies.beignet,
 	packages
 };
-fs.writeFileSync(path.join(named, 'ts-tap.lock.json'), `${JSON.stringify(lock, null, '\t')}\n`);
+fs.writeFileSync(path.join(named, 'doberge.lock.json'), `${JSON.stringify(lock, null, '\t')}\n`);
 fs.writeFileSync(path.join(named, 'SHA256SUMS'), packages.map((p) => `${p.sha256}  ${p.file}\n`).join(''));
 NODE
 
 if [ "$VERIFY" = 1 ]; then
 	if diff -u "$VENDOR/SHA256SUMS" "$WORK/named/SHA256SUMS"; then
 		(cd "$VENDOR" && shasum -a 256 -c SHA256SUMS)
-		echo "vendor/ matches a fresh build of ts-tap at $SHA"
+		echo "vendor/ matches a fresh build of doberge at $SHA"
 		exit 0
 	fi
-	echo "vendor/ does not match a fresh build of ts-tap at $SHA (see the diff above)." >&2
+	echo "vendor/ does not match a fresh build of doberge at $SHA (see the diff above)." >&2
 	echo "A different Node or npm release packs different bytes; otherwise the tarballs were not built from that commit." >&2
 	exit 1
 fi
 
-# The tarballs are published with this repository and ts-tap's sources are
-# not. A build keeps its source maps, which name each source file and line,
-# and must leave the text of the sources out of them.
-for tgz in "$WORK/named/"*.tgz; do
-	mkdir -p "$WORK/unpacked"
-	tar -xzf "$tgz" -C "$WORK/unpacked"
-	if grep -rlq --include='*.map' '"sourcesContent"' "$WORK/unpacked"; then
-		echo "$(basename "$tgz") carries source text in its source maps." >&2
-		echo "Vendor a ts-tap commit whose pack:release leaves it out. Nothing was changed in vendor/." >&2
-		exit 1
-	fi
-	rm -rf "$WORK/unpacked"
-done
-
 mkdir -p "$VENDOR"
 # One vendored build at a time: the image installs whatever SHA256SUMS names.
-find "$VENDOR" -maxdepth 1 -type f \( -name 'ts-tap-*.tgz' \) -delete
-cp "$WORK/named/"*.tgz "$WORK/named/SHA256SUMS" "$WORK/named/ts-tap.lock.json" "$VENDOR/"
+# Up to its version 0.0.1 the library was called ts-tap.
+find "$VENDOR" -maxdepth 1 -type f \( -name 'doberge*' -o -name 'ts-tap*' \) -delete
+cp "$WORK/named/"*.tgz "$WORK/named/SHA256SUMS" "$WORK/named/doberge.lock.json" "$VENDOR/"
 echo
 cat "$VENDOR/SHA256SUMS"
-echo "Vendored ts-tap at $SHA into vendor/. Commit vendor/ with the change that needs it."
+echo "Vendored doberge at $SHA into vendor/. Commit vendor/ with the change that needs it."

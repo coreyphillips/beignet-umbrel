@@ -122,7 +122,7 @@ Repository layout:
 - `umbrel-app-store.yml`: the community store manifest.
 - `beignet-wallet/`: the Umbrel app (manifest, compose, Tor config, icon and gallery).
 - `manager/`: the manager service (`server/`) and the dashboard UI source (`ui/`). `manager/server/assets-host/` is the Taproot Assets module each wallet's daemon loads, and `manager/server/exchange/` the asset exchange.
-- `vendor/`: the two ts-tap tarballs the image installs beside the engine, with their checksums and the commit they were built from (`scripts/vendor-ts-tap.sh`).
+- `vendor/`: the two doberge tarballs the image installs beside the engine, with their checksums and the commit they were built from (`scripts/vendor-doberge.sh`).
 - `docker/`: Dockerfile and entrypoint for the app image.
 - `docs/`: feature documentation.
 - `scripts/lfbw-regtest/`: end-to-end scenarios against real daemons on regtest.
@@ -203,7 +203,7 @@ docker buildx build \
 
 CI builds and pushes multi-arch images to GHCR on any `v*` tag. The engine version it bundles is pinned as `BEIGNET_VERSION` in `.github/workflows/build-image.yml`.
 
-The image also installs the two ts-tap tarballs in `vendor/` beside the engine, after checking them against `vendor/SHA256SUMS`, and fails the build if that leaves two copies of the engine, of ts-tap or of a package whose objects they hand each other, or an engine outside the range the adapter was built for. Bumping `BEIGNET_VERSION` past that range therefore needs a ts-tap build for the new engine first: `scripts/vendor-ts-tap.sh <ts-tap checkout> <commit>` rebuilds both tarballs from one commit and rewrites the checksums and `vendor/ts-tap.lock.json`. See [docs/ASSETS.md](docs/ASSETS.md#for-operators-and-developers).
+The image also installs the two doberge tarballs in `vendor/` beside the engine, after checking them against `vendor/SHA256SUMS`, and fails the build if that leaves two copies of the engine, of doberge or of a package whose objects they hand each other, or an engine outside the range the adapter was built for. Bumping `BEIGNET_VERSION` past that range therefore needs a doberge build for the new engine first: `scripts/vendor-doberge.sh <doberge checkout> <commit>` rebuilds both tarballs from one commit and rewrites the checksums and `vendor/doberge.lock.json`. See [docs/ASSETS.md](docs/ASSETS.md#for-operators-and-developers).
 
 ## Releasing
 

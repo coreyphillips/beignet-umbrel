@@ -1,5 +1,5 @@
 // An asset channel with a peer that runs the upstream implementation: lnd
-// and tapd in one process (tapd-integrated), built by ts-tap's
+// and tapd in one process (tapd-integrated), built by doberge's
 // docker/native-interop from unmodified taproot-assets at its pinned
 // commit, on this stack's chain, through the real manager and a wallet
 // daemon of this app. The peer offers no fixed HTLC outputs, so the channel
@@ -38,7 +38,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The records an asset HTLC carries for its first hop come from the library
 // this app vendors, as installed beside the engine the manager runs.
 const PREFIX = process.env.ENGINE_PREFIX || path.resolve(HERE, '../../.engine-prefix');
-const { lightning } = createRequire(path.join(PREFIX, 'node_modules', 'ts-tap', 'package.json'))('ts-tap');
+const { lightning } = createRequire(path.join(PREFIX, 'node_modules', 'doberge', 'package.json'))('doberge');
 const LITD = process.env.ASSETS_UPSTREAM_PEER === 'litd';
 const SERVICE = LITD ? 'litd' : 'integrated';
 const PEER_HOST = process.env.ASSETS_UPSTREAM_HOST || '127.0.0.1';

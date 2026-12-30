@@ -13,7 +13,7 @@
  *   - the prefix holds exactly one copy of the engine, and no second copy of
  *     the library or of a package whose objects they hand each other (ONE_COPY below);
  *   - the engine's native SQLite module loads;
- *   - ts-tap and @ts-tap/beignet are installed at the top of the prefix,
+ *   - doberge and @doberge/beignet are installed at the top of the prefix,
  *     load, and resolve that one engine copy;
  *   - the adapter's peer range admits the engine installed.
  *
@@ -51,8 +51,8 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
  */
 const ONE_COPY = {
 	beignet: 'the assets adapter takes values from the engine it is given at run time',
-	'ts-tap': 'its errors are told by class, and its locks live in the module',
-	'@ts-tap/beignet': 'its refusals are told by class, and its entry points share what they keep in the module',
+	doberge: 'its errors are told by class, and its locks live in the module',
+	'@doberge/beignet': 'its refusals are told by class, and its entry points share what they keep in the module',
 	'bitcoinjs-lib': 'transactions are told by class, and the curve library is set once for the module',
 	bip32: 'the engine makes the keys that the adapter signs with',
 	'@bitcoinerlab/secp256k1': 'the curve library is compared by identity'
@@ -125,7 +125,7 @@ function satisfies(version, range) {
 
 const fromPrefix = createRequire(path.join(modules, 'noop.js'));
 const tap = {};
-for (const name of ['ts-tap', '@ts-tap/beignet']) {
+for (const name of ['doberge', '@doberge/beignet']) {
 	const dir = path.join(modules, ...name.split('/'));
 	if (!fs.existsSync(path.join(dir, 'package.json'))) {
 		if (requireAssets) fail(`${name} is not installed in ${modules}`);
@@ -141,17 +141,17 @@ for (const name of ['ts-tap', '@ts-tap/beignet']) {
 	tap[name] = { version: manifest.version, commit: typeof loaded.buildInfo === 'function' ? (loaded.buildInfo() || {}).commit || null : null, manifest, dir };
 }
 
-const adapter = tap['@ts-tap/beignet'];
+const adapter = tap['@doberge/beignet'];
 if (adapter) {
-	if (!tap['ts-tap']) fail('@ts-tap/beignet is installed without ts-tap');
+	if (!tap.doberge) fail('@doberge/beignet is installed without doberge');
 	const range = (adapter.manifest.peerDependencies || {}).beignet;
-	if (!range) fail('@ts-tap/beignet names no engine range');
+	if (!range) fail('@doberge/beignet names no engine range');
 	if (!satisfies(engine.version, range)) {
-		fail(`@ts-tap/beignet needs beignet ${range} and the prefix holds ${engine.version}. Vendor a ts-tap build for this engine (scripts/vendor-ts-tap.sh).`);
+		fail(`@doberge/beignet needs beignet ${range} and the prefix holds ${engine.version}. Vendor a doberge build for this engine (scripts/vendor-doberge.sh).`);
 	}
 	// The adapter must find the one engine copy, not one of its own.
 	const seen = fs.realpathSync(path.dirname(createRequire(path.join(adapter.dir, 'package.json')).resolve('beignet/package.json')));
-	if (seen !== engineDir) fail(`@ts-tap/beignet resolves the engine at ${seen}, not ${engineDir}`);
+	if (seen !== engineDir) fail(`@doberge/beignet resolves the engine at ${seen}, not ${engineDir}`);
 }
 
 let contract = false;
@@ -169,5 +169,5 @@ for (const [name, info] of Object.entries(tap)) console.log(`${name}: ${info.ver
 console.log(
 	contract && adapter
 		? 'assets: available on this prefix'
-		: `assets: off on this prefix (${!adapter ? 'ts-tap is not installed' : `beignet ${engine.version} predates the host extension contract`})`
+		: `assets: off on this prefix (${!adapter ? 'doberge is not installed' : `beignet ${engine.version} predates the host extension contract`})`
 );

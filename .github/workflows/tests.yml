@@ -36,7 +36,7 @@ jobs:
           cache: npm
           cache-dependency-path: manager/package-lock.json
       - run: npm ci
-      # Taproot Assets (docs/ASSETS.md): the two ts-tap tarballs the image
+      # Taproot Assets (docs/ASSETS.md): the two doberge tarballs the image
       # installs are committed, so they are held to their committed checksums
       # here too, and installed beside the engine the way the image installs
       # them. The assets host's contract tests then load the real packages;
@@ -45,7 +45,7 @@ jobs:
       # engine to load the host. One of them loads the library's real
       # Lightning entry from the prefix and holds what it says of the engine
       # against that engine's version.
-      - name: Vendored ts-tap tarballs match their checksums
+      - name: Vendored doberge tarballs match their checksums
         working-directory: vendor
         run: sha256sum -c SHA256SUMS
       - name: Engine prefix with the assets packages
@@ -54,7 +54,7 @@ jobs:
       - run: npm test
         env:
           ASSETS_ENGINE_PREFIX: ${{ runner.temp }}/engine-prefix
-          ASSETS_LIGHTNING_ENTRY: ${{ runner.temp }}/engine-prefix/node_modules/@ts-tap/beignet/dist/lightning.js
+          ASSETS_LIGHTNING_ENTRY: ${{ runner.temp }}/engine-prefix/node_modules/@doberge/beignet/dist/lightning.js
 
   ui:
     name: dashboard tests and build

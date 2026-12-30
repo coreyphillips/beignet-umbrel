@@ -8,7 +8,7 @@
 const { createRequire } = require('node:module');
 const path = require('node:path');
 
-const ENTRY = '@ts-tap/beignet/extension';
+const ENTRY = '@doberge/beignet/extension';
 
 const from = (modules) => createRequire(path.join(modules, 'exchange.js'));
 

@@ -7,7 +7,7 @@ manager/public/
 data/
 .idea/
 # A local engine tarball for image builds against unreleased engine work.
-# The ts-tap tarballs beside it are committed (scripts/vendor-ts-tap.sh).
+# The doberge tarballs beside it are committed (scripts/vendor-doberge.sh).
 vendor/beignet-local.tgz
 # An engine prefix made by scripts/engine-prefix.sh.
 .engine-prefix/

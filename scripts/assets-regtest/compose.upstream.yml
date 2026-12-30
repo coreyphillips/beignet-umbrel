@@ -1,9 +1,9 @@
-# Laid over ts-tap's docker/compose.yml and compose.override.yml by
+# Laid over doberge's docker/compose.yml and compose.override.yml by
 # `stack.sh upstream`: a peer that runs the upstream implementation, lnd and
 # tapd in one process (`tapd-integrated`), on this stack's bitcoind, for
 # 25-ln-upstream.mjs.
 #
-# The image is the one ts-tap's `npm run regtest:lightning:upstream` builds
+# The image is the one doberge's `npm run regtest:lightning:upstream` builds
 # from docker/native-interop at its pinned taproot-assets commit, with no
 # patch to either daemon (ASSETS_UPSTREAM_IMAGE names another). The flags
 # are that compose file's, with two changes: the peer listens on a port of
@@ -15,7 +15,7 @@
 # the peer could not make an invoice that this wallet pays.
 services:
   integrated:
-    image: ${ASSETS_UPSTREAM_IMAGE:-ts-tap-native-interop:upstream}
+    image: ${ASSETS_UPSTREAM_IMAGE:-doberge-native-interop:upstream}
     depends_on:
       bitcoind: { condition: service_healthy }
     ports: ['127.0.0.1:${ASSETS_UPSTREAM_P2P_PORT:-19835}:9735']
