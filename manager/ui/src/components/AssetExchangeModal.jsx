@@ -3,11 +3,15 @@ import { manager } from '../api.js';
 import { useToast } from './Toast.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, Modal, QR, SeedWords, Skeleton } from './ui.jsx';
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
+import { Bitcoin, CloseChannel, Even, OpenChannel, StockRows, Units } from './AssetExchangeStock.jsx';
 import { shortId } from '../lib/format.js';
-import { WARNING, stateLine } from '../lib/asset-exchange.js';
+import { WARNING, isEmpty, stateLine } from '../lib/asset-exchange.js';
 
 const POLL_MS = 3000;
-const NOT_YET = 'It cannot trade yet: a later version of this app will let you put money in and set a price.';
+// So long after the last answer, what it said of money counts no more.
+const OLD_MS = 60000;
+const NOT_YET = 'It cannot trade yet: a later version of this app will let you set a price.';
+const MONEY = { bitcoin: Bitcoin, units: Units, open: OpenChannel, even: Even, close: CloseChannel };
 
 /** What the app says of the exchange, asked again and again, and of an act what that one answered. */
 function useExchange(id) {
@@ -15,6 +19,7 @@ function useExchange(id) {
 	const [fault, setFault] = useState(null);
 	// An answer that was asked for before an act came back is older than what the act said.
 	const acts = useRef(0);
+	const heardAt = useRef(0);
 	useEffect(() => {
 		if (!id) return undefined;
 		let timer;
@@ -23,6 +28,7 @@ function useExchange(id) {
 			const before = acts.current;
 			const [next, failed] = await manager.assetExchange(id).then((said) => [said, null], (e) => [null, e]);
 			if (!alive) return;
+			if (next) heardAt.current = Date.now();
 			if (before === acts.current) {
 				if (next) setState(next);
 				setFault(failed);
@@ -37,10 +43,11 @@ function useExchange(id) {
 	}, [id]);
 	const tell = (next) => {
 		acts.current += 1;
+		heardAt.current = Date.now();
 		setState(next);
 		setFault(null);
 	};
-	return { state, fault, tell };
+	return { state, fault, tell, old: !!fault && Date.now() - heardAt.current > OLD_MS };
 }
 
 /** A server to type, and what is done with it. */
@@ -134,8 +141,8 @@ function Removal({ state, lost, busy, error, onRemove, onBack }) {
 						any more.
 					</div>
 					<div className="info-note">
-						It can only be removed when no wallet has a channel with it, and when no units and less than 1,000 sats are
-						left in it.
+						It can only be removed when no wallet has a channel with it, its channel to the network is closed, and no units
+						and less than 1,000 sats are left in it.
 					</div>
 				</>
 			)}
@@ -192,15 +199,16 @@ function Behind({ wallets }) {
 				</div>
 			))}
 			<div className="field-hint">
-				A channel is money that a wallet and this exchange hold together. In this version of the app only the wallet can
-				close it. Until it has, you cannot stop or remove this exchange, not even when that wallet is gone for good.
+				The channel of a wallet is money that it holds together with this exchange. In this version of the app only the
+				wallet can close it. Until it has, you cannot stop or remove this exchange, not even when that wallet is gone for
+				good.
 			</div>
 		</>
 	);
 }
 
 /** The exchange that is there: how it is, its link, who is behind it, and what can be done with it. */
-function Overview({ state, busy, error, onStart, onStop, onView }) {
+function Overview({ state, old, busy, error, onStart, onStop, onView }) {
 	const { ready, wanted, reason, electrum, warnings } = state;
 	const lost = reason?.code === 'CANNOT_START_HERE';
 	const again = wanted && !ready && !reason.retrying && !lost;
@@ -225,15 +233,19 @@ function Overview({ state, busy, error, onStart, onStop, onView }) {
 					)}
 				</div>
 			)}
-			{warnings?.map(({ code, message }) => (
+			{warnings?.filter(({ press }) => !press).map(({ code, message }) => (
 				<div key={message} className="error-note" data-code={code}>
 					{message}
 				</div>
 			))}
 			{!lost && <div className="info-note">{NOT_YET}</div>}
 			<Link {...state} />
+			{ready && state.channel && !old && isEmpty(state) && (
+				<div className="info-note">Three things to do, from the top: bitcoin, units, a channel to the network.</div>
+			)}
 			{!lost && (
 				<div className="detail">
+					{ready && state.channel && !old && <StockRows state={state} busy={busy} onView={onView} />}
 					{ready && (
 						<DetailRow label="Wallets behind it">
 							<Behind {...state} />
@@ -269,7 +281,7 @@ function Overview({ state, busy, error, onStart, onStop, onView }) {
 export default function AssetExchangeModal({ id: given, network, config, origin, onClose }) {
 	const toast = useToast();
 	const [id, setId] = useState(given);
-	const { state, fault, tell } = useExchange(id);
+	const { state, fault, tell, old } = useExchange(id);
 	const [view, setView] = useState('overview');
 	const [words, setWords] = useState(null);
 	const [busy, setBusy] = useState(null);
@@ -308,6 +320,10 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 	});
 	const start = act('start', async () => tell(await manager.startAssetExchange(id)));
 	const stop = act('stop', async () => tell(await manager.stopAssetExchange(id)));
+	const money = (what, ask, then) => act(what, async () => {
+		tell(await ask());
+		then?.();
+	})();
 	const remove = act('remove', async (name) => {
 		await manager.removeAssetExchange(id, name);
 		toast('Asset exchange removed');
@@ -360,7 +376,9 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 			);
 		if (view === 'removal')
 			return <Removal {...common} state={state} lost={state.reason?.code === 'CANNOT_START_HERE'} onRemove={remove} onBack={back} />;
-		return <Overview state={state} busy={busy} error={error} onStart={start} onStop={stop} onView={show} />;
+		const Money = state.ready && !old ? MONEY[view] : null;
+		if (Money) return <Money id={id} state={state} busy={busy} error={error} act={money} onBack={back} />;
+		return <Overview state={state} old={old} busy={busy} error={error} onStart={start} onStop={stop} onView={show} />;
 	};
 
 	return (

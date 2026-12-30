@@ -11,6 +11,8 @@
  * its answers while it runs. box() puts an app over them.
  *
  * An answer is a result, a refusal ({ status, error }), 'silence' or 'exit'.
+ * { after: 'silence' } or { after: 'exit' } does first what was asked. Between
+ * daemons that share a world (stand-in-lightning.js) that is Lightning.
  */
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -22,6 +24,8 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const markers = require('../engine');
+const lightning = require('./stand-in-lightning');
+const { stock } = require('./stand-in-stock');
 
 const SAYS = 'says.json';
 const REGTEST = '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206';
@@ -92,6 +96,8 @@ function engine(root, { module = true, refuses = true, real } = {}) {
 		environment: (id) => json(path.join(notes(id), 'environment.json')),
 		asked: (id) => lines(path.join(notes(id), 'asked')),
 		starts: (id) => lines(path.join(notes(id), 'starts')).length,
+		/** Has the daemons that start from now on share a world. */
+		world: (options) => lightning.worldOf(path.join(root, 'notes'), options),
 		/** How often a daemon started while another one stood at its folder. */
 		clashes: (id) => lines(path.join(notes(id), 'clashes')).length,
 		inits: () => lines(path.join(notes(''), 'inits')).map((line) => JSON.parse(line))
@@ -135,11 +141,20 @@ function cli({ root, real }) {
 	process.on('SIGTERM', () => {
 		if (!deaf) setTimeout(() => process.exit(0), says().ending ?? 0);
 	});
-	http.createServer((req, res) => {
-		const route = req.method + ' ' + req.url.split('?')[0];
+	const world = path.join(all, 'world.json');
+	const node = fs.existsSync(world) ? lightning.join(world, { nodeId: nodeIdOf(process.env.BEIGNET_ALIAS ?? process.env.BEIGNET_DATA_DIR), wallet,
+		listen: Number(process.env.BEIGNET_LISTEN_PORT) || null, says }) : {};
+	const held = stock(own, world);
+	http.createServer(async (req, res) => {
+		const { pathname, searchParams } = new URL(req.url, 'http://daemon');
+		const route = req.method + ' ' + pathname;
 		fs.appendFileSync(path.join(own, 'asked'), req.method + ' ' + req.url + '\n');
-		req.resume();
-		const answer = { ...usual(), ...says() }[route] ?? (req.method === 'GET' ? [] : {});
+		let body = '';
+		for await (const chunk of req) body += chunk;
+		const said = says()[route];
+		const asked = JSON.parse(body || '{}');
+		const done = said === undefined || said.after ? (node[route]?.(asked, searchParams) ?? usual(held, asked)[route]?.()) : undefined;
+		const answer = said?.after ?? said ?? done ?? (req.method === 'GET' ? [] : {});
 		if (answer === 'silence' || says().silent) return;
 		if (answer === 'exit') process.exit(1);
 		const { status = 200, error } = answer;
@@ -161,24 +176,28 @@ function alive(pid) {
 const nodeIdOf = (name) => '02' + crypto.createHash('sha256').update(name).digest('hex');
 
 /** What a daemon and its module answer when a test says nothing, in the shapes of the engine's and the module's own types. */
-function usual() {
+function usual(held, asked) {
 	const { env } = process;
 	const nodeId = nodeIdOf(env.BEIGNET_ALIAS ?? env.BEIGNET_DATA_DIR);
 	const link = env.BEIGNET_IROH === 'true' && { irohUri: `${nodeId}@iroh:${nodeId.slice(2)}?relay=${encodeURIComponent(RELAY)}`,
 		...(env.BEIGNET_IROH_RELAY_ONLY === 'true' && { irohRelayOnly: true, irohRelayOnlyMode: 'native' }) };
-	const none = { count: 0, sats: 0 };
 	const terms = { feeBaseMsat: 1000, feeProportionalMillionths: 1, cltvExpiryDelta: 40 };
-	const module = (answer) => (env.BEIGNET_EXTENSIONS ? answer : { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } });
+	const module = (answer) => () => (env.BEIGNET_EXTENSIONS ? answer() : { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } });
+	const primary = () => ({ now: 1, stopped: null, day: '2026-12-29', assets: [], terms: { stated: terms, charged: terms, reason: null }, ...held.bitcoin() });
 	return {
-		'GET /health': { status: 'ready', uptime: 1, blockHeight: 101, electrumConnected: true, peerCount: 0,
-			channelCount: 0, readyChannelCount: 0 },
-		'GET /info': { nodeId, alias: env.BEIGNET_ALIAS, network: env.BEIGNET_NETWORK, listening: !!env.BEIGNET_LISTEN_PORT, ...link },
-		'GET /balance': { onchain: 0, lightning: 0, total: 0, unsettledSats: 0, splicingSats: 0 },
-		'GET /x/assets/info': module({ role: 'primary', ready: true, reason: null, network: env.BEIGNET_NETWORK, converts: true,
-			primary: null, backup: { state: 'missing' }, failing: [], now: 1 }),
-		'GET /x/assets/primary': module({ now: 1, stopped: null, day: '2026-12-29', assets: [], coins: { free: none, kept: none,
-			unconfirmed: none, withUnits: none, forSwitch: { count: 0, leastSats: 3000 }, spare: { ready: 0, needed: 4, coinSats: 10000 },
-			reason: null }, terms: { stated: terms, charged: terms, reason: null }, warnings: [] })
+		'GET /health': () => ({ status: 'ready', uptime: 1, blockHeight: 101, electrumConnected: true, peerCount: 0,
+			channelCount: 0, readyChannelCount: 0 }),
+		'GET /info': () => ({ nodeId, alias: env.BEIGNET_ALIAS, network: env.BEIGNET_NETWORK, listening: !!env.BEIGNET_LISTEN_PORT, ...link }),
+		'GET /balance': () => ({ onchain: 0, lightning: 0, total: 0, unsettledSats: 0, splicingSats: 0 }),
+		'POST /address/new': () => held.address(),
+		'GET /x/assets/info': module(() => ({ role: 'primary', ready: true, reason: null, network: env.BEIGNET_NETWORK, converts: true,
+			primary: null, backup: { state: 'missing' }, failing: [], now: 1 })),
+		'GET /x/assets/primary': module(primary),
+		'POST /x/assets/primary/coins': module(() => {
+			held.keep(asked.keep);
+			return primary();
+		}),
+		'POST /x/assets/primary/address': module(() => held.unitAddress(asked))
 	};
 }
 
@@ -284,7 +303,8 @@ async function freePorts(t) {
 	});
 	const close = (server) => new Promise((resolve) => server.close(resolve));
 	for (;;) {
-		const first = 20000 + 61 * crypto.randomInt(400);
+		// All below 32768. From there on Linux gives the ports to connections that go out, and a daemon that starts again can find its own taken.
+		const first = 20000 + 61 * crypto.randomInt(200);
 		const held = await listen(first);
 		if (!held) continue;
 		const row = await Promise.all(Array.from({ length: 60 }, (_, i) => listen(first + 1 + i)));
@@ -334,6 +354,7 @@ async function serve(t, { port, data, bin = '', env = {}, server = path.join(__d
 		port,
 		pid: child.pid,
 		stop,
+		kill: () => child.kill('SIGKILL'),
 		output: () => output,
 		async call(method, route, body, headers = {}) {
 			const response = await fetch(origin + route, {
@@ -366,7 +387,12 @@ function layOut(data) {
 /** The app over such a folder, with an engine and an Electrum server beside it. */
 async function box(t, { server = {}, env = {}, ports = 4, ...engineOptions } = {}) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beignet-exchange-'));
-	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	let own = null;
+	// First its app and the daemons, which write into it until they have ended.
+	t.after(async () => {
+		await own?.app?.stop();
+		fs.rmSync(root, { recursive: true, force: true });
+	});
 	const data = path.join(root, 'data');
 	fs.mkdirSync(data);
 	layOut(data);
@@ -374,7 +400,7 @@ async function box(t, { server = {}, env = {}, ports = 4, ...engineOptions } = {
 	const { close, open, ...endpoint } = await electrum(t, server);
 	const port = await freePorts(t);
 	const range = { CHILD_PORT_BASE: String(port), CHILD_PORT_MAX: String(port + ports - 1) };
-	const own = {
+	own = {
 		root, data, standIn, endpoint, close, open, port,
 		records: () => json(path.join(data, 'asset-exchange.json'), []),
 		wallets: () => json(path.join(data, 'registry.json'), []),

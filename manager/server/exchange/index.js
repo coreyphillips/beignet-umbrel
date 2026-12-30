@@ -24,7 +24,9 @@ const { Registry } = require('../registry');
 const { LEFTOVER_SATS, askChain, endOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
 const { FOLDER, MAKES_ON, NAME, checkDisk, exchangePaths, filesDigest, httpError, makeExchange, remember } = require('./maker');
-const { linkOf, over, sentence, twin, walletsOf, warningsOf } = require('./view');
+const { NetworkChannel, underWay } = require('./network');
+const { Stock } = require('./stock');
+const { linkOf, over, sentence, shortOf, twin, walletsOf, warningsOf } = require('./view');
 
 const INFO = '/x/assets/info';
 const TIMES = {
@@ -36,6 +38,10 @@ const TIMES = {
 	hangs: 300000,
 	electrum: 5000,
 	keep: 30000,
+	// What is asked for an act, and how often an act that goes on is looked after. An opening that no look finds for `unseen` is none.
+	act: 20000,
+	step: 15000,
+	unseen: 60000,
 	// One that was well for this long starts counting its failures anew.
 	well: 60000,
 	refusedExit: 5000,
@@ -81,6 +87,8 @@ class AssetExchange {
 		this.waiting = null;
 		this.ending = false;
 		this.fits = assetExchangeAvailable();
+		this.channel = new NetworkChannel(this);
+		this.stock = new Stock(this);
 	}
 
 	/** Starts what should run, when the wallets that should run are well or a minute has passed. */
@@ -177,15 +185,27 @@ class AssetExchange {
 		return { id, name, network, electrum, phrasePending, createdAt, wanted, running: answers, ready, reason };
 	}
 
-	/** Its state, and once its words are confirmed also its link, the wallets behind it and what it is short of. */
+	/** Its state, and once its words are confirmed also its link, the wallets behind it, what it holds and what it is short of. */
 	async look(id) {
 		const rec = this._record(id);
-		const unsaid = { link: null, linkProblem: null, wallets: null, warnings: null };
+		const unsaid = { link: null, linkProblem: null, wallets: null, warnings: null, stock: null, channel: null };
 		if (rec.phrasePending) return { ...this.state(id), ...unsaid };
 		const twins = this._twins(id);
 		if (!this._live(id).ready) return { ...this.state(id), ...unsaid, warnings: twins.length ? twins : null };
 		const [info, peers, channels, primary] = await Promise.all(['/info', '/peers', '/channels', '/x/assets/primary'].map((route) => this._read(rec, route)));
-		return { ...this.state(id), ...linkOf(info), wallets: walletsOf(peers, channels), warnings: [...twins, ...warningsOf(primary)] };
+		const stock = this.stock.view(id, primary);
+		const channel = this.channel.view(this._record(id), channels);
+		return { ...this.state(id), ...linkOf(info), wallets: walletsOf(peers, channels, this.channel.nodes(rec)),
+			warnings: [...twins, ...warningsOf(primary), ...shortOf(stock, channel)], stock, channel };
+	}
+
+	/** The record of one that can take money: its words are confirmed, and it runs. */
+	ready(id) {
+		const rec = this._record(id);
+		if (rec.phrasePending) throw httpError(409, 'PHRASE_PENDING', 'Write down the words of the exchange first.');
+		const { ready, reason } = this._live(id);
+		if (!ready) throw httpError(409, 'NOT_READY', `That cannot be done now. ${reason.message}`);
+		return rec;
 	}
 
 	/** One for each network. Whoever asks while it is being made gets the same one. */
@@ -289,8 +309,15 @@ class AssetExchange {
 			return rows;
 		};
 		const rows = await ask('/channels');
-		if (!rows.every(over))
+		const open = rows.filter((row) => !over(row));
+		const network = this.channel.of(rec, rows);
+		if (open.length > network.length)
 			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. The wallets behind it have to close theirs first: this version of the app cannot do that for them, not even when a wallet is gone for good.`);
+		const { state, wallet, runs } = this.channel.view(rec, rows);
+		if (network.length)
+			throw httpError(409, 'NETWORK_CHANNEL_OPEN', `${cannot} while its channel to the network is there. ${state === 'open' ? 'Close that one first, on this page.' : 'That one has to be closed first. Its row on this page says how it stands.'}`);
+		if (rec.channel?.asked)
+			throw httpError(409, 'CHANNEL_OPENING', `${cannot} now: its channel to the network is being opened. Try again ${runs || !wallet ? 'in two minutes.' : `once ${wallet} runs: only that wallet knows what came of it.`}`);
 		const ended = rows.filter(({ fundingTxid }) => fundingTxid);
 		const own = new Set(ended.length ? (await ask('/transactions')).map(({ txid }) => txid) : []);
 		for (const row of ended) {
@@ -314,21 +341,30 @@ class AssetExchange {
 		// Every figure of the balance but the sum of two of them, and the one entry that is no figure.
 		const { total, conflictedIncludesSplice, ...figures } = balance ?? {};
 		const sats = Object.values(figures);
-		const units = (Array.isArray(primary?.assets) ? primary.assets : [{}]).flatMap((asset) => ['inChannels', 'coming', 'onChain'].map((where) => asset.units?.[where]));
+		// A switch that is signed and has no block yet holds units that stand nowhere else.
+		const units = (Array.isArray(primary?.assets) ? primary.assets : [{}]).flatMap((asset) => [
+			...['inChannels', 'coming', 'onChain'].map((where) => asset.units?.[where]), ...['out', 'in'].map((side) => asset.underWay?.[side]?.units)]);
 		const read = answers.every((answer) => answer?.ok) && Number.isFinite(figures.onchain) && sats.every(Number.isFinite) &&
 			units.every((held) => /^\d+$/.test(held)) && warningsOf(primary).every(({ code }) => !['UNREAD', 'RECORDS_UNREADABLE'].includes(code));
 		if (!read) throw httpError(409, 'HOLDINGS_UNKNOWN', 'The asset exchange cannot be removed now: what it holds cannot be read. Try again in a minute.');
 		if (sats.reduce((sum, figure) => sum + figure, 0) >= LEFTOVER_SATS || units.some((held) => held !== '0'))
 			throw httpError(409, 'EXCHANGE_HAS_MONEY', 'The asset exchange cannot be removed: it still holds bitcoin or units of an asset.');
+		// Units on their way to an address stand nowhere yet, and only this node can take them in.
+		const { waiting } = this.stock.view(rec.id, primary);
+		if (!waiting.length) return;
+		const [these, one, them] = waiting.length === 1 ? ['an address for units waits', 'it', 'it'] : [`${waiting.length} addresses for units wait`, 'one', 'them'];
+		throw httpError(409, 'UNITS_AWAITED', `The asset exchange cannot be removed now: ${these} for a payment, and units that were sent to ${one} would be lost. If nobody will pay ${them}, take ${them} off the list first, under "Add units".`);
 	}
 
 	// ── Its daemon ──
 
-	/** Asks its daemon. Resolves with the answer, also when that is a refusal, and rejects when there is none. */
-	async call(rec, method, route, timeoutMs) {
+	/** Asks its daemon, or that of a wallet. Resolves with the answer, also when that is a refusal, and rejects when there is none. */
+	async call(rec, method, route, timeoutMs, body) {
+		const token = this.registry.get(rec.id) ? this._token(rec.id) : this.manager.token(rec.id);
 		const response = await fetch(`http://127.0.0.1:${rec.port}${route}`, {
 			method,
-			headers: { Authorization: `Bearer ${this._token(rec.id)}` },
+			headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) },
+			body: body && JSON.stringify(body),
 			signal: AbortSignal.timeout(timeoutMs)
 		});
 		return response.json();
@@ -623,6 +659,10 @@ class AssetExchange {
 				live.keptAt = now;
 				void this._alone(id, () => this._keep(rec, live, proc));
 			}
+			if (underWay(rec) && !live.stepping && now - live.steppedAt >= this.times.step) {
+				Object.assign(live, { stepping: true, steppedAt: now });
+				void this._alone(id, () => this.channel.step(id)).finally(() => { live.stepping = false; });
+			}
 		} else if (info) {
 			// Its module tries that again by itself.
 			const why = Array.isArray(info.failing) ? info.failing.find((fault) => fault?.step === 'start')?.code : null;
@@ -705,7 +745,10 @@ function nothingKnown() {
 		without: null,
 		failed: { code: null, times: 0 },
 		stalls: 0,
-		unlinked: 0
+		unlinked: 0,
+		// When the last step of an opening or a half was taken, and since when an opening is not found.
+		steppedAt: 0,
+		unseen: null
 	};
 }
 

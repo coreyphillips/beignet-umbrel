@@ -116,7 +116,7 @@ test('without one it says what it is, and makes it with the server that is typed
 	assert.match(r.text(), /a wallet of its own on this Umbrel/);
 	assert.match(r.text(), /your other wallets stay as they are/);
 	assert.match(r.text(), RELAY, 'before it is made');
-	assert.match(r.text(), /cannot trade yet: a later version of this app will let you put money in and set a price/);
+	assert.match(r.text(), /cannot trade yet: a later version of this app will let you set a price/);
 	assert.deepEqual(r.app.done, []);
 	r.app.refuses = refusal('ELECTRUM_UNREACHABLE', 'The Electrum server at 10.0.0.2:60401 does not answer.');
 	await r.press('Make it');

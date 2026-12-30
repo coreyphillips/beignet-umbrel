@@ -492,15 +492,23 @@ Not run through this app: a payment in flight that a wallet of this app, as the 
 
 ## An asset exchange
 
-Settings has a section **Asset exchange** while the app's default network is regtest, the only one that it can be made on, or once there is one. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It cannot trade yet: it has no price, and no way to put money in.
+Settings has a section **Asset exchange** while the app's default network is regtest, the only one that it can be made on, or once there is one. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It cannot trade yet: it has no price.
 
 It is a wallet of its own and not one in the list. No wallet's setting or feature reaches it (guardians, fees, offline receive, swaps, just-in-time channels, the assets host above), and it takes no part in the backup archive. There is one for each network.
 
 - **It belongs to its disk.** The engine makes it with words of its own (`beignet init --asset-conversion`) and binds it to the very files it made. Copied, moved or restored, it never starts again. Its words bring back the bitcoin that it has on chain, once it is removed and they are imported as a wallet, and no units and no money in channels.
 - **It is only reached by its link**, over an Iroh relay. No port of it is open to your network. The relay and its directory, which n0 runs, see this Umbrel's IP address, and the directory lists the exchange's endpoint ID with its relay.
-- **It cannot be stopped or removed while a wallet has a channel with it**, and in this version only the wallet can close one, so one that is gone for good keeps the exchange here. Nor is it removed while a unit or 1,000 sats are left in it.
+- **It cannot be stopped or removed while a wallet has a channel with it**, and in this version only the wallet can close one, so one that is gone for good keeps the exchange here. The same goes for its own channel to the network, which its page closes. Nor is it removed while a unit or 1,000 sats are left in it, or while an address for units waits for its payment. One that nobody will pay can be taken off the list, and units that are sent to it once the exchange is removed are lost.
 
 Its record is `asset-exchange.json` in the app's data directory and its files are `asset-exchange/<id>/`. A version of the app from before the exchange leaves both alone and does not run it, so nothing watches its channels meanwhile; a later one starts it again. That older version also takes the exchange's words as a wallet, which this one refuses. The page then names the wallet. A removed exchange leaves its folder on the disk, words included.
+
+Its page takes in three things:
+
+- **Bitcoin.** You say for how many wallets at a time it has to be enough, and how large their channels are. The library's module in its daemon keeps that, works out what it takes at today's fees, and splits what came in into coins of the right size, for a network fee out of the exchange's own bitcoin. Coins are never joined, so one payment can do what several of the same sum do not. Until a split has its first block, payments in an asset can be refused. Every number about it is the module's. After each payment the address is another one. This version of the app cannot send bitcoin out again.
+- **Units, in pieces.** Each piece has an address of its own, which holds its asset and its amount, and a wallet of this app pays it from its Assets tab. The amounts of one asset's addresses differ by its smallest unit, because the piece that is there is all that tells which address was paid. Send to each once: a second payment lies on chain under the exchange's key, where neither the exchange nor the app finds it. At most 20 addresses wait at a time. Units leave only when a wallet buys them. What came without an address made here stands apart on the page, and nothing is traded with it.
+- **One channel to the network**, without which the wallets behind it can pay only each other. A wallet of this app opens it from its own bitcoin, on a press that shows the size, the network fee and what stays free in that wallet. The app looks at the price again right before it opens it, and opens nothing when that has risen. In a rare case the fee can still be a little higher than shown: when coins of that wallet go elsewhere in the same moment. Once it is open that wallet pays half of it to the exchange, over the channel and for nothing, within three days of the press or not at all. When less than a quarter is left on one side, the page offers to even it out, and that is a press too. So is closing it, together with the wallet: the page says about what that costs and which of the two pays.
+
+Nothing else that an exchange does spends money of a wallet. **The channel is public**, like the others of this app: the network sees the ID of both nodes, the size of the channel and the transaction that opened it, so everybody can see that the exchange and that wallet belong together.
 
 The routes, under `/api/asset-exchange`, answer only what fronts the app with Umbrel's sign-in and loopback, and only the app's own page (`x-beignet-asset-exchange: 1`, JSON, same origin):
 
@@ -508,11 +516,19 @@ The routes, under `/api/asset-exchange`, answer only what fronts the app with Um
 | --- | --- |
 | `GET /` | `networks` where one can be made, and the `exchanges` with their state |
 | `POST /` | Makes the one of a network: `{ network, electrum }`. Asked again it answers with the one that is there |
-| `GET /:id` | Its state, and once its words are confirmed its `link`, the `wallets` behind it and what it warns of |
+| `GET /:id` | Its state, and once its words are confirmed its `link`, the `wallets` behind it, its `stock`, its `channel` to the network and what it warns of |
 | `PATCH /:id` | Another Electrum server: `{ electrum }`, taken when it answers and is on the exchange's chain |
 | `POST /:id/recovery-phrase`, `POST /:id/phrase-saved` | Shows its words, and confirms that they are written down |
 | `POST /:id/start`, `POST /:id/stop` | Starts and stops it |
 | `DELETE /:id` | Removes it: `{ name }`, its name as it is shown |
+| `POST /:id/wallets` | For how many wallets its bitcoin has to be enough, and how large the channel of each is: `{ wallets, sats }` |
+| `POST /:id/bitcoin-address` | Its address for bitcoin, the same one until that was paid |
+| `GET /:id/assets` | The assets in units that the wallets here hold, to choose from |
+| `POST /:id/unit-addresses`, `DELETE /:id/unit-addresses/:address` | Addresses for pieces: `{ assetId, units, pieces }`, with `units` as text. Takes one off the list |
+| `GET /:id/network-channel?sats=` | What each wallet would pay for a channel of this size and what it keeps, or why it cannot open one |
+| `POST /:id/network-channel` | Opens it, for no more than that: `{ walletId, sats, satsPerVbyte, feeSats }` |
+| `POST /:id/network-channel/even` | Evens it out: `{ sats, to }`, where `to` is `exchange` or `wallet` |
+| `GET /:id/network-channel/closing`, `POST /:id/network-channel/close` | About what closing it costs and who pays that, and closes it for that: `{ channelId, feeSats, paidBy }` |
 
 ## For operators and developers
 

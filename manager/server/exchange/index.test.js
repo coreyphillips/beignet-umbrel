@@ -56,18 +56,18 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 
 		says({ 'GET /peers': [{ pubkey: PEER, state: 'ready' }] });
 		const before = await look();
-		assert.deepEqual([before.phrasePending, before.link, before.wallets, before.warnings], [true, null, null, null], 'nothing before its words');
+		assert.deepEqual([before.phrasePending, before.link, before.wallets, before.warnings, before.stock, before.channel], [true, null, null, null, null, null], 'nothing before its words');
 		const { mnemonic } = (await ask('POST', `/${id}/recovery-phrase`)).body.result;
 		assert.equal(mnemonic, fs.readFileSync(path.join(folder(id), 'secrets/mnemonic'), 'utf8'));
 		const saved = (await ask('POST', `/${id}/phrase-saved`)).body.result;
 		const after = await look();
 		assert.equal(after.phrasePending, false);
-		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'link', 'linkProblem', 'wallets', 'warnings']);
+		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'link', 'linkProblem', 'wallets', 'warnings', 'stock', 'channel']);
 		assert.deepEqual(saved, after, 'the page shows what an act answers as it shows a look');
 		assert.deepEqual((await own.make()).body.result, { exchange: after, made: false });
 		assert.deepEqual((await ask('PATCH', '/' + id, { electrum: own.endpoint })).body.result, after);
 		assert.match(after.link, /^02[0-9a-f]{64}@iroh:[0-9a-f]{64}\?relay=https%3A%2F%2F/);
-		assert.deepEqual([after.wallets, after.warnings], [[{ nodeId: PEER, connected: true, channel: false }], []]);
+		assert.deepEqual([after.wallets, after.warnings.map(({ code: said }) => said)], [[{ nodeId: PEER, connected: true, channel: false }], ['NO_UNITS', 'NO_NETWORK_CHANNEL']]);
 
 		const told = ({ wanted, running, ready, reason }) => ({ wanted, running, ready, code: reason.code, retrying: reason.retrying });
 		const stopped = (await ask('POST', `/${id}/stop`)).body.result;
@@ -368,7 +368,8 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 	t.test('removal waits until nothing is left', async (t) => {
 		const { own, id, says, remove, state, restart, reaches, standIn } = await ready(t);
 		const primary = { assets: [], coins: {}, warnings: [] };
-		const units = (held) => ({ 'GET /x/assets/primary': { ...primary, assets: [{ assetId: 'aa', units: { inChannels: '0', coming: '0', onChain: '0', free: '0', ...held } }] } });
+		const still = { units: '0', sats: 0 };
+		const units = (held, underWay = { out: still, in: still }) => ({ 'GET /x/assets/primary': { ...primary, assets: [{ assetId: 'aa', units: { inChannels: '0', coming: '0', onChain: '0', free: '0', ...held }, underWay }] } });
 		const no = { status: 500, error: { code: 'X', message: 'x' } };
 		const none = { onchain: 0, lightning: 0, total: 0, unsettledSats: 0, splicingSats: 0, assetChannelSats: 0, assetChannelClosingSats: 0 };
 		for (const [expected, answers] of [
@@ -383,13 +384,16 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 			['HOLDINGS_UNKNOWN', { 'GET /x/assets/primary': { ...primary, warnings: [{ code: 'RECORDS_UNREADABLE', assetId: null }] } }],
 			['HOLDINGS_UNKNOWN', units({ onChain: null, reason: 'X' })],
 			['HOLDINGS_UNKNOWN', units({ inChannels: undefined })],
+			['HOLDINGS_UNKNOWN', units({}, null)],
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, onchain: 1000 } }],
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, unsettledSats: 1000 } }],
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, assetChannelClosingSats: 1000 } }],
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, onchain: 500, splicingSats: 500 } }],
 			['EXCHANGE_HAS_MONEY', units({ inChannels: '1' })],
 			['EXCHANGE_HAS_MONEY', units({ coming: '1' })],
-			['EXCHANGE_HAS_MONEY', units({ onChain: '1' })]
+			['EXCHANGE_HAS_MONEY', units({ onChain: '1' })],
+			['EXCHANGE_HAS_MONEY', units({}, { out: { units: '1', sats: 1 }, in: still })],
+			['EXCHANGE_HAS_MONEY', units({}, { out: still, in: { units: '1', sats: 1 } })]
 		]) {
 			says(answers);
 			assert.deepEqual(code(await remove(id)), [409, expected], JSON.stringify(answers));
