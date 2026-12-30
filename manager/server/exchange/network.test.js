@@ -385,17 +385,75 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 	});
 
 	t.test('what is known while the wallet does not run is said, and it decides nothing', async (t) => {
-		const { own, press, record, channel, reach, wallets } = await ready(t);
+		const { own, id: exchange, press, record, channel, reach, wallets } = await ready(t);
 		own.standIn.says({ 'POST /channel/open': { after: 'exit' }, start: [undefined, undefined, 'not now', 'not now', 'not now', 'not now'] }, HUB);
 		await press();
 		await sleep(1200);
 		const now = await channel();
-		assert.deepEqual([now.runs, record().asked], [false, true], 'nobody can say that it was not opened');
-		assert.ok(['asked', 'opening'].includes(now.state));
+		assert.deepEqual([now.state, now.runs, record().asked], ['asked', false, true], 'nobody can say that it was not opened');
+		assert.equal((await own.ask('POST', `/${exchange}/stop`)).body.error.message, 'The asset exchange cannot be stopped now: its channel to the network is being opened. Try again once Hub runs: only that wallet knows what came of it.');
 		assert.equal((await press({ satsPerVbyte: 5, feeSats: FEE })).status, 200);
 		own.standIn.says({}, HUB);
 		await until(async () => (await wallets()).find((one) => one.id === HUB).healthy, 'the wallet', 60000);
 		await reach('an end', ({ state, note }) => state === 'opening' || note === 'NOT_OPENED');
+	});
+
+	t.test('an opening that only the wallet has written down before everything ended comes to an end', async (t) => {
+		const app = await ready(t, { ids: [HUB] });
+		const { own, id: exchange, node, world, press, record, channel, cut, again } = app;
+		own.standIn.says({ openTakes: 60000 }, HUB);
+		await press();
+		await cut();
+		const signed = { channelId: 'ef'.repeat(32), peerPubkey: node, state: 'AWAITING_REESTABLISH', preReestablishState: 'AWAITING_TX_SIGNATURES', localBalanceSats: SATS, remoteBalanceSats: 0,
+			capacitySats: SATS, isOpener: true, htlcCount: 0, htlcUsable: false };
+		own.standIn.says({ 'GET /channels': [signed] }, HUB);
+		await again();
+		assert.deepEqual([record().asked, (await channel()).state], [true, 'asked']);
+		await until(() => world.read().links.some((link) => node in link), 'the two to meet, which only the exchange can bring about');
+		assert.equal(own.standIn.asked(exchange).includes('POST /peer/connect'), true);
+		own.standIn.says({}, HUB);
+		const end = await settle(app);
+		assert.equal(end.none, true, 'the exchange does not know that one');
+		await andAgain(app, end);
+	});
+
+	t.test('one that its wallet has closed before the app looked was opened all the same', async (t) => {
+		const { own, press, world, says, reach, record } = await ready(t, { ids: [HUB] });
+		own.standIn.says({ openTakes: 300 }, HUB);
+		await press();
+		says({ 'GET /channels': 'silence' });
+		await until(() => world.read().channels[0]?.txid, 'the opening');
+		world.change((now) => { now.channels[0].over = 'CLOSED'; });
+		says({});
+		assert.equal((await reach('an end', ({ state }) => state === 'none')).note, 'CLOSED', 'the wallet has paid for it');
+		assert.equal(record().half, null);
+		world.mine(1);
+		await press();
+		world.change((now) => { for (const coin of now.coins[HUB]) coin.frozen = true; });
+		await reach('the next one to be none', ({ state, note }) => state === 'none' && note === 'NOT_OPENED');
+	});
+
+	t.test('what has not moved is told only while it matters', async (t) => {
+		const { own, press, opened, world, channel, reach } = await ready(t, { ids: [HUB] });
+		const change = (more) => world.change((now) => Object.assign(now.channels[0], more));
+		own.standIn.says({ pay: 'fails' }, HUB);
+		await press();
+		await opened();
+		assert.deepEqual((await channel()).half, { state: 'due', sats: HALF, to: 'exchange' });
+		for (const [over, state] of [['SHUTTING_DOWN', 'closing'], ['NEGOTIATING_CLOSING', 'closing'], ['ERRORED', 'broken']]) {
+			change({ over });
+			const now = await channel();
+			assert.deepEqual([now.state, now.half], [state, null], 'nothing goes over a channel that ends');
+		}
+		change({ over: null });
+		world.mine();
+		await reach('it to give up', ({ half }) => half?.state === 'stuck');
+		change({ ours: 500000 });
+		assert.equal((await channel()).half, null, 'payments of others have evened it out');
+		change({ ours: 700000 });
+		assert.deepEqual((await channel()).half, { state: 'stuck', sats: HALF, to: 'exchange' });
+		change({ over: 'SHUTTING_DOWN' });
+		assert.equal((await channel()).half, null);
 	});
 
 	t.test('half that does not go over is tried three times, and then the owner is asked', async (t) => {
@@ -493,10 +551,12 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 		own.standIn.says({}, HUB);
 		says({});
 		await opened();
-		await both('NETWORK_CHANNEL_OPEN', (what) => `The asset exchange cannot be ${what} while its channel to the network is there. Close that one first, on this page.`);
+		const there = (what) => `The asset exchange cannot be ${what} while its channel to the network is there.`;
+		await both('NETWORK_CHANNEL_OPEN', (what) => there(what) + ' That one has to be closed first. Its row on this page says how it stands.');
 		assert.deepEqual(code(await closing()), [409, 'CLOSE_UNAVAILABLE']);
 		world.mine();
 		await moved();
+		await both('NETWORK_CHANNEL_OPEN', (what) => there(what) + ' Close that one first, on this page.');
 		world.change((now) => { now.channels.push({ n: 7, from: PHONE_PRIMARY, to: now.channels[0].to, sats: 200000, ours: 1, txid: 'cd'.repeat(32), at: 1 }); });
 		const wallets = await own.ask('POST', `/${exchange}/stop`);
 		assert.deepEqual(code(wallets), [409, 'EXCHANGE_HAS_CHANNELS'], 'the wallets behind it come first');
@@ -524,6 +584,20 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 		assert.deepEqual(code(await own.ask('POST', `/${exchange}/stop`)), [409, 'CHANNELS_UNKNOWN'], 'its end has to be on the chain first, as for every channel');
 		assert.equal((await press()).status, 200, 'and there can be another one');
 		await opened();
+	});
+
+	t.test('half that waits moves all the same when the channel could not be closed', async (t) => {
+		const { press, opened, moved, reach, world, closing, close, record, says } = await ready(t, { ids: [HUB] });
+		says({ 'POST /invoice/create': { status: 500, error: { code: 'INVOICE_FAILED', message: 'no' } }, 'POST /channel/close': { status: 500, error: { code: 'CLOSE_FAILED', message: 'peer disconnected' } } });
+		await press();
+		await opened();
+		world.mine();
+		await reach('the channel', ({ state }) => state === 'open');
+		const refused = await close((await closing()).body.result);
+		assert.deepEqual([...code(refused), refused.body.error.message], [409, 'NOT_CLOSED', 'The channel was not closed. The reason: peer disconnected.']);
+		assert.equal(record().half?.state, 'due');
+		says({});
+		await moved();
 	});
 
 	t.test('closing waits for a payment that is on its way, and ends one that has not begun', async (t) => {

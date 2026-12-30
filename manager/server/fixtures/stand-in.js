@@ -181,11 +181,9 @@ function usual(held, asked) {
 	const nodeId = nodeIdOf(env.BEIGNET_ALIAS ?? env.BEIGNET_DATA_DIR);
 	const link = env.BEIGNET_IROH === 'true' && { irohUri: `${nodeId}@iroh:${nodeId.slice(2)}?relay=${encodeURIComponent(RELAY)}`,
 		...(env.BEIGNET_IROH_RELAY_ONLY === 'true' && { irohRelayOnly: true, irohRelayOnlyMode: 'native' }) };
-	const none = { count: 0, sats: 0 };
 	const terms = { feeBaseMsat: 1000, feeProportionalMillionths: 1, cltvExpiryDelta: 40 };
 	const module = (answer) => () => (env.BEIGNET_EXTENSIONS ? answer() : { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } });
-	const primary = () => ({ now: 1, stopped: null, day: '2026-12-29', assets: [], coins: { kept: none, withUnits: none, forSwitch: { count: 0, leastSats: 3000 },
-		spare: { ready: 0, needed: 4, coinSats: 10000 }, reason: null, ...held.coins() }, terms: { stated: terms, charged: terms, reason: null }, warnings: [] });
+	const primary = () => ({ now: 1, stopped: null, day: '2026-12-29', assets: [], terms: { stated: terms, charged: terms, reason: null }, ...held.bitcoin() });
 	return {
 		'GET /health': () => ({ status: 'ready', uptime: 1, blockHeight: 101, electrumConnected: true, peerCount: 0,
 			channelCount: 0, readyChannelCount: 0 }),

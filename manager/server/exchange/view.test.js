@@ -51,16 +51,21 @@ test('what the module warns of is said in words, once each', () => {
 	assert.deepEqual(warningsOf({ warnings: [{ code: 'NO_FREE_COIN', needs: 1 }, { code: 'SOMETHING_NEW' }] }).map(({ press }) => press), ['bitcoin', undefined], 'what more bitcoin ends');
 });
 
-test('where the module makes the small coins itself, it is not said that they are missing while that is dealt with', () => {
-	const warnings = [{ code: 'NO_FREE_COIN', needs: 3125 }, { code: 'SPARE_COINS_LOW', has: 0, needs: 4 }, { code: 'RECORDS_UNREADABLE' }];
-	const codes = (keep) => warningsOf({ warnings, coins: { keep } }).map(({ code }) => code);
-	const all = ['NO_FREE_COIN', 'SPARE_COINS_LOW', 'RECORDS_UNREADABLE'];
-	const fine = { wallets: 2, missingSats: 0, split: null, reason: null };
-	for (const [keep, expected] of [[undefined, all], [null, all], [fine, all], [{ ...fine, missingSats: null }, all], [{ ...fine, missingSats: 1 }, all.slice(2)], [{ ...fine, split: {} }, all.slice(2)], [{ ...fine, reason: 'COINS_UNCONFIRMED' }, all.slice(2)]])
-		assert.deepEqual(codes(keep), expected, JSON.stringify(keep));
+test('where the module makes its coins itself, what it warns of them is told only when the rest does not say it, and more bitcoin is not what ends it', () => {
+	const [coin, spare] = [{ code: 'NO_FREE_COIN', needs: 9046 }, { code: 'SPARE_COINS_LOW', has: 0, needs: 4 }];
+	const said = (keep) => warningsOf({ warnings: [coin, spare, { code: 'SOMETHING_NEW' }], coins: { keep } }).slice(0, -1).map(({ code, press }) => [code, press]);
+	const both = (press) => [[coin.code, press], [spare.code, press]];
+	const fine = { wallets: 2, missingSats: 0, enoughFor: 2, split: null, reason: null };
+	assert.deepEqual(said(undefined), both('bitcoin'), 'an older one makes none, and each payment into it is one more');
+	assert.deepEqual(said(null), [], 'nobody has said for how many wallets, which stands there');
+	for (const none of [{ missingSats: 5 }, { reason: 'COINS_UNCONFIRMED' }, {}]) assert.deepEqual(said({ ...fine, enoughFor: 0, ...none }), [], 'that it is enough for none stands there');
+	for (const missingSats of [0, 5, null]) assert.deepEqual(said({ ...fine, missingSats, split: {} }), [[spare.code, undefined]], 'a switch can use the coins of a split before their block, and the claim of a payment cannot');
+	assert.deepEqual(said(fine), both(undefined), 'payments hold them');
+	assert.deepEqual(said({ ...fine, missingSats: null, enoughFor: null }), both(undefined));
 	assert.equal(waitOf(fine), null);
 	assert.equal(waitOf({ reason: 'COINS_SHORT' }), null, 'what is missing says that');
 	assert.match(waitOf({ reason: 'SPLIT_FEES_HIGH' }), /^Fees are high now\./);
+	assert.equal(waitOf({ reason: 'SPLIT_AFTER_PAYMENT' }), 'Payments need the small coins now. New ones are made after that.');
 	assert.equal(waitOf({ reason: 'constructor' }), 'It waits for something that this version of the app has no words for: constructor.');
 });
 

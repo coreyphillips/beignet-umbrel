@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { HUB, SMALL, SPENDING, code, withExchange } = require('../fixtures/exchange-box');
+const { splitIn } = require('../fixtures/stand-in-stock');
 
 const ID = 'ab'.repeat(32);
 const OTHER = 'cd'.repeat(32);
@@ -45,19 +46,42 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 		assert.equal(body.result.warnings.find(({ press }) => press === 'bitcoin').message, "Bitcoin for 0 of 2 wallets. Add 311,234 sats in one payment, at today's fees.");
 		assert.doesNotMatch(JSON.stringify(own.records()), /200000/, 'the app keeps no copy of it');
 
-		world.change((now) => { now.coins[id] = [{ txid: ID, vout: 0, valueSats: 200000, height: 0, frozen: false }]; });
-		assert.deepEqual((await bitcoin()).keep.missingSats, NEEDS - 200000);
-		assert.equal((await look()).warnings.find(({ press }) => press === 'bitcoin').message, "Bitcoin for 1 of 2 wallets. Add 111,234 sats in one payment, at today's fees.");
-		world.change((now) => { now.coins[id][0].valueSats = NEEDS; });
-		const coming = await look();
-		assert.deepEqual([coming.stock.bitcoin.comingSats, coming.stock.bitcoin.keep.missingSats, coming.stock.bitcoin.keep.waits],
-			[NEEDS, 0, 'The bitcoin that came in waits for its block. After that it is split into coins of the right size.']);
-		assert.equal(coming.warnings.some(({ press }) => press === 'bitcoin'), false);
-		world.mine(1);
-		assert.deepEqual([(await bitcoin()).freeSats, (await bitcoin()).keep.waits], [NEEDS, null]);
 		await cut();
 		await again();
 		assert.deepEqual([(await bitcoin()).keep.wallets, (await bitcoin()).keep.sats], [2, 200000]);
+	});
+
+	t.test('from the first payment to the last block of the split, it says what is there and asks for nothing that is not missing', async (t) => {
+		const { id, world, ask, look } = await withExchange(t, { ids: [SPENDING] });
+		const put = (height, ...all) => world.change((now) => { now.coins[id] = all.map((valueSats, i) => ({ txid: String(i).repeat(64), vout: 0, valueSats, height, frozen: false })); });
+		const now = async () => {
+			const { stock: { bitcoin: { freeSats, comingSats, keep: kept } }, warnings } = await look();
+			return [freeSats, comingSats, kept?.missingSats, kept?.enoughFor, kept?.reason, kept?.split?.confirmations,
+				...warnings.filter(({ code: said }) => /BITCOIN|COIN/.test(said)).map(({ code: said, press }) => `${said} ${press}`)];
+		};
+		assert.deepEqual(await now(), [0, 0, ...Array(4).fill(undefined)], 'the row says to say for how many wallets, and that comes first');
+		put(90, 320000);
+		assert.deepEqual(await now(), [320000, 0, ...Array(4).fill(undefined)], 'more bitcoin would not end what the module warns of');
+		put(90);
+		await ask('POST', '/wallets', WISH);
+		assert.deepEqual(await now(), [0, 0, NEEDS, 0, 'COINS_SHORT', undefined, 'BITCOIN_MISSING bitcoin']);
+		put(0, 200000);
+		assert.deepEqual(await now(), [0, 200000, 158767, 0, 'COINS_UNCONFIRMED', undefined, 'BITCOIN_MISSING bitcoin']);
+		assert.equal((await look()).warnings.find(({ press }) => press === 'bitcoin').message, "Bitcoin for 0 of 2 wallets. Add 158,767 sats in one payment, at today's fees.");
+		put(90, ...Array(6).fill(60000));
+		assert.deepEqual(await now(), [360000, 0, 218924, 0, 'COINS_SHORT', undefined, 'BITCOIN_MISSING bitcoin'], 'coins are never joined');
+		put(0, NEEDS);
+		assert.deepEqual(await now(), [0, NEEDS, 0, 0, 'COINS_UNCONFIRMED', undefined]);
+		assert.equal((await look()).stock.bitcoin.keep.waits, 'The bitcoin that came in waits for its block. After that it is split into coins of the right size.');
+		world.mine(1);
+		assert.deepEqual(await now(), [NEEDS, 0, 0, 0, null, undefined]);
+		splitIn(world, id, WISH);
+		assert.deepEqual(await now(), [0, NEEDS - 3580, 0, 2, null, 0, 'SPARE_COINS_LOW undefined'], 'a switch can use its coins, and the claim of a payment cannot');
+		world.mine(1);
+		assert.deepEqual(await now(), [NEEDS - 3580, 0, 0, 2, null, 1]);
+		world.mine(5);
+		assert.deepEqual(await now(), [NEEDS - 3580, 0, 0, 2, null, undefined]);
+		assert.deepEqual((await look()).stock.bitcoin.keep.lastDay, { splits: 1, feeSats: 3580 });
 	});
 
 	t.test('what the module says of its coins is said, and what nobody knows is not', async (t) => {
@@ -70,6 +94,7 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 		const split = { txid: ID, feeSats: 3580, at: 1, confirmations: 0, needed: 6 };
 		const waits = {
 			COINS_SHORT: null,
+			SPLIT_AFTER_PAYMENT: 'Payments need the small coins now. New ones are made after that.',
 			SPLIT_AFTER_SWITCH: 'A wallet is switching its channel, or may do so now. After that, the bitcoin is split into coins of the right size.',
 			SPLIT_FEES_HIGH: 'Fees are high now. Once they fall, the bitcoin is split into coins of the right size.',
 			SPLIT_DAY_LIMIT: 'The bitcoin was split as often as it may be in 24 hours, or that has cost as much as it may. After that it goes on.',
@@ -80,12 +105,9 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 		};
 		for (const [reason, said] of Object.entries(waits)) assert.equal((await seen({ keep: keep({ reason }) })).keep.waits, said, reason);
 
-		const low = [{ code: 'SPARE_COINS_LOW', has: 0, needs: 4 }, { code: 'NO_FREE_COIN', has: 0, needs: 3000 }];
-		const alone = await seen({ keep: null }, { warnings: low });
-		assert.equal(alone.said.length, 2, 'the module says it where it does not make those coins itself');
-		assert.equal((await seen({ keep: keep() }, { warnings: low })).said.length, 2);
-		for (const now of [{ missingSats: 5, enoughFor: 1 }, { split }, { reason: 'SPLIT_FEES_HIGH' }]) assert.ok((await seen({ keep: keep(now) }, { warnings: low })).said.length < 2, JSON.stringify(now));
 		assert.deepEqual((await seen({ keep: keep({ split }) })).keep.split, split);
+		const starting = { satPerVbyte: null, needsSats: null, missingSats: null, enoughFor: null, reason: 'ASSETS_STARTING', lastDay: null };
+		assert.deepEqual(await seen({ keep: keep(starting) }), { freeSats: 0, comingSats: 0, keeps: true, keep: { ...keep(starting), waits: 'It is still starting.' }, said: [] });
 
 		assert.deepEqual((await seen({ keep: keep({ missingSats: 5, enoughFor: null }) })).said, ["It takes more bitcoin. Add 5 sats in one payment, at today's fees."]);
 		assert.deepEqual((await seen({ keep: { ...keep({ missingSats: 5, enoughFor: 0 }), wallets: 1 } })).said, ["Bitcoin for 0 of 1 wallet. Add 5 sats in one payment, at today's fees."]);
@@ -93,9 +115,10 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 		assert.deepEqual(await seen({ free: null, unconfirmed: null }), { freeSats: null, comingSats: null, keeps: true, keep: null, said: [] });
 
 		const { keep: gone, ...older } = primary()[PRIMARY].coins;
-		says({ [PRIMARY]: { ...primary()[PRIMARY], coins: older }, 'POST /x/assets/primary/coins': { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } } });
-		const { stock } = await look();
+		says({ [PRIMARY]: { ...primary()[PRIMARY], coins: older, warnings: [{ code: 'SPARE_COINS_LOW', has: 0, needs: 4 }] }, 'POST /x/assets/primary/coins': { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } } });
+		const { stock, warnings } = await look();
 		assert.deepEqual([stock.bitcoin.keeps, stock.bitcoin.keep, stock.bitcoin.freeSats, gone], [false, null, 0, null], 'an older library under the page');
+		assert.deepEqual(presses({ warnings })[0], ['SPARE_COINS_LOW', 'bitcoin'], 'where a payment into it is one such coin more');
 		const refused = await ask('POST', '/wallets', WISH);
 		assert.deepEqual([...code(refused), refused.body.error.message], [409, 'NOT_FOUND', 'That was not saved. No route.']);
 
@@ -228,12 +251,12 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 		await ask('POST', '/unit-addresses', { assetId: ID, units: '30000', pieces: 2 });
 		const awaited = await own.remove(id);
 		assert.deepEqual([...code(awaited), awaited.body.error.message], [409, 'UNITS_AWAITED',
-			'The asset exchange cannot be removed now: 2 addresses for units wait for a payment, and units that were sent to one would be lost. If nothing was sent to them, take them off the list first.']);
+			'The asset exchange cannot be removed now: 2 addresses for units wait for a payment, and units that were sent to one would be lost. If nobody will pay them, take them off the list first, under "Add units".']);
 		const [{ address }] = (await look()).stock.waiting;
 		says(primary({ assets: [asset(['30001'])] }));
 		assert.equal((await look()).stock.waiting.length, 1);
 		says({});
-		assert.match((await own.remove(id)).body.error.message, /now: an address for units waits for a payment, and units that were sent to it would be lost\. If nothing was sent to it, take it off the list first\.$/);
+		assert.match((await own.remove(id)).body.error.message, /now: an address for units waits for a payment, and units that were sent to it would be lost\. If nobody will pay it, take it off the list first, under "Add units"\.$/);
 		await ask('DELETE', '/unit-addresses/' + address);
 		assert.equal((await own.remove(id)).status, 200);
 	});

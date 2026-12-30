@@ -28,6 +28,7 @@ const short = (code, press, message = code) => ({ code, message, press });
 const HUB = { id: 'hub', name: 'Hub', provider: true, freeSats: 2050000, heldSats: 0, mostSats: 2048725, satsPerVbyte: 5, feeSats: 875, keepsSats: 1249125, problem: null };
 const BIG = { ...HUB, id: 'big', name: 'Big', provider: false, feeSats: 1275, keepsSats: 5 };
 const SMALL = { ...HUB, id: 'small', name: 'Small', provider: false, feeSats: null, keepsSats: null, problem: 'It has 500 sats free. That is too little for a channel.' };
+const ADDRESSES = ['one', 'two'].map((end) => 'tapbcrt1' + '0'.repeat(200) + end);
 const refusal = (code, message) => Object.assign(new Error(message), { code, status: 409 });
 
 /** The dialog over an app that answers `state`, and everything that it was asked for. */
@@ -89,8 +90,17 @@ async function open(t, more = {}) {
 	};
 }
 
-test('a new one says what it is short of and what can be pressed for each', async (t) => {
-	const page = await open(t, { warnings: [short('NO_FREE_COIN', 'bitcoin', 'No coin.'), short('NO_UNITS', 'units', 'No units.'), short('NO_NETWORK_CHANNEL', 'channel', 'No way out.'), { code: 'X', message: 'Something else.' }] });
+test('it says what it is short of and what can be pressed for each, and of a new one what to do first', async (t) => {
+	const page = await open(t, { warnings: [short('BITCOIN_MISSING', 'bitcoin', 'No coin.'), short('NO_UNITS', 'units', 'No units.'), short('NO_NETWORK_CHANNEL', 'channel', 'No way out.'), { code: 'X', message: 'Something else.' }] });
+	const steps = 'Three things to do, from the top: bitcoin, units, a channel to the network.';
+	const tones = () => ['BITCOIN_MISSING', 'NO_UNITS', 'NO_NETWORK_CHANNEL', 'X'].map((code) => page.$(`[data-code="${code}"]`).className);
+	const first = () => ['Add bitcoin', 'Add units', 'Open one'].filter((label) => page.button(label).className.includes('primary'));
+	page.says(steps);
+	assert.deepEqual([tones(), first()], [['info-note', 'info-note', 'info-note', 'error-note'], ['Add bitcoin']], 'nothing is wrong yet');
+	page.app.state = { ...page.app.state, stock: stock({ comingSats: 5 }) };
+	await settle(3200);
+	page.silent(steps);
+	assert.deepEqual([tones(), first()], [Array(4).fill('error-note'), ['Add bitcoin', 'Add units', 'Open one']]);
 	for (const text of ['It cannot trade yet: a later version of this app will let you set a price.', 'No coin.', 'No units.', 'No way out.', 'Something else.', 'There is none yet.']) page.says(text);
 	assert.equal(page.text().split('No coin.').length, 2, 'each stands there once');
 	for (const label of ['Add bitcoin', 'Add units', 'Open one']) assert.ok(page.button(label), label);
@@ -140,7 +150,7 @@ test('where the exchange does not keep the coins, the page says so and still giv
 	page.says('This version of the app does not keep them in coins of the right size.');
 	await page.press('Add bitcoin');
 	page.says('bcrt1qfirst');
-	assert.equal(page.field('exchange-wallets'), null);
+	assert.equal(!!page.field('exchange-wallets'), false);
 	await page.press('Back');
 	assert.ok(page.button('Add units'));
 });
@@ -150,14 +160,14 @@ test('units are asked for by piece, of an asset that a wallet here holds or by i
 	page.app.held = [{ assetId: OTHER, name: 'Bit B', decimals: 2, units: '100000', wallets: ['Hub', 'Small'] }];
 	await page.press('Add units');
 	page.says("Units leave this exchange only when a wallet buys them, and they are gone with this Umbrel's disk.");
-	page.says('On this Umbrel there are 1,000.00 Bit B, in Hub, Small.');
+	page.says('There are 1,000.00 Bit B in Hub, Small.');
 	assert.equal(page.field('exchange-pieces').value, '3', 'one for each wallet and one to spare');
 	assert.equal(page.button('Show the addresses').disabled, true);
 	await page.write('exchange-units', '300');
-	page.app.next = { stock: stock({ keep: KEEP }, { units: [{ ...BITA, assetId: OTHER }], waiting: [{ assetId: OTHER, units: '30000', address: 'tapbcrt1one', at: 1 }, { assetId: OTHER, units: '30001', address: 'tapbcrt1two', at: 1 }] }) };
+	page.app.next = { stock: stock({ keep: KEEP }, { units: [{ ...BITA, assetId: OTHER }], waiting: [{ assetId: OTHER, units: '30000', address: ADDRESSES[0], at: 1 }, { assetId: OTHER, units: '30001', address: ADDRESSES[1], at: 1 }] }) };
 	await page.press('Show the addresses');
 	assert.deepEqual(page.asked('units'), [['one', { assetId: OTHER, units: '30000', pieces: 3 }]]);
-	for (const text of ['300.00 BITA', '300.01 BITA', 'tapbcrt1one', 'tapbcrt1two', 'Send to it once.']) page.says(text);
+	for (const text of ['300.00 BITA', '300.01 BITA', 'tapbcr…000one', 'tapbcr…000two', 'Send to each address once.', 'Units that are sent to it once the exchange is removed are lost.']) page.says(text);
 	assert.equal(page.field('exchange-pieces').value, '1', 'two are on their way');
 	await page.choose('exchange-asset', 'other');
 	page.says('In the smallest unit of the asset');
@@ -171,7 +181,7 @@ test('units are asked for by piece, of an asset that a wallet here holds or by i
 	page.says('That is a collectible.');
 	page.app.refuses = null;
 	await page.press('Take it off the list');
-	assert.deepEqual(page.asked('forget'), [['one', 'tapbcrt1one']]);
+	assert.deepEqual(page.asked('forget'), [['one', ADDRESSES[0]]]);
 });
 
 test('the press that opens the channel says who pays what, what it keeps, what moves and who can see it', async (t) => {
@@ -198,12 +208,35 @@ test('the press that opens the channel says who pays what, what it keeps, what m
 	for (const label of ['Open one', 'Open the channel', 'Close it']) assert.equal(!!page.button(label), false, label);
 });
 
+for (const [title, choose, pays] of [['the one that was chosen', 'big', 'big'], ['the one that stood there first', null, 'hub']]) {
+	test(`the wallet that pays stays ${title}, also when it can no longer pay`, async (t) => {
+		const { now } = Date;
+		t.after(() => { Date.now = now; });
+		const page = await open(t);
+		await page.press('Open one');
+		if (choose) await page.choose('exchange-channel-wallet', choose);
+		assert.equal(page.field('exchange-channel-wallet').value, pays);
+		const all = page.app.offers;
+		page.app.offers = all.map((one) => (one.id === pays ? { ...one, feeSats: null, keepsSats: null, problem: 'It does not run.' } : one));
+		Date.now = () => now() + 31000;
+		await settle(3200);
+		assert.deepEqual([page.field('exchange-channel-wallet').value, !!page.field('exchange-channel-cost'), page.button('Open the channel').disabled], ['', false, true]);
+		page.says('Choose one');
+		page.says(`${all.find(({ id }) => id === pays).name} cannot. It does not run.`);
+		page.app.offers = all;
+		Date.now = () => now() + 62000;
+		await settle(3200);
+		await page.press('Open the channel');
+		assert.deepEqual(page.asked('open').map(([, { walletId }]) => walletId), [pays]);
+	});
+}
+
 test('without a wallet that can, and for a size that is none, there is nothing to press', async (t) => {
 	const page = await open(t);
 	page.app.offers = [SMALL];
 	await page.press('Open one');
 	assert.equal(page.button('Open the channel').disabled, true);
-	assert.equal(page.field('exchange-channel-cost'), null);
+	assert.equal(!!page.field('exchange-channel-cost'), false);
 	const asked = page.asked('offers').length;
 	await page.write('exchange-channel-size', '99999');
 	assert.deepEqual([page.asked('offers').length, page.button('Open the channel').disabled], [asked, true]);
