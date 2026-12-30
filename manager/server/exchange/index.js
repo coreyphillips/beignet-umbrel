@@ -642,7 +642,7 @@ class AssetExchange {
 		live.stalls = stalled ? live.stalls + 1 : 0;
 		// The engine does not open a link again that it could not open.
 		const closed = info?.irohListenError?.state === 'failed';
-		if (!closed) live.unlinked = 0;
+		if (info && !closed && Date.now() - live.readyAt > this.times.well) live.unlinked = 0;
 		const relink = closed && Date.now() - live.readyAt >= this._wait(live.unlinked + 1) && (await this._quiet(rec.id));
 		if (live.proc !== proc || live.stopping) return;
 		if (live.stalls >= STALLS) return this._anew(rec.id, live, 'electrum connected but block height stuck at 0');

@@ -184,22 +184,32 @@ test('one whose blocks do not arrive is started again', async (t) => {
 });
 
 test('a link that the engine could not open is tried again, with a longer wait each time and not during a payment', async (t) => {
-	const { reaches, starts, says } = await ready(t, { times: { keep: 100, retry: [600, 1200] } });
+	const { reaches, starts, says } = await ready(t, { times: { keep: 100, retry: [600, 5000], well: 500 } });
 	const closed = (state) => ({ 'GET /info': { irohListenError: { state, message: 'no relay' } } });
 	says({ ...closed('failed'), 'GET /channels': [{ state: 'NORMAL', htlcCount: 1 }] });
 	await sleep(1500);
 	assert.equal(starts(), 1, 'a payment is under way');
 	says(closed('failed'));
 	await until(() => starts() === 2, 'a new start');
+	says({});
 	await reaches('ready');
-	await sleep(900);
-	assert.equal(starts(), 2, 'the second wait is longer');
+	await sleep(300);
+	says(closed('failed'));
+	await sleep(600);
+	assert.equal(starts(), 2, 'the second wait is longer, also when the link was open for a moment');
 	await until(() => starts() === 3, 'another start');
+	says({});
+	await reaches('ready');
+	const began = Date.now();
+	await sleep(900);
+	says(closed('failed'));
+	await until(() => starts() === 4, 'another start');
+	assert.ok(Date.now() - began < 2200, 'one that stayed open starts with the first wait again');
 	await reaches('ready');
 	for (const state of ['held', 'fenced']) {
 		says(closed(state));
 		await sleep(1500);
-		assert.equal(starts(), 3, `the engine opens one that is ${state} by itself`);
+		assert.equal(starts(), 4, `the engine opens one that is ${state} by itself`);
 	}
 });
 
