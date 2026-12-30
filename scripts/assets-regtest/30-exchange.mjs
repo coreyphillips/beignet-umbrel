@@ -25,7 +25,12 @@ const refused = async (code, ask) => {
 	return check(`refused with ${code}`, said?.code === code, said?.message);
 };
 const ready = (id) => waitFor('the exchange runs', async () => (await exchange('/' + id)).ready);
-const linkOf = (id) => waitFor('its link is there', async () => (await exchange('/' + id)).link);
+const linkOf = (id) =>
+	waitFor('its link is there', async () => {
+		const { link, linkProblem } = await exchange('/' + id);
+		if (!link) throw new Error(linkProblem);
+		return link;
+	});
 
 /** Asks the exchange's own daemon, which the app has no way to do for a page. */
 function daemon(id, method, route, body) {
@@ -64,10 +69,10 @@ async function deposit(id, sats) {
 }
 
 /** Imports the words as an ordinary wallet, which has to find these sats. */
-async function bringBack(mnemonic, sats) {
-	const { record } = await api('/wallets/import', { method: 'POST', body: { name: 'From an exchange', network: 'regtest', mnemonic, onchainOnly: true } });
+async function bringBack(mnemonic, sats, kind = {}) {
+	const { record } = await api('/wallets/import', { method: 'POST', body: { name: 'From an exchange', network: 'regtest', mnemonic, ...kind } });
 	const found = await waitFor('the imported wallet sees bitcoin', async () => (await w(record.id, '/balance')).onchain || null, { timeoutMs: 180000 });
-	check(`its words bring back the ${sats} sats that were in it`, found === sats, `${found}`);
+	check(`its words bring back the ${sats} sats that were in it${kind.onchainOnly ? ', also without Lightning' : ''}`, found === sats, `${found}`);
 	return record.id;
 }
 
@@ -150,5 +155,5 @@ check('the next one is another', second.id !== first.id && second.mnemonic !== f
 await deposit(second.id, 900);
 check('one with next to nothing in it is removed', (await exchange('/' + second.id, 'DELETE', { name: 'Asset exchange' })).deleted === true);
 check('and is on no list any more', !(await exchange()).exchanges.length);
-wallets.push(await bringBack(second.mnemonic, 900));
+wallets.push(await bringBack(second.mnemonic, 900, { onchainOnly: true }));
 done({ wallets });

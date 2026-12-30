@@ -174,7 +174,9 @@ names (`.engine-prefix` by default), and both reach each other over a public
 Iroh relay, so this one needs the internet. It needs a manager without an
 exchange and leaves none, but the two wallets that it imports from the
 exchanges' words. For a manager in a container set `MANAGER_CONTAINER` to its
-name: the exchange's daemon can only be asked from inside.
+name: the exchange's daemon can only be asked from inside. Behind a router that
+opens ports for whoever asks (UPnP, NAT-PMP) it has to be one: a link that would
+give the address away is never opened, and the scenario then ends without it.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
