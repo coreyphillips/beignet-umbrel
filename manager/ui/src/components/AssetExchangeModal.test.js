@@ -26,6 +26,7 @@ const READY = {
 // The app answers an act as it answers a look, and says nothing of these four before the words are confirmed or while it is not ready.
 const UNSAID = { link: null, linkProblem: null, wallets: null, warnings: null };
 const PENDING = { ...READY, phrasePending: true, ...UNSAID };
+const RELAY = /Wallets reach it over a relay, a server on the internet that the company n0 runs\. The relay sees this Umbrel's IP address, whatever network mode your wallets are in\./;
 const config = { defaultNetwork: 'regtest', defaultElectrum: SERVER, electrumPresets: [], electrumPublicServers: [] };
 const not = (code, message, retrying = true) => ({ ready: false, running: false, ...UNSAID, reason: { code, message, retrying } });
 const refusal = (code, message) => Object.assign(new Error(message), { code, status: 409 });
@@ -114,6 +115,7 @@ test('without one it says what it is, and makes it with the server that is typed
 	const r = await open(t, null);
 	assert.match(r.text(), /a wallet of its own on this Umbrel/);
 	assert.match(r.text(), /your other wallets stay as they are/);
+	assert.match(r.text(), RELAY, 'before it is made');
 	assert.match(r.text(), /cannot trade yet: a later version of this app will let you put money in and set a price/);
 	assert.deepEqual(r.app.done, []);
 	r.app.refuses = refusal('ELECTRUM_UNREACHABLE', 'The Electrum server at 10.0.0.2:60401 does not answer.');
@@ -158,7 +160,9 @@ test('its words come before anything else, and only when they are asked for', as
 	assert.ok(r.$('[role="img"]'), 'then its link');
 });
 
-const CHANNELS = /In this version of the app only the wallet can close it\. Until it has, you cannot stop or remove this exchange\./;
+const CHANNELS = /In this version of the app only the wallet can close it\. Until it has, you cannot stop or remove this exchange, not even when that wallet is gone for good\./;
+
+const ADDRESS = /The link does not give away this Umbrel's IP address, but the relay behind it, a server that n0 runs, sees it\./;
 
 test('one that runs shows its state, its link with a code, and the wallets behind it by short ID', async (t) => {
 	const other = '03' + 'ef'.repeat(32);
@@ -173,6 +177,7 @@ test('one that runs shows its state, its link with a code, and the wallets behin
 	assert.deepEqual(r.$$('[data-testid="exchange-wallet"]').map((row) => row.textContent), [
 		'02abab…ababcd connected, with a channel', '03efef…efefef not connected, with a channel', '029999…999999 connected, without a channel']);
 	assert.match(r.text(), CHANNELS);
+	assert.match(r.text(), ADDRESS);
 	assert.match(r.text(), /10\.0\.0\.2:60401/);
 });
 
@@ -193,8 +198,9 @@ test('one that is not ready says why, and shows no link', async (t) => {
 	assert.ok(!r.$('[role="img"]'));
 	assert.ok(!r.button('Try again'), 'the app does that');
 	assert.doesNotMatch(r.text(), /cannot be read now/);
-	r.app.state = { ...READY, ...not('MODULE_REFUSED', 'It cannot run here.', false) };
+	r.app.state = { ...READY, ...not('MODULE_REFUSED', 'It cannot run here.', false), warnings: [{ code: 'WORDS_IN_USE', message: 'The wallet "Spending" has its words.' }] };
 	await settle(3100);
+	assert.match(r.text(), /The wallet "Spending" has its words\./, 'also now');
 	await r.press('Try again');
 	assert.deepEqual(r.app.done, [['start', 'one']]);
 	assert.equal(r.$('[data-testid="exchange-state"]').textContent, 'It is starting.');

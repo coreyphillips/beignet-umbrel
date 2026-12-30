@@ -125,9 +125,18 @@ async function record(t, count, { exchange = false } = {}) {
 		return body.result.every((w) => !w.desiredRunning || (w.healthy && (!w.lfbw || w.lfbw.setup === 'ready') &&
 			(w.onchainOnly || (w.nodeId === nodeIdOf(w.name) && w.listening !== null)))) && body.result;
 	}, 'the wallets to run');
+	/** The exchange runs from before the first step until after the last one, in one process, and is asked for nothing but itself. */
+	const beside = async () => {
+		if (!exchange) return;
+		const list = () => app.call('GET', '/api/asset-exchange', undefined, { 'x-beignet-asset-exchange': '1' });
+		await until(async () => (await list()).body.result.exchanges[0].ready, 'the exchange to run');
+		assert.equal(standIn.starts(EXCHANGE), 1);
+		assert.deepEqual([...new Set(standIn.asked(EXCHANGE))].sort(), ['GET /health', 'GET /info', 'GET /x/assets/info']);
+	};
 	const make = { network: 'regtest', electrum: endpoint };
 
 	await settled();
+	await beside();
 	for (const route of ['health', 'config', 'settings', 'wallets', 'guardians/candidates', 'wallets/unknown']) await ask('GET', 'api/' + route);
 	await ask('GET', 'wallets/unknown/api/info');
 	await ask('PUT', 'api/settings', { defaultNetwork: 'regtest', defaultElectrum: endpoint });
@@ -164,6 +173,7 @@ async function record(t, count, { exchange = false } = {}) {
 	await ask('POST', 'api/backup/restore', { ...file, confirm: true });
 	await ask('POST', `api/wallets/${last.id}/start`);
 	await settled();
+	await beside();
 	await app.stop();
 
 	const own = JSON.parse(fs.readFileSync(path.join(data, 'registry.json'), 'utf8'));

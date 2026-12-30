@@ -24,7 +24,7 @@ const { Registry } = require('../registry');
 const { LEFTOVER_SATS, askChain, endOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
 const { FOLDER, MAKES_ON, NAME, checkDisk, exchangePaths, filesDigest, httpError, makeExchange, remember } = require('./maker');
-const { linkOf, over, sentence, walletsOf, warningsOf } = require('./view');
+const { linkOf, over, sentence, twin, walletsOf, warningsOf } = require('./view');
 
 const INFO = '/x/assets/info';
 const TIMES = {
@@ -137,13 +137,16 @@ class AssetExchange {
 	/** While the list cannot be read, every folder counts. */
 	_digests(but) {
 		const ids = this.registry.loadError ? folders() : this.registry.list().map(({ id }) => id);
-		return ids.filter((id) => id !== but).flatMap((id) => {
-			try {
-				return [seedDigest(fs.readFileSync(exchangePaths(id).mnemonicFile, 'utf8'))];
-			} catch {
-				return [];
-			}
-		});
+		return ids.filter((id) => id !== but).map(digestOf).filter(Boolean);
+	}
+
+	/**
+	 * The wallets that an app from before the exchange let in with its words. Neither of the two is stopped for it, because
+	 * either may have channels to watch. One that never starts again harms nobody.
+	 */
+	_twins(id) {
+		const digest = this._live(id).reason?.code !== 'CANNOT_START_HERE' && digestOf(id);
+		return digest ? this.manager._identities().filter(({ seedHash }) => seedHash === digest).map(twin) : [];
 	}
 
 	/** What a backup file does not have in it. */
@@ -177,9 +180,12 @@ class AssetExchange {
 	/** Its state, and once its words are confirmed also its link, the wallets behind it and what it is short of. */
 	async look(id) {
 		const rec = this._record(id);
-		if (rec.phrasePending || !this._live(id).ready) return { ...this.state(id), link: null, linkProblem: null, wallets: null, warnings: null };
+		const unsaid = { link: null, linkProblem: null, wallets: null, warnings: null };
+		if (rec.phrasePending) return { ...this.state(id), ...unsaid };
+		const twins = this._twins(id);
+		if (!this._live(id).ready) return { ...this.state(id), ...unsaid, warnings: twins.length ? twins : null };
 		const [info, peers, channels, primary] = await Promise.all(['/info', '/peers', '/channels', '/x/assets/primary'].map((route) => this._read(rec, route)));
-		return { ...this.state(id), ...linkOf(info), wallets: walletsOf(peers, channels), warnings: warningsOf(primary) };
+		return { ...this.state(id), ...linkOf(info), wallets: walletsOf(peers, channels), warnings: [...twins, ...warningsOf(primary)] };
 	}
 
 	/** One for each network. Whoever asks while it is being made gets the same one. */
@@ -284,7 +290,7 @@ class AssetExchange {
 		};
 		const rows = await ask('/channels');
 		if (!rows.every(over))
-			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. The wallets behind it have to take their money out first.`);
+			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. The wallets behind it have to close theirs first: this version of the app cannot do that for them, not even when a wallet is gone for good.`);
 		const ended = rows.filter(({ fundingTxid }) => fundingTxid);
 		const own = new Set(ended.length ? (await ask('/transactions')).map(({ txid }) => txid) : []);
 		for (const row of ended) {
@@ -655,6 +661,15 @@ class AssetExchange {
 		this._log(id, `${why}; starting again`);
 		await this._halt(live);
 		this._start(id);
+	}
+}
+
+/** What tells its words from others. Null when they cannot be read. */
+function digestOf(id) {
+	try {
+		return seedDigest(fs.readFileSync(exchangePaths(id).mnemonicFile, 'utf8'));
+	} catch {
+		return null;
 	}
 }
 

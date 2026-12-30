@@ -213,6 +213,14 @@ test('a link that the engine could not open is tried again, with a longer wait e
 	}
 });
 
+test('a fault that nobody foresaw does not end the app', async (t) => {
+	const { exchange, id, starts, says } = await ready(t, { times: { keep: 50, retry: [50, 50] } });
+	says({ 'GET /info': { irohListenError: { state: 'failed', message: 'no relay' } }, 'GET /channels': [null] });
+	await until(() => standIn.asked(id).filter((line) => line === 'GET /channels').length > 1, 'its channels to be read');
+	await sleep(200);
+	assert.deepEqual([exchange.state(id).ready, starts()], [true, 1]);
+});
+
 test('a wallet that opens a channel during the removal keeps it on the list', async (t) => {
 	const { exchange, id, says } = await ready(t);
 	const call = exchange.call.bind(exchange);
@@ -221,7 +229,7 @@ test('a wallet that opens a channel during the removal keeps it on the list', as
 		if (asked[2] === '/x/assets/primary') says({ 'GET /channels': [{ state: 'AWAITING_FUNDING_CREATED' }] });
 		return answer;
 	};
-	await assert.rejects(exchange.remove(id, { name: 'Asset exchange' }), { code: 'EXCHANGE_HAS_CHANNELS' });
+	await assert.rejects(exchange.remove(id, { name: 'Asset exchange' }), { code: 'EXCHANGE_HAS_CHANNELS', message: /have to close theirs first: .*, not even when a wallet is gone for good\.$/ });
 	assert.equal(exchange.state(id).ready, true);
 });
 

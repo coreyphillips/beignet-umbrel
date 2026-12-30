@@ -1131,7 +1131,8 @@ class WalletManager {
 		const failure = (err) => (err ? { error: err.message, backup: err.backup || null, at: err.at || null } : null);
 		const registry = failure(this.registry.loadError);
 		const settings = failure(this.settings.loadError);
-		return { status: registry || settings ? 'degraded' : 'ok', registry, settings };
+		const exchange = failure(this.exchange?.registry.loadError);
+		return { status: registry || settings || exchange ? 'degraded' : 'ok', registry, settings, ...(exchange && { exchange }) };
 	}
 
 	getSettings() {

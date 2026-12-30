@@ -89,8 +89,13 @@ test('a page from elsewhere reaches none of its routes', async (t) => {
 test('no route of a wallet knows it', async (t) => {
 	const { own, id, app } = await ready(t);
 	const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-	const routes = [...source.matchAll(/api\.(get|post|patch|put|delete)\(\s*'(\/wallets\/:id[^']*)'/g)].map(([, method, route]) => [method.toUpperCase(), '/api' + route]);
-	assert.ok(routes.length > 25, `only ${routes.length} routes were found`);
+	const lnurl = [...source.matchAll(/\['(\w+)', 'lnurl\w+'\]/g)].map(([, name]) => name);
+	assert.equal(lnurl.length, 5);
+	const written = [...source.matchAll(/api\.(get|post|patch|put|delete)\(\s*['`](\/wallets\/:id[^'`]*)['`]/g)];
+	const others = source.match(/app\.(?:get|use)\('(?:\/api)?\/wallets\/:id/g).length;
+	assert.equal(written.length, source.match(/\/wallets\/:id/g).length - others, 'a route is written in a way that this does not find');
+	const routes = written.flatMap(([, method, route]) => (route.endsWith('/${route}') ? lnurl.map((name) => route.replace('${route}', name)) : [route])
+		.map((one) => [method.toUpperCase(), '/api' + one]));
 	routes.push(['GET', '/wallets/:id/api/info'], ['GET', '/wallets/:id/api/transactions'], ['POST', '/wallets/:id/api/send'], ['GET', '/wallets/:id/api/x/assets/primary']);
 	const nobody = crypto.randomUUID();
 	const starts = own.standIn.starts(id);
@@ -125,6 +130,20 @@ test('its port is taken for a new wallet and for a restored one', async (t) => {
 	assert.equal(body.ok, true, JSON.stringify(body));
 	assert.equal(body.result.restored[0].port, last.port);
 	assert.equal((await own.state(id)).ready, true);
+});
+
+test('a wallet with its words, which an app from before the exchange let in, is named', async (t) => {
+	const { own, id, app, words } = await ready(t);
+	const warnings = async () => (await own.ask('GET', '/' + id)).body.result.warnings;
+	await own.ask('POST', `/${id}/phrase-saved`);
+	assert.deepEqual(await warnings(), []);
+	fs.copyFileSync(words, path.join(own.data, 'wallets', ORDINARY.id, 'secrets/mnemonic'));
+	const named = [{ code: 'WORDS_IN_USE', message: 'The wallet "Spending" on this Umbrel has the words of this exchange, and two with the same words can lose money. Close that wallet\'s channels, if it has any, then delete it.' }];
+	assert.deepEqual(await warnings(), named);
+	await own.ask('POST', `/${id}/stop`);
+	assert.deepEqual(await warnings(), named, 'also while it is stopped');
+	assert.equal((await app.call('DELETE', `/api/wallets/${ORDINARY.id}?purge=false`)).status, 200);
+	assert.equal(await warnings(), null);
 });
 
 test('its words are refused as a wallet while it is here', async (t) => {

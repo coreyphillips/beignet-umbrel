@@ -167,6 +167,9 @@ function Link({ link, linkProblem }) {
 				<CopyText value={link} truncate />
 			</div>
 			<div className="field-hint">For an asset wallet only. Your everyday wallet keeps its own primary.</div>
+			<div className="field-hint">
+				The link does not give away this Umbrel's IP address, but the relay behind it, a server that n0 runs, sees it.
+			</div>
 		</div>
 	);
 }
@@ -190,7 +193,7 @@ function Behind({ wallets }) {
 			))}
 			<div className="field-hint">
 				A channel is money that a wallet and this exchange hold together. In this version of the app only the wallet can
-				close it. Until it has, you cannot stop or remove this exchange.
+				close it. Until it has, you cannot stop or remove this exchange, not even when that wallet is gone for good.
 			</div>
 		</>
 	);
@@ -321,6 +324,10 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 						It is a wallet of its own on this Umbrel, and your other wallets stay as they are. Asset wallets connect to
 						it: wallets that hold an asset, for example a token that stands for dollars. Through it they change bitcoin
 						into that asset and back, and pay.
+					</div>
+					<div className="info-note">
+						Wallets reach it over a relay, a server on the internet that the company n0 runs. The relay sees this
+						Umbrel's IP address, whatever network mode your wallets are in.
 					</div>
 					<div className="info-note">{NOT_YET}</div>
 					<Server

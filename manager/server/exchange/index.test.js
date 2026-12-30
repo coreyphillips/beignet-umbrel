@@ -517,6 +517,8 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 			assert.deepEqual(code(await asked), [409, 'REGISTRY_UNREADABLE']);
 		assert.equal(fs.readFileSync(file, 'utf8'), '[{');
 		assert.equal(standIn.starts(id), 1);
+		const { status, registry, exchange } = (await own.app.call('GET', '/api/health')).body.result;
+		assert.deepEqual([status, registry, typeof exchange.error], ['degraded', null, 'string']);
 		assert.deepEqual((await own.app.call('GET', '/api/wallets')).body.result.map((w) => w.id), [ORDINARY.id]);
 	});
 });

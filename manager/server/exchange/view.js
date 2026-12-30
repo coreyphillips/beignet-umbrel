@@ -37,6 +37,12 @@ const WARNINGS = {
 	RECORDS_UNREADABLE: () => 'Some of its records cannot be read, so not everything is shown.'
 };
 
+/** That a wallet of the app has its words. */
+const twin = ({ name }) => ({
+	code: 'WORDS_IN_USE',
+	message: `The wallet "${name}" on this Umbrel has the words of this exchange, and two with the same words can lose money. Close that wallet's channels, if it has any, then delete it.`
+});
+
 /** What the module warns of, in words. */
 function warningsOf(primary) {
 	if (!Array.isArray(primary?.warnings)) return [{ code: 'UNREAD', message: 'What it is short of cannot be read now.' }];
@@ -49,4 +55,4 @@ function warningsOf(primary) {
 	return [...said.values()];
 }
 
-module.exports = { linkOf, over, sentence, walletsOf, warningsOf };
+module.exports = { linkOf, over, sentence, twin, walletsOf, warningsOf };

@@ -492,15 +492,15 @@ Not run through this app: a payment in flight that a wallet of this app, as the 
 
 ## An asset exchange
 
-On regtest alone, Settings has a section **Asset exchange**. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It cannot trade yet: it has no price, and no way to put money in.
+Settings has a section **Asset exchange** while the app's default network is regtest, the only one that it can be made on, or once there is one. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It cannot trade yet: it has no price, and no way to put money in.
 
 It is a wallet of its own and not one in the list. No wallet's setting or feature reaches it (guardians, fees, offline receive, swaps, just-in-time channels, the assets host above), and it takes no part in the backup archive. There is one for each network.
 
 - **It belongs to its disk.** The engine makes it with words of its own (`beignet init --asset-conversion`) and binds it to the very files it made. Copied, moved or restored, it never starts again. Its words bring back the bitcoin that it has on chain, once it is removed and they are imported as a wallet, and no units and no money in channels.
 - **It is only reached by its link**, over an Iroh relay. No port of it is open to your network. The relay and its directory, which n0 runs, see this Umbrel's IP address, and the directory lists the exchange's endpoint ID with its relay.
-- **It cannot be stopped or removed while a wallet has a channel with it**, and in this version only the wallet can close one. Nor is it removed while a unit or 1,000 sats are left in it.
+- **It cannot be stopped or removed while a wallet has a channel with it**, and in this version only the wallet can close one, so one that is gone for good keeps the exchange here. Nor is it removed while a unit or 1,000 sats are left in it.
 
-Its record is `asset-exchange.json` in the app's data directory and its files are `asset-exchange/<id>/`. A version of the app from before the exchange leaves both alone and does not run it; a later one starts it again. A removed exchange leaves its folder on the disk, words included.
+Its record is `asset-exchange.json` in the app's data directory and its files are `asset-exchange/<id>/`. A version of the app from before the exchange leaves both alone and does not run it, so nothing watches its channels meanwhile; a later one starts it again. That older version also takes the exchange's words as a wallet, which this one refuses. The page then names the wallet. A removed exchange leaves its folder on the disk, words included.
 
 The routes, under `/api/asset-exchange`, answer only what fronts the app with Umbrel's sign-in and loopback, and only the app's own page (`x-beignet-asset-exchange: 1`, JSON, same origin):
 
