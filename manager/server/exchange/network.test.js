@@ -129,14 +129,14 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 		assert.deepEqual((await look()).wallets, [], 'it is no wallet behind it');
 
 		assert.deepEqual(acts(own, HUB), ['POST /channel/open', 'POST /invoice/pay-safe']);
-		// The app itself asks each wallet for its health, its events and its epochs, at any time.
-		for (const wallet of [SMALL, SPENDING, PHONE]) assert.deepEqual(own.standIn.asked(wallet).slice(asked[wallet]).filter((line) => !/^GET \/(health|info|events|ffor\/epochs|utxos|fees\/estimates)/.test(line)), [], WALLETS[wallet].name);
+		// The app itself asks each wallet for its health, its events, its log and its epochs, at any time.
+		for (const wallet of [SMALL, SPENDING, PHONE]) assert.deepEqual(own.standIn.asked(wallet).slice(asked[wallet]).filter((line) => !/^GET \/(health|info|events|logs|ffor\/epochs|utxos|fees\/estimates)/.test(line)), [], WALLETS[wallet].name);
 		assert.equal(own.standIn.starts(AWAY), 0);
 		assert.equal(fs.readFileSync(path.join(own.data, 'registry.json'), 'utf8'), before, 'the records of the wallets');
 		const quiet = [HUB, exchange].map((wallet) => own.standIn.asked(wallet).length);
 		await sleep(500);
 		assert.deepEqual([...new Set(own.standIn.asked(exchange).slice(quiet[1]))], ['GET /x/assets/info'], 'at rest nothing more is asked of the exchange');
-		assert.deepEqual(own.standIn.asked(HUB).slice(quiet[0]).filter((line) => /peer|channel|utxos|fees|payment|invoice/.test(line)), [], 'and nothing of the wallet');
+		assert.deepEqual(own.standIn.asked(HUB).slice(quiet[0]).filter((line) => /^\w+ \/(peer|channel|utxos|fees|payment|invoice)/.test(line)), [], 'and nothing of the wallet');
 		assert.deepEqual([(await channel()).state, world.read().opened], ['open', 1]);
 	});
 
