@@ -5,7 +5,7 @@ import { Button, CopyText, DetailRow, ErrorNote, Field, Modal, QR, SeedWords, Sk
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
 import { Bitcoin, CloseChannel, Even, OpenChannel, StockRows, Units } from './AssetExchangeStock.jsx';
 import { shortId } from '../lib/format.js';
-import { WARNING, stateLine } from '../lib/asset-exchange.js';
+import { WARNING, isEmpty, stateLine } from '../lib/asset-exchange.js';
 
 const POLL_MS = 3000;
 // So long after the last answer, what it said of money counts no more.
@@ -240,6 +240,9 @@ function Overview({ state, old, busy, error, onStart, onStop, onView }) {
 			))}
 			{!lost && <div className="info-note">{NOT_YET}</div>}
 			<Link {...state} />
+			{ready && state.channel && !old && isEmpty(state) && (
+				<div className="info-note">Three things to do, from the top: bitcoin, units, a channel to the network.</div>
+			)}
 			{!lost && (
 				<div className="detail">
 					{ready && state.channel && !old && <StockRows state={state} busy={busy} onView={onView} />}

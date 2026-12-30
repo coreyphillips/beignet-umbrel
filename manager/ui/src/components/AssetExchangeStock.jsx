@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { manager } from '../api.js';
 import AssetAmountField from './AssetAmountField.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, QR, Skeleton } from './ui.jsx';
-import { STAYS, assetAmount, assetName, bitcoinLines, channelLines, sats, unitLines } from '../lib/asset-exchange.js';
+import { STAYS, assetAmount, assetName, bitcoinLines, channelLines, isEmpty, sats, unitLines } from '../lib/asset-exchange.js';
 import { shortId } from '../lib/format.js';
 
 const LEAST_SATS = 100000;
@@ -16,7 +16,7 @@ const whole = (typed) => {
 };
 
 /** One row: how it stands, what is short, and what can be pressed. */
-function Row({ label, lines, short, children }) {
+function Row({ label, lines, short, empty, children }) {
 	return (
 		<DetailRow label={label}>
 			{lines.map((line) => (
@@ -25,7 +25,7 @@ function Row({ label, lines, short, children }) {
 				</div>
 			))}
 			{short.map(({ code, message }) => (
-				<div key={message} className="error-note" data-code={code} style={{ flexBasis: '100%', margin: 0 }}>
+				<div key={message} className={empty ? 'info-note' : 'error-note'} data-code={code} style={{ flexBasis: '100%', margin: 0 }}>
 					{message}
 				</div>
 			))}
@@ -44,16 +44,18 @@ export function StockRows({ state: { stock, channel, warnings }, busy, onView })
 	);
 	const unread = ['It cannot be read now.'];
 	const { state, even } = channel;
+	// While nothing has come in, nothing is wrong either, and one thing comes first.
+	const empty = isEmpty({ stock, channel });
 	return (
 		<>
-			<Row label="Bitcoin" lines={stock ? bitcoinLines(stock.bitcoin) : unread} short={short('bitcoin')}>
-				{stock && press('bitcoin', 'Add bitcoin', short('bitcoin').length > 0)}
+			<Row label="Bitcoin" lines={stock ? bitcoinLines(stock.bitcoin) : unread} short={short('bitcoin')} empty={empty}>
+				{stock && press('bitcoin', 'Add bitcoin', empty || short('bitcoin').length > 0 || (stock.bitcoin.keeps && !stock.bitcoin.keep))}
 			</Row>
-			<Row label="Units" lines={stock ? unitLines(stock) : unread} short={short('units')}>
-				{stock && press('units', 'Add units', short('units').length > 0)}
+			<Row label="Units" lines={stock ? unitLines(stock) : unread} short={short('units')} empty={empty}>
+				{stock && press('units', 'Add units', !empty && short('units').length > 0)}
 			</Row>
-			<Row label="Channel to the network" lines={channelLines(channel)} short={short('channel', 'even')}>
-				{state === 'none' && press('open', 'Open one', true)}
+			<Row label="Channel to the network" lines={channelLines(channel)} short={short('channel', 'even')} empty={empty}>
+				{state === 'none' && press('open', 'Open one', !empty)}
 				{even && press('even', 'Even it out', true)}
 				{state === 'open' && press('close', 'Close it')}
 			</Row>
@@ -171,13 +173,16 @@ export function Units({ id, state, busy, error, act, onBack }) {
 		<>
 			<div className="error-note">Units leave this exchange only when a wallet buys them, and they are gone with this Umbrel's disk.</div>
 			{waiting.length > 0 && (
+				<div className="info-note">
+					Send to each address once. It leaves this list when its units are here. If nobody will pay it, take it off the list, because
+					the exchange cannot be removed before that. Units that are sent to it once the exchange is removed are lost.
+				</div>
+			)}
+			{waiting.length > 0 && (
 				<div className="detail">
 					{waiting.map((one) => (
 						<DetailRow key={one.address} label={assetAmount(one.units, units.find((here) => here.assetId === one.assetId) ?? { ...one, name: null, decimals: null })}>
-							<CopyText value={one.address} truncate />
-							<div className="field-hint" style={{ flexBasis: '100%' }}>
-								Send to it once. It leaves this list when its units are here.
-							</div>
+							<CopyText value={one.address} label={shortId(one.address)} />
 							<Button className="sm" disabled={!!busy} onClick={() => act('forget', () => manager.forgetAssetExchangeUnitAddress(id, one.address))}>
 								Take it off the list
 							</Button>
@@ -197,7 +202,7 @@ export function Units({ id, state, busy, error, act, onBack }) {
 			</Field>
 			{inWallets && (
 				<div className="field-hint" style={{ marginBottom: 14 }}>
-					On this Umbrel there are {assetAmount(inWallets.units, inWallets)}, in {inWallets.wallets.join(', ')}.
+					There are {assetAmount(inWallets.units, inWallets)} in {inWallets.wallets.join(', ')}.
 				</div>
 			)}
 			{pick === OTHER && (
@@ -242,7 +247,12 @@ export function OpenChannel({ id, state, busy, error, act, onBack }) {
 	const { answer, error: none } = useAsked(right ? () => manager.assetExchangeChannelOffers(id, size) : null, [id, right && size, error], true);
 	const offers = right && answer?.sats === size ? answer : null;
 	const able = offers?.wallets.filter(({ problem }) => !problem) ?? [];
-	const one = able.find((wallet) => wallet.id === chosen) ?? able.find(({ provider }) => provider) ?? able[0];
+	// Who pays is the one that stood here first or was chosen. When that one no longer can, no other one takes its place by itself.
+	const pays = chosen ?? (able.find(({ provider }) => provider) ?? able[0])?.id ?? null;
+	useEffect(() => {
+		setChosen(pays);
+	}, [pays]);
+	const one = able.find((wallet) => wallet.id === pays);
 	return (
 		<>
 			<Field label="How large the channel is, in sats" hint={`From ${sats(LEAST_SATS)}. Twice what the wallets behind it have together is a good size.`}>
@@ -252,7 +262,7 @@ export function OpenChannel({ id, state, busy, error, act, onBack }) {
 			{offers && (
 				<Field label="Which wallet opens it">
 					<select value={one?.id ?? ''} disabled={!able.length} data-testid="exchange-channel-wallet" onChange={(e) => setChosen(e.target.value)}>
-						{!able.length && <option value="">None can</option>}
+						{!one && <option value="">{able.length ? 'Choose one' : 'None can'}</option>}
 						{able.map((wallet) => (
 							<option key={wallet.id} value={wallet.id}>
 								{wallet.name}: {sats(wallet.freeSats)} free

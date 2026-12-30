@@ -43,20 +43,26 @@ const twin = ({ name }) => ({
 	message: `The wallet "${name}" on this Umbrel has the words of this exchange, and two with the same words can lose money. Close that wallet's channels, if it has any, then delete it.`
 });
 
-/** Those that more bitcoin ends. */
+/** Those that more bitcoin ends, unless the module makes its coins itself. */
 const COINS = new Set(['NO_FREE_COIN', 'SPARE_COINS_LOW']);
+
+/**
+ * Whether what stands there of the coins that the module makes says as much: that
+ * nobody has asked it to yet, or that they are enough for no wallet. A switch can
+ * use those of a split before they have a block. The claim of a payment cannot.
+ */
+const isTold = (code, keep) => keep === null || keep?.enoughFor === 0 || (code === 'NO_FREE_COIN' && !!keep?.split);
 
 /** What the module warns of, in words. */
 function warningsOf(primary) {
 	if (!Array.isArray(primary?.warnings)) return [{ code: 'UNREAD', message: 'What it is short of cannot be read now.' }];
-	const { missingSats, split, reason } = primary.coins?.keep ?? {};
+	const { keep } = primary.coins ?? {};
 	const said = new Map();
 	for (const warning of primary.warnings) {
 		const { code } = warning;
-		// Where the module makes those coins itself, what it still takes for that is said, or that it does so now.
-		if (COINS.has(code) && (missingSats > 0 || split || reason)) continue;
+		if (COINS.has(code) && isTold(code, keep)) continue;
 		const message = Object.hasOwn(WARNINGS, code) ? WARNINGS[code](warning) : `It reports a problem that this version of the app has no words for: ${code}.`;
-		said.set(message, { code, message, ...(COINS.has(code) && { press: 'bitcoin' }) });
+		said.set(message, { code, message, ...(COINS.has(code) && !keep && { press: 'bitcoin' }) });
 	}
 	return [...said.values()];
 }
@@ -65,6 +71,7 @@ const WAITS = {
 	// What one more payment has to bring stands beside it.
 	COINS_SHORT: null,
 	COINS_UNCONFIRMED: 'The bitcoin that came in waits for its block. After that it is split into coins of the right size.',
+	SPLIT_AFTER_PAYMENT: 'Payments need the small coins now. New ones are made after that.',
 	SPLIT_AFTER_SWITCH: 'A wallet is switching its channel, or may do so now. After that, the bitcoin is split into coins of the right size.',
 	SPLIT_FEES_HIGH: 'Fees are high now. Once they fall, the bitcoin is split into coins of the right size.',
 	SPLIT_DAY_LIMIT: 'The bitcoin was split as often as it may be in 24 hours, or that has cost as much as it may. After that it goes on.',

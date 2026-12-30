@@ -313,8 +313,11 @@ class AssetExchange {
 		const network = this.channel.of(rec, rows);
 		if (open.length > network.length)
 			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. The wallets behind it have to close theirs first: this version of the app cannot do that for them, not even when a wallet is gone for good.`);
-		if (network.length) throw httpError(409, 'NETWORK_CHANNEL_OPEN', `${cannot} while its channel to the network is there. Close that one first, on this page.`);
-		if (rec.channel?.asked) throw httpError(409, 'CHANNEL_OPENING', `${cannot} now: its channel to the network is being opened. Try again in two minutes.`);
+		const { state, wallet, runs } = this.channel.view(rec, rows);
+		if (network.length)
+			throw httpError(409, 'NETWORK_CHANNEL_OPEN', `${cannot} while its channel to the network is there. ${state === 'open' ? 'Close that one first, on this page.' : 'That one has to be closed first. Its row on this page says how it stands.'}`);
+		if (rec.channel?.asked)
+			throw httpError(409, 'CHANNEL_OPENING', `${cannot} now: its channel to the network is being opened. Try again ${runs || !wallet ? 'in two minutes.' : `once ${wallet} runs: only that wallet knows what came of it.`}`);
 		const ended = rows.filter(({ fundingTxid }) => fundingTxid);
 		const own = new Set(ended.length ? (await ask('/transactions')).map(({ txid }) => txid) : []);
 		for (const row of ended) {
@@ -350,7 +353,7 @@ class AssetExchange {
 		const { waiting } = this.stock.view(rec.id, primary);
 		if (!waiting.length) return;
 		const [these, one, them] = waiting.length === 1 ? ['an address for units waits', 'it', 'it'] : [`${waiting.length} addresses for units wait`, 'one', 'them'];
-		throw httpError(409, 'UNITS_AWAITED', `The asset exchange cannot be removed now: ${these} for a payment, and units that were sent to ${one} would be lost. If nothing was sent to ${them}, take ${them} off the list first.`);
+		throw httpError(409, 'UNITS_AWAITED', `The asset exchange cannot be removed now: ${these} for a payment, and units that were sent to ${one} would be lost. If nobody will pay ${them}, take ${them} off the list first, under "Add units".`);
 	}
 
 	// ── Its daemon ──

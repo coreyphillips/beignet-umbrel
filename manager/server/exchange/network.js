@@ -21,7 +21,7 @@ const LEAST_CHANGE = 546;
 const TRIES = 3;
 const WAITS = { half: 3 * 24 * 3600 * 1000, even: 10 * 60 * 1000 };
 const INVOICE_SECS = 7 * 24 * 3600;
-// The engine's earlyStates (src/lightning/channel/channel-manager.ts): of such an opening nothing was sent, and it is forgotten when a node ends.
+// The engine's earlyStates (src/lightning/channel/channel-manager.ts): of such an opening nothing was sent. A node that ends forgets it, unless it has signed.
 const UNSIGNED = new Set(['NONE', 'SENT_OPEN', 'SENT_ACCEPT', 'SENT_FUNDING_CREATED', 'DUAL_FUNDING_V2', 'AWAITING_TX_SIGNATURES']);
 const UNCONFIRMED = new Set(['AWAITING_FUNDING_CONFIRMED', 'AWAITING_CHANNEL_READY', 'CHANNEL_READY']);
 const CLOSING = new Set(['SHUTTING_DOWN', 'NEGOTIATING_CLOSING']);
@@ -161,6 +161,7 @@ class NetworkChannel {
 				throw not('DEARER', `It costs more now than was shown: ${written(offer.feeSats)} sats, at ${written(offer.satsPerVbyte)} sat/vB.`);
 			live.unseen = null;
 			this.exchange._save(this.exchange.registry.get(id), { channel: { walletId, nodeId: wallet.nodeId, sats, satsPerVbyte, feeSats, askedAt: Date.now(), asked: true, opened: false,
+				before: theirs.filter(({ peerPubkey }) => peerPubkey === node).map(({ channelId }) => channelId),
 				half: { sats: Math.floor(sats / 2), to: 'exchange', state: 'due', until: Date.now() + WAITS.half } } });
 			const said = await this._ask(wallet, 'POST', '/channel/open', { pubkey: node, amountSats: sats, satsPerVbyte });
 			if (!said || said.ok) return;
@@ -200,19 +201,23 @@ class NetworkChannel {
 		if (!node || !here || !there) return;
 		const ours = here.find((row) => !over(row) && row.peerPubkey === nodeId);
 		// Of a wallet that this app no longer has, the exchange's own list says all that can be known.
-		const theirs = wallet ? there.find((row) => !over(row) && row.peerPubkey === node) : ours;
+		const listed = wallet ? there.filter((row) => row.peerPubkey === node) : here.filter((row) => row.peerPubkey === nodeId);
+		const theirs = listed.find((row) => !over(row));
 		if (asked) {
 			const state = theirs && stateOf(theirs);
 			const signed = state && !UNSIGNED.has(state) && state !== 'ERRORED';
 			// It is negotiated. One that failed there stands as ERRORED until the engine has cleared it away.
 			if (state && !signed && state !== 'ERRORED') {
 				live.unseen = null;
+				// A stop can leave it on the wallet's disk alone. Once the two meet it is over, and the exchange dials only a peer that it has a channel with.
+				if (!ours && theirs.state === 'AWAITING_REESTABLISH') await this._connect(rec, wallet, node);
 				return;
 			}
 			live.unseen ??= Date.now();
 			if (!signed && Date.now() - live.unseen < this.exchange.times.unseen) return;
 			live.unseen = null;
-			this._save(id, { asked: false, opened: !!theirs });
+			// One that was funded since the press is this one, also when it is closed by now.
+			this._save(id, { asked: false, opened: !!theirs || listed.some(({ channelId, fundingTxid }) => fundingTxid && !rec.channel.before.includes(channelId)) });
 		}
 		if (!moving(this.exchange.registry.get(id).channel.half)) return;
 		if (!wallet || (!ours && !theirs && rec.channel.half.state === 'due')) return this._save(id, { half: null });
@@ -290,9 +295,9 @@ class NetworkChannel {
 				throw httpError(409, 'DEARER', 'The channel was not closed: what that costs, or who pays it, has changed since it was shown. Look at it again.');
 			const { channel } = this.exchange.registry.get(id);
 			if (channel?.half?.state === 'asked') throw httpError(409, 'PAYMENT_UNDER_WAY', 'The channel was not closed: a payment is on its way over it. Try again in a minute.');
-			if (moving(channel?.half)) this._save(id, { half: null });
 			const said = await this._ask(this.exchange.registry.get(id), 'POST', '/channel/close', { channelId });
 			if (said && !said.ok) throw httpError(409, 'NOT_CLOSED', `The channel was not closed. The reason: ${sentence(said.error?.message)}`);
+			if (moving(channel?.half)) this._save(id, { half: null });
 		});
 	}
 
@@ -310,6 +315,9 @@ class NetworkChannel {
 		if (!row) return { ...said, note: own ? (own.opened ? 'CLOSED' : 'NOT_OPENED') : null };
 		const state = stateOf(row);
 		const { sats, to, state: far } = own?.nodeId === row.peerPubkey && own.half ? own.half : {};
+		// Nothing more begins over one that ends, and what has not moved is no matter once the two are even.
+		const ends = CLOSING.has(state) || state === 'ERRORED';
+		const tells = far === 'asked' || (!ends && (far === 'due' || (far === 'stuck' && !!uneven(row))));
 		return {
 			...said,
 			state: UNSIGNED.has(state) || UNCONFIRMED.has(state) ? 'opening' : CLOSING.has(state) ? 'closing' : state === 'ERRORED' ? 'broken' : row.state === 'AWAITING_REESTABLISH' ? 'away' : 'open',
@@ -317,7 +325,7 @@ class NetworkChannel {
 			here: row.localBalanceSats,
 			there: row.remoteBalanceSats,
 			txid: row.fundingTxid ?? null,
-			half: far && far !== 'moved' ? { state: far, sats, to } : null,
+			half: tells ? { state: far, sats, to } : null,
 			even: usable(row) && !moving(own?.half) ? uneven(row) : null
 		};
 	}

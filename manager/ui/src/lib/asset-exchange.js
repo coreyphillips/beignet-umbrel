@@ -49,6 +49,13 @@ export function assetAmount(units, asset) {
 	return decimals === null ? `${fmtUnits(units)} smallest units of ${assetName(asset)}` : `${fmtUnits(units, decimals)} ${assetName(asset)}`;
 }
 
+/** Whether nothing has come in yet: no bitcoin, no unit and no channel. */
+export function isEmpty({ stock, channel }) {
+	if (!stock || channel.state !== 'none') return false;
+	const { bitcoin, units } = stock;
+	return bitcoin.freeSats === 0 && bitcoin.comingSats === 0 && units.every(({ onChain, coming, inChannels }) => [onChain, coming, inChannels].every((held) => held === '0'));
+}
+
 /** Its bitcoin. What is missing stands in the exchange's warnings. */
 export function bitcoinLines({ freeSats, comingSats, keeps, keep }) {
 	const lines = [];
@@ -58,11 +65,14 @@ export function bitcoinLines({ freeSats, comingSats, keeps, keep }) {
 			: keep.enoughFor < keep.wallets ? `Bitcoin for ${number(keep.enoughFor)} of ${all}.` : `Bitcoin for ${all}.`);
 	}
 	if (freeSats === null) lines.push('What it has cannot be read now.');
-	else lines.push(`${sats(freeSats)} are free.${keep?.needsSats ? ` It takes ${sats(keep.needsSats)} in all, at today's fees.` : ''}`);
+	else lines.push(`${sats(freeSats)} are free.`);
 	if (comingSats > 0) lines.push(`${sats(comingSats)} more wait for their block.`);
+	// What it takes is said for one payment, so a sum of several says nothing.
+	if (keep?.missingSats > 0 && keep.needsSats && freeSats + comingSats >= keep.needsSats) lines.push('That would be enough in one coin. It lies in smaller ones, and they are never joined.');
+	if (keep?.missingSats === 0 && keep.enoughFor !== null && keep.enoughFor < keep.wallets && !keep.split && !keep.waits) lines.push('They are split into coins of the right size next.');
 	if (keep?.split) {
 		const { confirmations, needed, feeSats } = keep.split;
-		lines.push(`Making coins of the right size. That takes about an hour and costs ${sats(feeSats)}. The wallets behind it can go on meanwhile.`);
+		lines.push(`Making coins of the right size. That takes about an hour and costs ${sats(feeSats)}.`);
 		lines.push(confirmations ? `${number(confirmations)} of ${number(needed)} blocks are there.` : 'It waits for its first block. If fees have risen since, that takes until they fall.');
 	}
 	if (keep?.waits) lines.push(keep.waits);
@@ -82,10 +92,12 @@ export function unitLines({ units, waiting }) {
 			continue;
 		}
 		if (!pieces) lines.push(`What it has of ${called} cannot be read now.`);
+		else if (pieces.length === 1) lines.push(`1 piece of ${called}: ${assetAmount(pieces[0], one)}.`);
 		else if (pieces.length) {
+			const { decimals } = one;
 			// The largest comes first.
-			const [most, least] = [pieces[0], pieces[pieces.length - 1]].map((amount) => assetAmount(amount, one));
-			lines.push(`${many(pieces.length, 'piece', 'pieces')} of ${called}: ${most === least ? most : `from ${least} to ${most}`}.`);
+			const [most, least] = [pieces[0], pieces[pieces.length - 1]].map((amount) => (decimals === null ? fmtUnits(amount) : fmtUnits(amount, decimals)));
+			lines.push(`${number(pieces.length)} pieces of ${called}, ${most === least ? most : `between ${least} and ${most}`}${decimals === null ? ' smallest units' : ''} each.`);
 		}
 		if (worn) lines.push(`${many(worn, 'more piece', 'more pieces')} of ${called} went through too many hands for a switch.`);
 		if (inChannels && inChannels !== '0') lines.push(`${assetAmount(inChannels, one)} are in channels with wallets.`);
