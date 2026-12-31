@@ -26,6 +26,7 @@ const path = require('node:path');
 const markers = require('../engine');
 const lightning = require('./stand-in-lightning');
 const { stock } = require('./stand-in-stock');
+const { tradeIn } = require('./stand-in-trade');
 
 const SAYS = 'says.json';
 const REGTEST = '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206';
@@ -145,6 +146,9 @@ function cli({ root, real }) {
 	const node = fs.existsSync(world) ? lightning.join(world, { nodeId: nodeIdOf(process.env.BEIGNET_ALIAS ?? process.env.BEIGNET_DATA_DIR), wallet,
 		listen: Number(process.env.BEIGNET_LISTEN_PORT) || null, says }) : {};
 	const held = stock(own, world);
+	const { BEIGNET_EXTENSIONS: loader, EXCHANGE_MODULES: modules } = process.env;
+	// The price comes to it the way it comes to the module: by the app's own loader.
+	const trades = loader && modules && tradeIn(path.join(own, 'trade.json'), require(loader).beignetExtension({ network: process.env.BEIGNET_NETWORK, env: process.env }).options.price);
 	http.createServer(async (req, res) => {
 		const { pathname, searchParams } = new URL(req.url, 'http://daemon');
 		const route = req.method + ' ' + pathname;
@@ -153,7 +157,8 @@ function cli({ root, real }) {
 		for await (const chunk of req) body += chunk;
 		const said = says()[route];
 		const asked = JSON.parse(body || '{}');
-		const done = said === undefined || said.after ? (node[route]?.(asked, searchParams) ?? usual(held, asked)[route]?.()) : undefined;
+		const done = said === undefined || said.after ? await (node[route]?.(asked, searchParams) ?? usual(held, asked, trades)[route]?.(asked)) : undefined;
+		if (req.method !== 'GET') trades?.keep();
 		const answer = said?.after ?? said ?? done ?? (req.method === 'GET' ? [] : {});
 		if (answer === 'silence' || says().silent) return;
 		if (answer === 'exit') process.exit(1);
@@ -176,14 +181,15 @@ function alive(pid) {
 const nodeIdOf = (name) => '02' + crypto.createHash('sha256').update(name).digest('hex');
 
 /** What a daemon and its module answer when a test says nothing, in the shapes of the engine's and the module's own types. */
-function usual(held, asked) {
+function usual(held, asked, trades) {
 	const { env } = process;
 	const nodeId = nodeIdOf(env.BEIGNET_ALIAS ?? env.BEIGNET_DATA_DIR);
 	const link = env.BEIGNET_IROH === 'true' && { irohUri: `${nodeId}@iroh:${nodeId.slice(2)}?relay=${encodeURIComponent(RELAY)}`,
 		...(env.BEIGNET_IROH_RELAY_ONLY === 'true' && { irohRelayOnly: true, irohRelayOnlyMode: 'native' }) };
 	const terms = { feeBaseMsat: 1000, feeProportionalMillionths: 1, cltvExpiryDelta: 40 };
 	const module = (answer) => () => (env.BEIGNET_EXTENSIONS ? answer() : { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } });
-	const primary = () => ({ now: 1, stopped: null, day: '2026-12-29', assets: [], terms: { stated: terms, charged: terms, reason: null }, ...held.bitcoin() });
+	const rest = () => ({ terms: { stated: terms, charged: terms, reason: null }, ...held.bitcoin() });
+	const primary = () => trades.view(rest());
 	return {
 		'GET /health': () => ({ status: 'ready', uptime: 1, blockHeight: 101, electrumConnected: true, peerCount: 0,
 			channelCount: 0, readyChannelCount: 0 }),
@@ -192,6 +198,7 @@ function usual(held, asked) {
 		'POST /address/new': () => held.address(),
 		'GET /x/assets/info': module(() => ({ role: 'primary', ready: true, reason: null, network: env.BEIGNET_NETWORK, converts: true,
 			primary: null, backup: { state: 'missing' }, failing: [], now: 1 })),
+		...trades?.routes(rest),
 		'GET /x/assets/primary': module(primary),
 		'POST /x/assets/primary/coins': module(() => {
 			held.keep(asked.keep);

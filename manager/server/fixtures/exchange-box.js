@@ -35,16 +35,16 @@ function layOutWallets(own, ids) {
 	fs.writeFileSync(path.join(own.data, 'registry.json'), JSON.stringify(ids.map((wallet, i) => ({ id: wallet, ...common, port: own.port + i, ...WALLETS[wallet] }))));
 }
 
-/** `coins`: what each wallet has, by its ID. The exchange's own go by the ID that it gets. */
-async function withExchange(t, { ids = Object.keys(WALLETS), coins = {}, server } = {}) {
+/** `coins`: what each wallet has, by its ID. The exchange's own go by the ID that it gets. `prices` and `env`: see hurry.js. */
+async function withExchange(t, { ids = Object.keys(WALLETS), coins = {}, server, prices, env: more } = {}) {
 	const hurried = path.join(__dirname, 'hurry.js');
 	const own = await box(t, { ports: ids.length + 2, server });
 	const plan = path.join(own.root, 'hurry.json');
-	const env = { CHILD_PORT_BASE: String(own.port), CHILD_PORT_MAX: String(own.port + ids.length + 1), HURRY: plan, NODE_OPTIONS: '--require=' + hurried };
+	const env = { CHILD_PORT_BASE: String(own.port), CHILD_PORT_MAX: String(own.port + ids.length + 1), HURRY: plan, NODE_OPTIONS: '--require=' + hurried, ...more };
 	const world = own.standIn.world({ coins });
 	layOutWallets(own, ids);
 	const start = async (stop) => {
-		fs.writeFileSync(plan, JSON.stringify({ times: TIMES, stop }));
+		fs.writeFileSync(plan, JSON.stringify({ times: TIMES, prices, stop }));
 		await own.run({ env });
 	};
 	await start();

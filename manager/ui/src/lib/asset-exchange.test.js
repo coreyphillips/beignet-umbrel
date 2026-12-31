@@ -29,6 +29,11 @@ test('bitcoin is counted in wallets, and why more than enough can be too little 
 	assert.deepEqual(bitcoin({ missingSats: null, enoughFor: null, needsSats: null }), ['For 2 wallets of 200,000 sats. Whether it is enough is not known now.', '350,000 sats are free.']);
 	assert.deepEqual(bitcoin(null, { freeSats: null, comingSats: null })[0], 'What it has cannot be read now.');
 	assert.equal(bitcoin({}, { comingSats: 5000 })[2], '5,000 sats more wait for their block.');
+	assert.equal(bitcoin({}, { closingSats: 60000 })[2], '60,000 sats more are on their way back from channels that are closing. After a close by force that takes about a day.');
+	for (const none of [0, null]) assert.equal(bitcoin({}, { closingSats: none }).length, 2);
+	// About a thousand sats lie under any piece. What a close by force has brought is more, and is not lost.
+	assert.equal(bitcoin({}, { underUnits: { count: 6, sats: 192635 } })[2], '192,635 sats more lie under its units. They can be used again once a wallet takes those.');
+	for (const usual of [{ count: 3, sats: 3000 }, { count: 0, sats: 0 }, null]) assert.equal(bitcoin({}, { underUnits: usual }).length, 2);
 	assert.deepEqual(bitcoin(null, { keeps: false }), ['350,000 sats are free.', 'This version of the app does not keep them in coins of the right size.']);
 });
 

@@ -243,6 +243,34 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 		assert.deepEqual(world.rows(node).map((row) => row.localBalanceSats), [150000]);
 	});
 
+	t.test('a channel in an asset with one of these wallets is not taken for it, and keeps none away', async (t) => {
+		const { own, world, look, press, node, opened, reach, record, ask } = await ready(t);
+		const hub = nodeIdOf('Hub');
+		world.change((now) => {
+			now.channels.push({ n: 9, from: hub, to: node, sats: 100000, ours: 60000, txid: 'ab'.repeat(32), at: 1, auxiliary: true });
+			now.links.push(Object.fromEntries([hub, node].map((one) => [one, now.nodes[one].pid])));
+		});
+		const before = await look();
+		assert.deepEqual([before.channel.state, before.wallets.map(({ nodeId, channel }) => [nodeId, channel])], ['none', [[hub, true]]]);
+		assert.deepEqual(code(await ask('GET', '/network-channel/closing')), [409, 'NO_CHANNEL']);
+
+		own.standIn.says({ 'POST /channel/open': { status: 400, error: { code: 'INVALID_PARAMS', message: 'too large' } } }, HUB);
+		assert.deepEqual(code(await press()), [409, 'NOT_OPENED'], 'it does not stand for one that was refused');
+		own.standIn.says({ openTakes: 400 }, HUB);
+		assert.equal((await press()).status, 200);
+		world.change((now) => { for (const coin of now.coins[HUB]) coin.frozen = true; });
+		await reach('the opening to be forgotten', ({ state, note }) => state === 'none' && note === 'NOT_OPENED');
+		await until(() => record().half === null, 'the end of all looks after it');
+		own.standIn.says({}, HUB);
+		world.change((now) => { now.coins[HUB][0].frozen = false; });
+		assert.equal((await press()).status, 200);
+		await opened();
+		world.mine();
+		await reach('half on the other side', ({ state, half, here }) => state === 'open' && !half && here === HALF);
+		const { channels, paid } = world.read();
+		assert.deepEqual([channels.map(({ sats, ours }) => [sats, ours]), paid.length], [[[100000, 60000], [SATS, HALF]], 1], 'its half goes over it, and nothing over the other');
+	});
+
 	t.test('an opening that the wallet refuses, or cannot pay for after all, is none', async (t) => {
 		const { own, press, record, channel, world, reach, counts, opened, moved } = await ready(t);
 		own.standIn.says({ 'POST /channel/open': { status: 400, error: { code: 'INVALID_PARAMS', message: 'fundingSatoshis is too large' } } }, HUB);
@@ -392,7 +420,7 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 		await sleep(1200);
 		const now = await channel();
 		assert.deepEqual([now.state, now.runs, record().asked], ['asked', false, true], 'nobody can say that it was not opened');
-		assert.equal((await own.ask('POST', `/${exchange}/stop`)).body.error.message, 'The asset exchange cannot be stopped now: its channel to the network is being opened. Try again once Hub runs: only that wallet knows what came of it.');
+		assert.equal((await own.ask('POST', `/${exchange}/stop`)).body.error.message, 'The asset exchange cannot be turned off now: its channel to the network is being opened. Try again once Hub runs: only that wallet knows what came of it.');
 		assert.equal((await press({ satsPerVbyte: 5, feeSats: FEE })).status, 200);
 		own.standIn.says({}, HUB);
 		await until(async () => (await wallets()).find((one) => one.id === HUB).healthy, 'the wallet', 60000);
@@ -539,7 +567,7 @@ test('the channel to the network', { concurrency: 4 }, async (t) => {
 		const chain = chainOf();
 		const { own, id: exchange, press, opened, world, moved, closing, close, look, says } = await ready(t, { server: { blocks: chain } });
 		const both = async (expected, message) => {
-			for (const [what, ask] of [['stopped', () => own.ask('POST', `/${exchange}/stop`)], ['removed', () => own.remove(exchange)]]) {
+			for (const [what, ask] of [['turned off', () => own.ask('POST', `/${exchange}/stop`)], ['removed', () => own.remove(exchange)]]) {
 				const answer = await ask();
 				assert.deepEqual(code(answer), [409, expected], JSON.stringify(answer.body));
 				assert.equal(answer.body.error.message, message(what));

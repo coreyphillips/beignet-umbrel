@@ -80,7 +80,8 @@ function row(world, channel, me) {
 		isOpener: opener,
 		htlcCount: Object.values(world.payments).filter((one) => one.status === 'PENDING' && one.channel === channel.n).length,
 		htlcUsable: !away && state === 'NORMAL',
-		...(channel.txid && { fundingTxid: channel.txid, fundingOutputIndex: 0 })
+		...(channel.txid && { fundingTxid: channel.txid, fundingOutputIndex: 0 }),
+		...(channel.auxiliary && { auxiliary: true })
 	};
 }
 
