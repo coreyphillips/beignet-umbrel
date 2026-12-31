@@ -131,7 +131,10 @@ async function record(t, count, { exchange = false } = {}) {
 		const list = () => app.call('GET', '/api/asset-exchange', undefined, { 'x-beignet-asset-exchange': '1' });
 		await until(async () => (await list()).body.result.exchanges[0].ready, 'the exchange to run');
 		assert.equal(standIn.starts(EXCHANGE), 1);
-		assert.deepEqual([...new Set(standIn.asked(EXCHANGE))].sort(), ['GET /health', 'GET /info', 'GET /x/assets/info']);
+		// It is ready a moment before the app has asked it for the last of these.
+		const asked = () => [...new Set(standIn.asked(EXCHANGE))].sort();
+		await until(() => asked().length > 2, 'the exchange to be asked for its health');
+		assert.deepEqual(asked(), ['GET /health', 'GET /info', 'GET /x/assets/info']);
 	};
 	const make = { network: 'regtest', electrum: endpoint };
 
