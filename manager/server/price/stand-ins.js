@@ -94,7 +94,7 @@ function taker(socket) {
  * `way(asked)` may answer 'silent', 'hang up' or a SOCKS error code instead of
  * a way through. `asked` is everybody who came, and where they wanted to go.
  */
-async function standInTor({ places = {}, way = () => null } = {}) {
+async function standInTor({ places = {}, way = () => null, port = 0 } = {}) {
 	const asked = [];
 	const open = new Set();
 	const serve = async (client) => {
@@ -137,7 +137,7 @@ async function standInTor({ places = {}, way = () => null } = {}) {
 		client.on('error', () => {});
 		serve(client).catch(() => client.destroy());
 	});
-	await new Promise((r) => server.listen(0, '127.0.0.1', r));
+	await new Promise((r) => server.listen(port, '127.0.0.1', r));
 	return {
 		asked,
 		open,
