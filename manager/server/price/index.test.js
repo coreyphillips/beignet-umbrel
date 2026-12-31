@@ -4,11 +4,15 @@
  * Run with: npm test (from manager/).
  *
  * The test behind Settings, "Test price sources": one press asks each exchange
- * once over Tor and says what came of it, and nobody is asked before.
+ * once over Tor and says what came of it, and nobody is asked before. And what
+ * an offer gets: a look at the price, and a feed.
  */
 const test = require('node:test');
 const tls = require('node:tls');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createPrices } = require('./index');
 const { BODY, CERT, TABLE, handClock, sendJson, standInExchange, standInTor } = require('./stand-ins');
 
@@ -111,6 +115,44 @@ test('a second press while they are asked joins the first, a later one asks agai
 	assert.equal(tor.asked.length, 3);
 	await prices.test();
 	assert.equal(tor.asked.length, 6);
+});
+
+test('a look asks each of them once, however often it is taken in half a minute', async (t) => {
+	const { prices, tor, clock } = await world(t, HONEST);
+	const [one, two] = await Promise.all([prices.look('usd'), prices.look('usd')]);
+	assert.deepEqual([one.why, one.mid, one.from], [null, 50025n * 10n ** 10n, ['kraken', 'coinbase', 'bitfinex']]);
+	assert.deepEqual([two, tor.asked.length], [one, 3]);
+	clock.pass(29_000);
+	assert.deepEqual([(await prices.look('usd')).at, tor.asked.length], [one.at, 3]);
+	assert.equal((await prices.look('usdt')).why, null);
+	assert.equal(tor.asked.length, 6, 'another market is another price');
+	clock.pass(1000);
+	await prices.look('usd');
+	assert.equal(tor.asked.length, 9);
+});
+
+test('a look leaves out an exchange that wants a rest, and says that there is no price', async (t) => {
+	const refuses = (req, res) => sendJson(res, 'no', { status: 429 });
+	const { prices, tor, clock } = await world(t, { ...HONEST, coinbase: refuses, bitfinex: refuses });
+	assert.deepEqual(await prices.look('usd'), { why: 'few' });
+	const asked = tor.asked.length;
+	clock.pass(30_000);
+	await prices.look('usd');
+	assert.equal(tor.asked.length, asked + 1);
+});
+
+test('a feed asks through the same Tor and rests with it, and its exchanges are called by their names', async (t) => {
+	const refuses = (req, res) => sendJson(res, 'no', { status: 429 });
+	const { prices, tor } = await world(t, { ...HONEST, bitfinex: refuses });
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'price-index-'));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	await prices.look('usd');
+	const feed = prices.feed({ asset: { id: 'a1'.repeat(32), worth: { dollars: '1' }, decimals: 0 }, file: path.join(dir, 'price.json') });
+	const release = feed.need();
+	t.after(release);
+	while (!feed.state().sources[0].price) await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.equal(tor.asked.length, 5, 'the one that wants a rest gets it');
+	assert.deepEqual([prices.called(feed.state().sources.map(({ id }) => id)), prices.called(['bitfinex', 'kraken'])], [['Kraken', 'Coinbase', 'Bitfinex'], ['Kraken', 'Bitfinex']]);
 });
 
 test('without Tor it says so for each of them', async () => {

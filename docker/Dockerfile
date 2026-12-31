@@ -83,7 +83,7 @@ COPY manager/server ./server
 # its own module. The engine refuses one that its group or anyone else could
 # write (its docs/EXTENSIONS.md). The modes a checkout carries depend on the
 # umask it was made under, so they are set here and not left to the build machine.
-RUN chmod -R go-w /app/server/assets-host /app/server/exchange
+RUN chmod -R go-w /app/server/assets-host /app/server/exchange /app/server/price
 # Fail the build, not an asset exchange, if its module does not run on this engine.
 COPY scripts/check-exchange-module.mjs /usr/local/lib/check-exchange-module.mjs
 RUN node /usr/local/lib/check-exchange-module.mjs /opt/beignet /app/server/exchange/loader.js

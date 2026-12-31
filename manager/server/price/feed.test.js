@@ -28,7 +28,7 @@ const ID = 'a1'.repeat(32);
  * code. A unit is worth one dollar if nothing else is said, so its rate is the
  * price.
  */
-function world(t, { worth = { dollars: '1' }, says = { kraken: '50000', coinbase: '50010', bitfinex: '50020' } } = {}) {
+function world(t, { worth = { dollars: '1' }, says = { kraken: '50000', coinbase: '50010', bitfinex: '50020' }, through } = {}) {
 	t.mock.timers.enable({ apis: ['setTimeout'] });
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'price-feed-'));
 	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -47,7 +47,7 @@ function world(t, { worth = { dollars: '1' }, says = { kraken: '50000', coinbase
 				: { ...base, error: null, answer: { mid, at: clock.now(), up: clock.uptime() } };
 		}
 	};
-	w.feed = new PriceFeed({ asset: { id: ID, worth, decimals: 0 }, asker, table: TABLE, file: w.file, clock });
+	w.feed = new PriceFeed({ asset: { id: ID, worth, decimals: 0 }, asker, table: TABLE, file: w.file, clock, through });
 	w.settle = () => new Promise((r) => setImmediate(r));
 	/** Time goes by, with the timers that fall into it. */
 	w.pass = async (ms) => {
@@ -379,4 +379,146 @@ test('a rate that cannot be made is said, and nothing is handed over', async (t)
 	await w.settle();
 	assert.match(w.feed.state().fault, /too much/);
 	assert.equal(w.read(), 'none');
+});
+
+/** What stands between a price and its file, in the test's hand: it notes each rate, and goes on or refuses when the test says so. */
+function gate() {
+	const held = [];
+	const through = (rate, write) => new Promise((resolve, reject) => held.push({ rate, go: () => { try { resolve(write()); } catch (e) { reject(e); } }, refuse: (e) => reject(e) }));
+	return { held, through };
+}
+
+test('whoever trades by the rate can hold it back or refuse it, and nothing is handed over before', async (t) => {
+	const { held, through } = gate();
+	const w = world(t, { through });
+	w.feed.need();
+	await w.settle();
+	assert.deepEqual([held.length, held[0].rate, w.read()], [1, '50010', 'none']);
+	held[0].go();
+	await w.settle();
+	assert.deepEqual([w.read(), w.feed.state().fault], [50010, null]);
+
+	w.all('50020');
+	await w.pass(30 * SECOND);
+	held[1].refuse(new Error('It did not take the limits.'));
+	await w.settle();
+	assert.deepEqual([w.read(), w.feed.state().fault, w.feed.state().why], [50010, 'It did not take the limits.', null], 'the last one is left to its age');
+	await w.pass(30 * SECOND);
+	held[2].go();
+	await w.settle();
+	assert.deepEqual([w.read(), w.feed.state().fault], [50020, null]);
+});
+
+test('a rate that was held back comes too late once a newer one, a doubt or another choice is there', async (t) => {
+	const { held, through } = gate();
+	const w = world(t, { through });
+	w.feed.need();
+	await w.settle();
+	const late = async () => {
+		const [one] = held.splice(0, 1);
+		one.go();
+		await w.settle();
+	};
+	w.all('50020');
+	await w.pass(30 * SECOND);
+	await late();
+	assert.equal(w.read(), 'none', 'a newer price');
+	await late();
+	assert.equal(w.read(), 50020);
+	w.all('50030');
+	await w.pass(30 * SECOND);
+	w.says = { kraken: '50000', coinbase: '40000', bitfinex: '30000' };
+	await w.pass(30 * SECOND);
+	await late();
+	assert.equal(w.read(), 'none', 'they contradict each other now');
+	w.all('50030');
+	await w.pass(30 * SECOND);
+	w.feed.choose(typePrice('48000', w.clock));
+	await late();
+	assert.equal(w.read(), 'none', 'a price was typed');
+	await late();
+	assert.equal(w.read(), 48000);
+	w.feed.choose(null);
+	await w.settle();
+	w.feed.change({ id: ID, worth: { dollars: '2' }, decimals: 0 });
+	await late();
+	assert.equal(w.read(), 'none', 'it is worth something else');
+	assert.equal(w.feed.state().fault, null);
+});
+
+test('what counts now can be handed over once more, and nothing where nothing does', async (t) => {
+	const { held, through } = gate();
+	const w = world(t, { through });
+	await w.feed.again();
+	assert.equal(held.length, 0, 'nobody needs it');
+	w.feed.need();
+	await w.settle();
+	w.clock.pass(10 * SECOND);
+	const done = w.feed.again();
+	assert.deepEqual([held.length, w.asked.length], [2, 3], 'nobody is asked for it');
+	held[0].go();
+	held[1].go();
+	await done;
+	assert.equal(readRate(w.file, ID, w.clock).time, w.clock.now() - 10 * SECOND, 'and it is as old as it is');
+	w.says = { kraken: '50000', coinbase: '40000', bitfinex: '30000' };
+	await w.pass(30 * SECOND);
+	await w.feed.again();
+	assert.equal(held.length, 2);
+});
+
+test('an asset that is worth something else keeps the price of its market, and begins anew in another one', async (t) => {
+	const w = world(t);
+	w.feed.need();
+	await w.settle();
+	w.feed.change({ id: ID, worth: { dollars: '2' }, decimals: 1 });
+	assert.equal(w.read(), 'none', 'the last rate counts no more');
+	await w.feed.again();
+	assert.deepEqual([w.read(), w.asked.length], [250050, 3]);
+	w.feed.change({ id: ID, worth: { token: 'usdt' }, decimals: 1 });
+	await w.settle();
+	assert.deepEqual([w.read(), w.asked.slice(3)], [500100, ['kraken usdt', 'coinbase usdt', 'bitfinex usdt']]);
+	await w.feed.choose(typePrice('48000', w.clock));
+	assert.equal(w.read(), 480000, 'a typed one is there at once');
+	w.feed.change({ id: ID, worth: { sats: '100' }, decimals: 0 });
+	await w.settle();
+	assert.deepEqual([w.read(), w.feed.state().typed], [1_000_000, false]);
+});
+
+test('what the exchanges last agreed on stays known while a typed price is used', async (t) => {
+	const w = world(t);
+	assert.equal(w.feed.heard, null);
+	w.feed.need();
+	await w.settle();
+	const { at } = w.feed.heard;
+	await w.pass(60 * SECOND);
+	w.all('slow');
+	await w.pass(60 * SECOND);
+	w.feed.choose(typePrice('48000', w.clock));
+	await w.pass(60 * SECOND);
+	assert.deepEqual([decimal.write(w.feed.heard.mid), w.feed.heard.at - at], ['50010', 60 * SECOND]);
+});
+
+test('the state says by whom a price is, when one was typed, and what it jumped from', async (t) => {
+	const w = world(t);
+	w.feed.need();
+	await w.settle();
+	assert.deepEqual([w.feed.state().from, w.feed.state().typedAt, w.feed.state().waits], [['kraken', 'coinbase', 'bitfinex'], null, null]);
+	w.says = { ...w.says, kraken: '60000' };
+	await w.pass(30 * SECOND);
+	assert.deepEqual([w.feed.state().price, w.feed.state().from], ['50020', ['coinbase', 'bitfinex']], 'one that says something else is not named for it');
+	w.says = { ...w.says, kraken: '50000' };
+	await w.pass(30 * SECOND);
+	w.all('60000');
+	await w.pass(30 * SECOND);
+	const { why, waits, last, from } = w.feed.state();
+	assert.deepEqual([why, waits, last, from], ['waits', '60000', '50010', []]);
+	w.feed.choose(typePrice('48000', w.clock));
+	assert.equal(w.feed.state().typedAt, w.clock.now());
+});
+
+test('two that are alone after a start have nothing before them', async (t) => {
+	const w = world(t, { says: { kraken: '50000', coinbase: '50010', bitfinex: 'slow' } });
+	w.feed.need();
+	await w.settle();
+	assert.deepEqual([w.feed.state().why, w.feed.state().waits, w.feed.state().last], ['waits', '50005', null]);
 });

@@ -56,18 +56,19 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 
 		says({ 'GET /peers': [{ pubkey: PEER, state: 'ready' }] });
 		const before = await look();
-		assert.deepEqual([before.phrasePending, before.link, before.wallets, before.warnings, before.stock, before.channel], [true, null, null, null, null, null], 'nothing before its words');
+		const { phrasePending, ...unsaid } = Object.fromEntries(Object.entries(before).filter(([key]) => !(key in running) || key === 'phrasePending'));
+		assert.deepEqual([phrasePending, new Set(Object.values(unsaid))], [true, new Set([null])], 'nothing before its words');
 		const { mnemonic } = (await ask('POST', `/${id}/recovery-phrase`)).body.result;
 		assert.equal(mnemonic, fs.readFileSync(path.join(folder(id), 'secrets/mnemonic'), 'utf8'));
 		const saved = (await ask('POST', `/${id}/phrase-saved`)).body.result;
 		const after = await look();
 		assert.equal(after.phrasePending, false);
-		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'link', 'linkProblem', 'wallets', 'warnings', 'stock', 'channel']);
+		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'trading', 'offer', 'form', 'price', 'today', 'link', 'linkProblem', 'wallets', 'warnings', 'stock', 'channel']);
 		assert.deepEqual(saved, after, 'the page shows what an act answers as it shows a look');
 		assert.deepEqual((await own.make()).body.result, { exchange: after, made: false });
 		assert.deepEqual((await ask('PATCH', '/' + id, { electrum: own.endpoint })).body.result, after);
 		assert.match(after.link, /^02[0-9a-f]{64}@iroh:[0-9a-f]{64}\?relay=https%3A%2F%2F/);
-		assert.deepEqual([after.wallets, after.warnings.map(({ code: said }) => said)], [[{ nodeId: PEER, connected: true, channel: false }], ['NO_UNITS', 'NO_NETWORK_CHANNEL']]);
+		assert.deepEqual([after.wallets, after.warnings.map(({ code: said }) => said)], [[{ nodeId: PEER, connected: true, channel: false, seenAt: null, channels: [] }], ['NO_NETWORK_CHANNEL', 'NO_UNITS']]);
 
 		const told = ({ wanted, running, ready, reason }) => ({ wanted, running, ready, code: reason.code, retrying: reason.retrying });
 		const stopped = (await ask('POST', `/${id}/stop`)).body.result;
@@ -127,6 +128,7 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 			BEIGNET_TOR_PROXY: '10.21.21.11:9050',
 			BEIGNET_EXTENSIONS: path.join(__dirname, 'loader.js'),
 			EXCHANGE_MODULES: fs.realpathSync(standIn.modules),
+			EXCHANGE_PRICE_FILE: path.join(base, 'price.json'),
 			EXCHANGE_PROOF_SERVER: JSON.stringify({ courier: 'x', rest: 'x', ca: 'x' })
 		};
 		assert.deepEqual(listed(), expected);

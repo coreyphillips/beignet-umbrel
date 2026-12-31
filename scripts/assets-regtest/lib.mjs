@@ -87,8 +87,8 @@ export async function refusal(fn) {
 const compose = (args, opts = {}) =>
 	execFileSync('docker', ['compose', '-p', PROJECT, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, ...opts }).trim();
 
-export const btc = (...args) =>
-	compose(['exec', '-T', 'bitcoind', 'bitcoin-cli', '-regtest', '-rpcport=18443', '-rpcuser=taptest', '-rpcpassword=taptest', ...args.map(String)]);
+const CLI = ['bitcoin-cli', '-regtest', '-rpcport=18443', '-rpcuser=taptest', '-rpcpassword=taptest'];
+export const btc = (...args) => compose(['exec', '-T', 'bitcoind', ...CLI, ...args.map(String)]);
 const miner = (...args) => btc('-rpcwallet=mining', ...args);
 
 export const height = () => Number(btc('getblockcount'));
@@ -96,6 +96,12 @@ export function mine(n = 1) {
 	miner('generatetoaddress', n, miner('getnewaddress'));
 	return height();
 }
+/** Every transaction after a block, oldest first. All in one call, because most blocks here are empty and there are hundreds. */
+export const transactionsAfter = (start) => {
+	const cli = CLI.join(' ');
+	const all = compose(['exec', '-T', 'bitcoind', 'sh', '-c', `for h in $(seq ${start + 1} $(${cli} getblockcount)); do ${cli} getblock $(${cli} getblockhash $h) 2; done`]);
+	return all.split(/^(?=\{)/m).filter(Boolean).flatMap((block) => JSON.parse(block).tx);
+};
 export const sendTo = (address, sats) => miner('sendtoaddress', address, (sats / 1e8).toFixed(8));
 export const mempool = () => JSON.parse(btc('getrawmempool'));
 export const inMempool = (txid) => mempool().includes(txid);

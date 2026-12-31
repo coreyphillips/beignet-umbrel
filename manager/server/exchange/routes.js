@@ -26,6 +26,16 @@ function exchangeRoutes(exchange) {
 	router.get('/:id/assets', answer((id) => exchange.stock.held(id)));
 	router.post('/:id/unit-addresses', answer((id, body) => exchange.stock.unitAddresses(id, body)));
 	router.delete('/:id/unit-addresses/:address', answer((id, body, { params }) => exchange.stock.forget(id, params.address)));
+	router.post('/:id/offer/numbers', answer((id, body) => exchange.offer.numbers(id, body)));
+	router.put('/:id/offer', answer((id, body) => exchange.offer.set(id, body)));
+	router.post('/:id/offer/raise', answer((id, body) => exchange.offer.raise(id, body)));
+	router.post('/:id/offer/typed', answer((id, body) => exchange.offer.typed(id, body)));
+	router.put('/:id/offer/price', answer((id, body) => exchange.offer.price(id, body)));
+	router.post('/:id/offer/selling', answer((id, body) => exchange.offer.selling(id, body)));
+	router.post('/:id/trading/stop', answer((id) => exchange.offer.stop(id)));
+	router.post('/:id/trading/start', answer((id) => exchange.offer.start(id)));
+	router.get('/:id/wallet-channels/:channelId/closing', answer((id, body, { params }) => exchange.wallets.closing(id, params.channelId)));
+	router.post('/:id/wallet-channels/:channelId/close', answer((id, body, { params }) => exchange.wallets.close(id, params.channelId, body)));
 	router.get('/:id/network-channel', answer((id, body, { query }) => exchange.channel.offers(id, Number(query.sats))));
 	router.post('/:id/network-channel', answer((id, body) => exchange.channel.open(id, body)));
 	router.post('/:id/network-channel/even', answer((id, body) => exchange.channel.even(id, body)));

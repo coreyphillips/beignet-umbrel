@@ -229,8 +229,67 @@ test('a wallet that opens a channel during the removal keeps it on the list', as
 		if (asked[2] === '/x/assets/primary') says({ 'GET /channels': [{ state: 'AWAITING_FUNDING_CREATED' }] });
 		return answer;
 	};
-	await assert.rejects(exchange.remove(id, { name: 'Asset exchange' }), { code: 'EXCHANGE_HAS_CHANNELS', message: /have to close theirs first: .*, not even when a wallet is gone for good\.$/ });
+	await assert.rejects(exchange.remove(id, { name: 'Asset exchange' }), { code: 'EXCHANGE_HAS_CHANNELS', message: /while a wallet has a channel with it\. Close it first, on this page, in the row of that wallet\.$/ });
 	assert.equal(exchange.state(id).ready, true);
+});
+
+test('a change that takes its time leaves alone what was written down meanwhile, and brings nothing back', async (t) => {
+	const { exchange, id, says } = await ready(t);
+	let checked = null;
+	exchange._checked = (server) => new Promise((resolve) => { checked = () => resolve(server); });
+	const edit = (host) => {
+		checked = null;
+		const done = exchange.edit(id, { electrum: { ...endpoint, host } });
+		return until(() => checked, 'the check').then(() => ({ done }));
+	};
+	const one = { assetId: 'ab'.repeat(32), units: '1', address: 'x', at: 1 };
+	const first = await edit('localhost');
+	exchange._save(exchange.registry.get(id), { addresses: [one] });
+	checked();
+	await first.done;
+	const { electrum: server, addresses } = exchange.registry.get(id);
+	assert.deepEqual([server.host, addresses], ['localhost', [one]]);
+	// One that is paid while the next change waits stays off the list.
+	await until(() => exchange.state(id).ready, 'its new start');
+	const second = await edit('127.0.0.1');
+	says({ 'GET /x/assets/primary': { now: 1, stopped: null, assets: [{ assetId: one.assetId, units: { pieces: ['1'] } }], warnings: [], coins: {} } });
+	await exchange._behind(id);
+	checked();
+	await second.done;
+	assert.deepEqual(exchange.registry.get(id).addresses, []);
+	// And what has been removed is not written down again.
+	exchange.registry.removePersisted(id);
+	exchange._save({ id }, { wanted: true });
+	assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'asset-exchange.json'))), []);
+});
+
+test('while nobody looks at the page it sees who is there and which addresses were paid, and of an idle one it asks no more than before', async (t) => {
+	const { exchange, id, says } = await ready(t, { times: { keep: 50 } });
+	const asked = () => new Set(standIn.asked(id));
+	await until(() => standIn.asked(id).filter((line) => line === 'GET /health').length > 3, 'some rounds');
+	assert.deepEqual([...asked()].sort(), ['GET /health', 'GET /info', 'GET /x/assets/info']);
+	const assetId = 'ab'.repeat(32);
+	exchange._save({ id }, { addresses: ['1', '2'].map((units) => ({ assetId, units, address: units, at: 1 })) });
+	says({ 'GET /x/assets/primary': { now: 1, stopped: null, assets: [{ assetId, units: { pieces: ['1'] } }], warnings: [], coins: {} } });
+	await until(() => exchange.registry.get(id).addresses.length === 1, 'the paid one to go');
+	// A wallet with a channel, which goes away and comes back.
+	const peer = '02' + 'cd'.repeat(32);
+	exchange._save({ id }, { addresses: [], offer: { version: 0, assetId } });
+	const channels = [{ channelId: 'c', peerPubkey: peer, state: 'NORMAL', capacitySats: 200000 }];
+	says({ 'GET /channels': channels, 'GET /peers': [{ pubkey: peer, state: 'ready' }] });
+	await until(() => exchange.registry.get(id).seen?.[peer], 'the wallet');
+	const there = Date.now();
+	says({ 'GET /channels': channels, 'GET /peers': [] });
+	await until(() => exchange.registry.get(id).seen[peer] >= there - 1000 && !exchange.wallets.known.get(id).here.size, 'it to be gone');
+	exchange._save({ id }, { offer: null });
+	const last = exchange.registry.get(id).seen[peer];
+	await sleep(300);
+	assert.equal(exchange.registry.get(id).seen[peer], last, 'it is looked at because it was there, and is not said to be there now');
+	says({});
+	await until(() => !Object.keys(exchange.registry.get(id).seen).length, 'its channel to be over');
+	const before = standIn.asked(id).filter((line) => line === 'GET /peers').length;
+	await sleep(300);
+	assert.equal(standIn.asked(id).filter((line) => line === 'GET /peers').length, before, 'and then nobody is asked any more');
 });
 
 test('on an engine that runs units without the module, none is made and none is started', async (t) => {

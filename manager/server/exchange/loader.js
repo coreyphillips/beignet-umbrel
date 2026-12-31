@@ -7,6 +7,7 @@
  */
 const { createRequire } = require('node:module');
 const path = require('node:path');
+const { readRate } = require('../price/file');
 
 const ENTRY = '@doberge/beignet/extension';
 
@@ -31,6 +32,22 @@ function proofServer(network, { EXCHANGE_PROOF_SERVER: server, BEIGNET_TOR_PROXY
 	return { courier: { address: courier, endpoint: rest }, fetch: courierFetch };
 }
 
+/**
+ * The rate of an asset as the module asks for it, from the file that the app
+ * hands it over by. A typed price counts from the moment it is asked for, so it
+ * is newer to the module than one of the exchanges that follows it: when it was
+ * let go, there is no price once, and the module forgets it.
+ */
+function priceFrom(file, clock) {
+	let typed = false;
+	return async (assetId) => {
+		const read = readRate(file, assetId, clock);
+		const was = typed;
+		typed = !!read.typed;
+		return read.why || (was && !typed) ? null : { rate: read.rate, time: read.time };
+	};
+}
+
 /** The engine passes on nothing of a refusal but its sentence, so the code goes before it. */
 function named(err) {
 	return err?.extensionCode ? new Error(`${err.extensionCode}: ${err.message}`, { cause: err }) : err;
@@ -38,7 +55,8 @@ function named(err) {
 
 function beignetExtension({ network, env }) {
 	const { createAssetExtension } = from(env.EXCHANGE_MODULES)(ENTRY);
-	const extension = createAssetExtension({ role: 'primary', ...proofServer(network, env) });
+	const { EXCHANGE_PRICE_FILE: file } = env;
+	const extension = createAssetExtension({ role: 'primary', ...proofServer(network, env), ...(file && { price: priceFrom(file) }) });
 	return {
 		...extension,
 		async attach(context) {
@@ -51,4 +69,4 @@ function beignetExtension({ network, env }) {
 	};
 }
 
-module.exports = { LOADER: __filename, beignetExtension, libraryThere };
+module.exports = { LOADER: __filename, beignetExtension, libraryThere, priceFrom };

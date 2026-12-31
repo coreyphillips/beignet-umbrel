@@ -64,7 +64,7 @@ const LISTS = [
 	['nothing when the app does not know of it', 'regtest', new Error('Request failed (404)'), null],
 	['a way to make one', 'regtest', { networks: ['regtest'], exchanges: [] }, /A wallet of its own that asset wallets connect to.*Set up$/],
 	['the one that is here', 'regtest', { networks: ['regtest'], exchanges: [EXCHANGE] }, /Asset exchange \(regtest\): It runs\.Open/],
-	['also on another default network', 'mainnet', { networks: [], exchanges: [{ ...EXCHANGE, ready: false, reason: { message: 'You stopped it.' } }] }, /Asset exchange \(regtest\): You stopped it\.Open/],
+	['also on another default network', 'mainnet', { networks: [], exchanges: [{ ...EXCHANGE, ready: false, reason: { message: 'You turned it off.' } }] }, /Asset exchange \(regtest\): You turned it off\.Open/],
 	['that its words are not confirmed', 'regtest', { networks: ['regtest'], exchanges: [{ ...EXCHANGE, phrasePending: true }] }, /Asset exchange \(regtest\): Its words are not confirmed yet\.Open/],
 	['a list that cannot be read', 'mainnet', Object.assign(new Error('The list of asset exchanges on this Umbrel could not be read.'), { code: 'REGISTRY_UNREADABLE', status: 409 }), /could not be read\.$/]
 ];

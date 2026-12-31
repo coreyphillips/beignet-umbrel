@@ -7,6 +7,7 @@
 #   scripts/assets-regtest/stack.sh up        start it, fund lnd, write env.sh
 #   scripts/assets-regtest/stack.sh upstream  start the upstream peer beside it
 #   scripts/assets-regtest/stack.sh litd      start Lightning Terminal beside it
+#   scripts/assets-regtest/stack.sh prices    write the certificate of 31-exchange-offer.mjs
 #   scripts/assets-regtest/stack.sh down      stop it and keep its volumes
 #   scripts/assets-regtest/stack.sh wipe      stop it and delete its volumes
 #
@@ -118,6 +119,16 @@ litd)
 	"${compose[@]}" up -d --no-build --wait litd
 	echo "litd up: 127.0.0.1:${ASSETS_LITD_P2P_PORT:-19836}, image $image"
 	;;
+prices)
+	# The exchanges that 31-exchange-offer.mjs stands in for speak TLS under
+	# their real names. Whoever is started with this certificate as
+	# NODE_EXTRA_CA_CERTS believes them, and nobody else does.
+	mkdir -p "$STATE"
+	names="$(node -p "require('$ROOT/manager/server/price/sources').SOURCES.map(({ host }) => 'DNS:' + host).join()")"
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 -subj /CN=prices.regtest \
+		-addext "subjectAltName=$names" -keyout "$STATE/prices.key" -out "$STATE/prices.pem" 2>/dev/null
+	echo "$STATE/prices.pem speaks for $names"
+	;;
 down)
 	"${compose[@]}" stop
 	;;
@@ -126,7 +137,7 @@ wipe)
 	rm -rf "$STATE"
 	;;
 *)
-	sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 	;;
 esac

@@ -167,6 +167,7 @@ takes its own share home.
 
 ```sh
 node 30-exchange.mjs          # made, reached by a wallet's node through its link, stopped, started, refused, removed, and what its words bring back
+node 31-exchange-offer.mjs    # its offer: wallets change, are paid, pay and change back while the price servers agree, lie and fall silent, over power cuts, both stops and an update, up to the most a day, to the last channel closed
 ```
 
 It starts the node of an asset wallet from the engine that `BEIGNET_BIN`
@@ -178,10 +179,31 @@ name: the exchange's daemon can only be asked from inside. Behind a router that
 opens ports for whoever asks (UPnP, NAT-PMP) it has to be one: a link that would
 give the address away is never opened, and the scenario then ends without it.
 
+`31-exchange-offer.mjs` needs that container: it cuts its power several times
+and pauses the exchange's daemon in it. It also needs an exchange that asks
+price servers of its own. The scenario stands in for the three exchanges and
+for the Tor that they are asked through, with a certificate that `stack.sh
+prices` writes, and only a manager that is started with it believes them. So
+the container takes, beside what `env.sh` says:
+
+```sh
+scripts/assets-regtest/stack.sh prices
+docker run ... -v "$PWD/scripts/assets-regtest/.state/prices.pem:/prices.pem:ro" -e NODE_EXTRA_CA_CERTS=/prices.pem \
+	-e TOR_PROXY_IP=host.docker.internal -e TOR_PROXY_PORT=19150 ...
+```
+
+It counts every unit after each step, and at the end every sat, by walking all
+transactions since it began. It takes about a quarter of an hour. The day of the
+exchange begins at 00:00 UTC, and a run over that moment fails at the most a
+day.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MANAGER_URL` | `http://127.0.0.1:3900` | The manager |
 | `ASSETS_REGTEST_PROJECT` | `umbrel-assets-regtest` | The compose project the scripts mine and call tapd in |
+| `MANAGER_CONTAINER` | none | The container that the manager runs in, for `30-exchange.mjs` and `31-exchange-offer.mjs` |
+| `PRICES_TOR_PORT` | `19150` | The port of the Tor that `31-exchange-offer.mjs` stands in for |
+| `EXCHANGE_OWNER` | `exchange-owner.mjs` | The module that does what the owner of the exchange presses |
 | `PRIMARY_LOCAL_HOST` | `127.0.0.1` | The host one wallet's node reaches the other's on, in the Lightning scripts |
 | `CUT_OPEN_AFTER_MS` | `300` | How long after the open is asked for `24-ln-crash-restore.mjs` kills the opener the first time |
 | `CUT_OPEN_WAIT_MS` | `60000` | How long it waits for both wallets to settle after that cut |

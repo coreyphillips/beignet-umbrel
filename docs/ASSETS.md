@@ -492,13 +492,13 @@ Not run through this app: a payment in flight that a wallet of this app, as the 
 
 ## An asset exchange
 
-Settings has a section **Asset exchange** while the app's default network is regtest, the only one that it can be made on, or once there is one. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It cannot trade yet: it has no price.
+Settings has a section **Asset exchange** while the app's default network is regtest, the only one that it can be made on, or once there is one. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It trades nothing before you have made it an offer.
 
 It is a wallet of its own and not one in the list. No wallet's setting or feature reaches it (guardians, fees, offline receive, swaps, just-in-time channels, the assets host above), and it takes no part in the backup archive. There is one for each network.
 
 - **It belongs to its disk.** The engine makes it with words of its own (`beignet init --asset-conversion`) and binds it to the very files it made. Copied, moved or restored, it never starts again. Its words bring back the bitcoin that it has on chain, once it is removed and they are imported as a wallet, and no units and no money in channels.
 - **It is only reached by its link**, over an Iroh relay. No port of it is open to your network. The relay and its directory, which n0 runs, see this Umbrel's IP address, and the directory lists the exchange's endpoint ID with its relay.
-- **It cannot be stopped or removed while a wallet has a channel with it**, and in this version only the wallet can close one, so one that is gone for good keeps the exchange here. The same goes for its own channel to the network, which its page closes. Nor is it removed while a unit or 1,000 sats are left in it, or while an address for units waits for its payment. One that nobody will pay can be taken off the list, and units that are sent to it once the exchange is removed are lost.
+- **It cannot be turned off or removed while a wallet has a channel with it.** Its page closes one, [together with the wallet or by force](#the-wallets-behind-it). The same goes for its own channel to the network. Nor is it removed while a unit or 1,000 sats are left in it, or while an address for units waits for its payment. One that nobody will pay can be taken off the list, and units that are sent to it once the exchange is removed are lost.
 
 Its record is `asset-exchange.json` in the app's data directory and its files are `asset-exchange/<id>/`. A version of the app from before the exchange leaves both alone and does not run it, so nothing watches its channels meanwhile; a later one starts it again. That older version also takes the exchange's words as a wallet, which this one refuses. The page then names the wallet. A removed exchange leaves its folder on the disk, words included.
 
@@ -510,21 +510,60 @@ Its page takes in three things:
 
 Nothing else that an exchange does spends money of a wallet. **The channel is public**, like the others of this app: the network sees the ID of both nodes, the size of the channel and the transaction that opened it, so everybody can see that the exchange and that wallet belong together.
 
+### What it offers
+
+One asset at a time, chosen by its whole ID, at the price of bitcoin of the moment. The app never makes an offer or changes one by itself. The form says what the numbers come to before the press, and the press takes what it showed or nothing.
+
+- **What one unit is worth**: a number of dollars, a number of sats, or what USDT trades at.
+- **What you earn** on each trade: 0.5% to 10%, and a little more than that at the least for small wallets. About 355 sats of bitcoin go with each payment in the asset for good, from whoever pays to whoever is paid.
+- **The largest wallet**, in sats. Wallets change one at a time: two of that size wait for each other.
+- **The most a day**, in sats, for what it sells and for what it buys, each. A day begins at 00:00 UTC, and the page gives the time of your browser. The exchange counts in units, and gets as many as the lowest price of the day buys for that many sats, so whatever the price does, no side trades more sats than you typed. No price lifts that again on the same day, and from one day of trading to the next it grows by a tenth at the most, also when many days without any lie between them. Only a press of yours counts by the price of now, less what was traded before. Once a side has used up its day, nothing more goes that way until the next one, and the page says so.
+
+What a wallet needs to come back limits these numbers. A full wallet holds up to one and a half times what it changed, and all of it has to fit into one day, so the form refuses a most a day under 1.65 times the largest wallet. When the price moves so far that a wallet no longer fits, the page says so first of all, with a press that raises the most a day and what that can cost.
+
+**A wrong price is what can cost you money.** With one that is wrong by 10% for a whole day, whoever trades gains up to a tenth of the most a day. However wrong it gets, the first day costs at most 1.1 times the most a day on each side, also with a price that you type while the offer stands. What you type on the form is another matter, since the day is counted by it, and nothing checks it. Half of what one unit is really worth costs up to the most a day, and a tenth of it up to nine times that. So does bitcoin's price where no exchange says one and you type twice or ten times the real one. The form says what each of these comes to before the press.
+
+**The price** comes from Kraken, Coinbase and Bitfinex, which are asked over the app's Tor every 30 seconds for as long as an exchange has an offer and is turned on. Two of them have to agree within 0.5%, for five minutes when they are only two after a start. A jump of more than 3% counts once it has held for five minutes. The app hands the price to the exchange's daemon in a file, and it lives for two minutes. Without one nothing is traded: no wallet can change, pay or be paid. You can type a price, which counts for 24 hours or until the machine restarts, and nothing checks it. The page shows how far it is from the last one of the exchanges before it is used.
+
+**Two ways to stop**, neither of which waits for anything:
+
+- **Stop selling.** No wallet can change to the asset or be paid in it. Each can still pay and change back.
+- **Stop everything.** No wallet can pay, be paid or change back until you start it again. What the exchange has taken on already still ends.
+
+Both last over every restart. If the disk does not take one of them, it counts all the same, but would be forgotten once the app starts again, and the page says that until it is saved. The page says that everything is stopped once the exchange's daemon has confirmed it. Until then it gets no price, so nothing is traded after twelve minutes at the latest, and the app goes on trying. Turning the exchange off is another thing: it ends the daemon, and then nobody watches its channels.
+
+After a restart the offer goes on as soon as there is a price. After an update that finds the price in another way nothing is traded until you have looked at the offer again, and the page says so.
+
+### The wallets behind it
+
+The page lists each by its node, with what it has in its channel and when it was last there. A channel ends in one of three ways:
+
+- **The wallet changes back to bitcoin.** That is its own way, and the one that costs it least.
+- **Closed together**, on a press on this page, while the wallet is connected. Each side gets its own on the chain. With units in the channel the wallet pays the network fee. Of a channel of bitcoin alone each side makes a closing transaction that it pays for itself, and either can be the one that is mined, so the page says what it can cost you at most. Until both have signed, such a close waits for the wallet and for payments that are on their way. The page says which, and the channel can still be closed by force.
+- **By force**, for a wallet that is gone for good. It cannot be undone, and your side comes back after about a day. Its bitcoin then lies under the units that come with it, and can be used again once a wallet takes those. You pay for bringing your side home: up to about 150 vB, at one and a half times the fee of the moment and at 10 sat/vB at the least. The units of the wallet reach the chain as well, but its app has no button yet to send them on.
+
 The routes, under `/api/asset-exchange`, answer only what fronts the app with Umbrel's sign-in and loopback, and only the app's own page (`x-beignet-asset-exchange: 1`, JSON, same origin):
 
 | Route | What it does |
 | --- | --- |
 | `GET /` | `networks` where one can be made, and the `exchanges` with their state |
 | `POST /` | Makes the one of a network: `{ network, electrum }`. Asked again it answers with the one that is there |
-| `GET /:id` | Its state, and once its words are confirmed its `link`, the `wallets` behind it, its `stock`, its `channel` to the network and what it warns of |
+| `GET /:id` | Its state, and once its words are confirmed its `offer`, how it is `trading`, its `price`, what was traded `today`, its `link`, the `wallets` behind it, its `stock`, its `channel` to the network and what it warns of |
 | `PATCH /:id` | Another Electrum server: `{ electrum }`, taken when it answers and is on the exchange's chain |
 | `POST /:id/recovery-phrase`, `POST /:id/phrase-saved` | Shows its words, and confirms that they are written down |
-| `POST /:id/start`, `POST /:id/stop` | Starts and stops it |
+| `POST /:id/start`, `POST /:id/stop` | Turns it on and off |
 | `DELETE /:id` | Removes it: `{ name }`, its name as it is shown |
 | `POST /:id/wallets` | For how many wallets its bitcoin has to be enough, and how large the channel of each is: `{ wallets, sats }` |
 | `POST /:id/bitcoin-address` | Its address for bitcoin, the same one until that was paid |
 | `GET /:id/assets` | The assets in units that the wallets here hold, to choose from |
 | `POST /:id/unit-addresses`, `DELETE /:id/unit-addresses/:address` | Addresses for pieces: `{ assetId, units, pieces }`, with `units` as text. Takes one off the list |
+| `POST /:id/offer/numbers` | What a form comes to and what is wrong with it: `{ assetId, worth: { kind, amount }, earn, largest, most }`, all as they were typed, with `typed` for a price that comes with it |
+| `PUT /:id/offer` | Offers it: the same, and what was `shown`: `{ units, revision }`. `sure` for one that is more than a tenth away from the last |
+| `POST /:id/offer/raise` | Raises the most a day to what a warning showed: `{ mostSats, units, revision }`. `sure` where the price of now is more than a tenth above the lowest one of the day |
+| `POST /:id/offer/selling` | Stops selling and sells again: `{ selling }` |
+| `POST /:id/offer/typed`, `PUT /:id/offer/price` | How far a typed price is from the last one: `{ dollars }`. Uses it, or the exchanges' again with null: `{ dollars, revision, sure }` |
+| `POST /:id/trading/stop`, `POST /:id/trading/start` | Stops everything, and starts it again |
+| `GET /:id/wallet-channels/:channelId/closing`, `POST /:id/wallet-channels/:channelId/close` | What closing a wallet's channel comes to, `together` and by `force`, and closes it for that: `{ by, holdsSats, units, feeSats }`, by force only with `sure` |
 | `GET /:id/network-channel?sats=` | What each wallet would pay for a channel of this size and what it keeps, or why it cannot open one |
 | `POST /:id/network-channel` | Opens it, for no more than that: `{ walletId, sats, satsPerVbyte, feeSats }` |
 | `POST /:id/network-channel/even` | Evens it out: `{ sats, to }`, where `to` is `exchange` or `wallet` |

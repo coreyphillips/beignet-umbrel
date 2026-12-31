@@ -92,16 +92,16 @@ async function open(t, more = {}) {
 
 test('it says what it is short of and what can be pressed for each, and of a new one what to do first', async (t) => {
 	const page = await open(t, { warnings: [short('BITCOIN_MISSING', 'bitcoin', 'No coin.'), short('NO_UNITS', 'units', 'No units.'), short('NO_NETWORK_CHANNEL', 'channel', 'No way out.'), { code: 'X', message: 'Something else.' }] });
-	const steps = 'Three things to do, from the top: bitcoin, units, a channel to the network.';
+	const steps = 'Four things to do, from the top: bitcoin, units, an offer, a channel to the network.';
 	const tones = () => ['BITCOIN_MISSING', 'NO_UNITS', 'NO_NETWORK_CHANNEL', 'X'].map((code) => page.$(`[data-code="${code}"]`).className);
-	const first = () => ['Add bitcoin', 'Add units', 'Open one'].filter((label) => page.button(label).className.includes('primary'));
+	const first = () => ['Add bitcoin', 'Add units', 'Make an offer', 'Open one'].filter((label) => page.button(label).className.includes('primary'));
 	page.says(steps);
 	assert.deepEqual([tones(), first()], [['info-note', 'info-note', 'info-note', 'error-note'], ['Add bitcoin']], 'nothing is wrong yet');
 	page.app.state = { ...page.app.state, stock: stock({ comingSats: 5 }) };
 	await settle(3200);
 	page.silent(steps);
-	assert.deepEqual([tones(), first()], [Array(4).fill('error-note'), ['Add bitcoin', 'Add units', 'Open one']]);
-	for (const text of ['It cannot trade yet: a later version of this app will let you set a price.', 'No coin.', 'No units.', 'No way out.', 'Something else.', 'There is none yet.']) page.says(text);
+	assert.deepEqual([tones(), first()], [Array(4).fill('error-note'), ['Add bitcoin', 'Add units', 'Make an offer', 'Open one']]);
+	for (const text of ['There is none yet, so nothing is traded.', 'No coin.', 'No units.', 'No way out.', 'Something else.', 'There is none yet.']) page.says(text);
 	assert.equal(page.text().split('No coin.').length, 2, 'each stands there once');
 	for (const label of ['Add bitcoin', 'Add units', 'Open one']) assert.ok(page.button(label), label);
 	for (const label of ['Even it out', 'Close it']) assert.equal(!!page.button(label), false, label);
@@ -143,6 +143,32 @@ test('for how many wallets comes first, then the address, which is another one a
 	page.silent('bcrt1qfirst');
 	page.says('311,234 sats more wait for their block.');
 	assert.equal(page.asked('address').length, 2);
+});
+
+test('a comma between other than thousands is no whole number, in every field that takes one', async (t) => {
+	const page = await open(t, { stock: stock({ keep: KEEP }) });
+	page.app.held = [{ assetId: OTHER, name: 'Bit B', decimals: 2, units: '100000', wallets: ['Hub'] }];
+	await page.press('Add bitcoin');
+	for (const [id, wrong] of [['exchange-wallets', '1,0'], ['exchange-size', '2500,00']]) {
+		const { value } = page.field(id);
+		await page.write(id, wrong);
+		assert.equal(page.button('Save').disabled, true, wrong);
+		await page.write(id, value);
+		assert.equal(page.button('Save').disabled, false, value);
+	}
+	await page.press('Back');
+	await page.press('Add units');
+	await page.write('exchange-units', '300');
+	assert.equal(page.button('Show the addresses').disabled, false);
+	await page.write('exchange-pieces', '1,5');
+	assert.equal(page.button('Show the addresses').disabled, true, 'one and a half is not fifteen');
+	await page.press('Back');
+	await page.press('Open one');
+	const asked = page.asked('offers').length;
+	await page.write('exchange-channel-size', '9000,00');
+	assert.deepEqual([page.asked('offers').length, page.button('Open the channel').disabled], [asked, true]);
+	await page.write('exchange-channel-size', '900,000');
+	assert.equal(page.asked('offers').at(-1)[1], 900000);
 });
 
 test('where the exchange does not keep the coins, the page says so and still gives an address', async (t) => {

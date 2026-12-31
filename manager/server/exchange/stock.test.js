@@ -13,6 +13,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { HUB, SMALL, SPENDING, code, withExchange } = require('../fixtures/exchange-box');
+const { chain: chainOf, locked, numbered, ours, transaction } = require('../fixtures/stand-in-chain');
+const { until } = require('../fixtures/stand-in');
 const { splitIn } = require('../fixtures/stand-in-stock');
 
 const ID = 'ab'.repeat(32);
@@ -35,14 +37,14 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 	t.test('the owner says for how many wallets, and the module keeps that and says the numbers', async (t) => {
 		const { own, id, world, ask, look, cut, again } = await withExchange(t, { ids: [SPENDING] });
 		const bitcoin = async () => (await look()).stock.bitcoin;
-		assert.deepEqual(await bitcoin(), { freeSats: 0, comingSats: 0, keeps: true, keep: null });
+		assert.deepEqual(await bitcoin(), { freeSats: 0, comingSats: 0, closingSats: 0, underUnits: { count: 0, sats: 0 }, keeps: true, keep: null });
 		for (const wrong of [{ wallets: 0 }, { wallets: 11 }, { wallets: 1.5 }, { wallets: '2' }, { sats: 99999 }, { sats: 1000000001 }, { sats: '200000' }, { sats: null }])
 			assert.deepEqual(code(await ask('POST', '/wallets', { ...WISH, ...wrong })), [400, 'BAD_WALLETS'], JSON.stringify(wrong));
 		assert.equal(own.standIn.asked(id).includes('POST /x/assets/primary/coins'), false);
 
 		const { status, body } = await ask('POST', '/wallets', WISH);
 		assert.equal(status, 200, JSON.stringify(body));
-		assert.deepEqual(body.result.stock.bitcoin, { freeSats: 0, comingSats: 0, keeps: true, keep: { ...keep({ missingSats: NEEDS, enoughFor: 0, reason: 'COINS_SHORT' }), waits: null } });
+		assert.deepEqual(body.result.stock.bitcoin, { freeSats: 0, comingSats: 0, closingSats: 0, underUnits: { count: 0, sats: 0 }, keeps: true, keep: { ...keep({ missingSats: NEEDS, enoughFor: 0, reason: 'COINS_SHORT' }), waits: null } });
 		assert.equal(body.result.warnings.find(({ press }) => press === 'bitcoin').message, "Bitcoin for 0 of 2 wallets. Add 311,234 sats in one payment, at today's fees.");
 		assert.doesNotMatch(JSON.stringify(own.records()), /200000/, 'the app keeps no copy of it');
 
@@ -107,12 +109,14 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 
 		assert.deepEqual((await seen({ keep: keep({ split }) })).keep.split, split);
 		const starting = { satPerVbyte: null, needsSats: null, missingSats: null, enoughFor: null, reason: 'ASSETS_STARTING', lastDay: null };
-		assert.deepEqual(await seen({ keep: keep(starting) }), { freeSats: 0, comingSats: 0, keeps: true, keep: { ...keep(starting), waits: 'It is still starting.' }, said: [] });
+		assert.deepEqual(await seen({ keep: keep(starting) }), { freeSats: 0, comingSats: 0, closingSats: 0, underUnits: null, keeps: true, keep: { ...keep(starting), waits: 'It is still starting.' }, said: [] });
 
 		assert.deepEqual((await seen({ keep: keep({ missingSats: 5, enoughFor: null }) })).said, ["It takes more bitcoin. Add 5 sats in one payment, at today's fees."]);
 		assert.deepEqual((await seen({ keep: { ...keep({ missingSats: 5, enoughFor: 0 }), wallets: 1 } })).said, ["Bitcoin for 0 of 1 wallet. Add 5 sats in one payment, at today's fees."]);
 		assert.deepEqual((await seen({ keep: keep({ missingSats: null, enoughFor: null }) })).said, [], 'what is not known is not short');
-		assert.deepEqual(await seen({ free: null, unconfirmed: null }), { freeSats: null, comingSats: null, keeps: true, keep: null, said: [] });
+		assert.deepEqual(await seen({ free: null, unconfirmed: null }), { freeSats: null, comingSats: null, closingSats: 0, underUnits: null, keeps: true, keep: null, said: [] });
+
+		assert.deepEqual((await seen({ withUnits: { count: 2, sats: 190000 } })).underUnits, { count: 2, sats: 190000 });
 
 		const { keep: gone, ...older } = primary()[PRIMARY].coins;
 		says({ [PRIMARY]: { ...primary()[PRIMARY], coins: older, warnings: [{ code: 'SPARE_COINS_LOW', has: 0, needs: 4 }] }, 'POST /x/assets/primary/coins': { status: 404, error: { code: 'NOT_FOUND', message: 'No route' } } });
@@ -228,6 +232,52 @@ test('the stock of the asset exchange', { concurrency: 4 }, async (t) => {
 		assert.deepEqual(presses(await look()), [['NO_NETWORK_CHANNEL', 'channel']]);
 		says(primary({ assets: [asset([], { units: { ...asset([]).units, pieces: null, onChain: null, histories: null } })], coins: { keep: keep() } }));
 		assert.deepEqual([(await look()).stock.units[0].pieces, presses(await look())], [null, [['NO_NETWORK_CHANNEL', 'channel']]], 'unknown is not none');
+	});
+
+	t.test('bitcoin on its way back from a close is told until the wallet has it, and no longer', async (t) => {
+		const chain = chainOf();
+		const { own, id, look, says, cut, again } = await withExchange(t, { ids: [SPENDING], server: { blocks: chain } });
+		const back = async () => (await look()).stock.bitcoin.closingSats;
+		const funding = transaction([{ txid: chain.deposit(200000), vout: 0 }], [[locked('channel'), 100000]]);
+		chain.send(funding);
+		const commitment = numbered(transaction([{ txid: funding.getId(), vout: 0 }], [[locked('ours'), 60000], [locked('wallet'), 39000]]));
+		const claim = transaction([{ txid: commitment.getId(), vout: 0 }], [[ours('home'), 59000]]);
+		const row = (state, more) => ({ channelId: 'ca'.repeat(32), peerPubkey: '02' + '44'.repeat(32), state, capacitySats: 100000, localBalanceSats: 60000, remoteBalanceSats: 40000, htlcCount: 0,
+			fundingTxid: funding.getId(), fundingOutputIndex: 0, ...more });
+		// The engine goes on counting a channel that can switch after a close by force, for good.
+		const tell = (rows, ...has) => says({ 'GET /channels': rows, 'GET /transactions': has.map((tx) => ({ txid: tx.getId() })), 'GET /info': { pendingCloseBalanceSats: 60000 } });
+		const looks = async () => {
+			const asked = () => own.standIn.asked(id).filter((line) => line.startsWith('GET /transactions')).length;
+			const end = asked() + 2;
+			await until(async () => (await look()) && asked() >= end, 'the chain to be asked again');
+			return back();
+		};
+
+		for (const [state, sats] of [['NORMAL', 0], ['SHUTTING_DOWN', 60000], ['NEGOTIATING_CLOSING', 60000], ['CLOSED', 0], ['ERRORED', 0]]) {
+			tell([row(state)]);
+			assert.equal(await back(), sats, state);
+		}
+		// Of those with units the engine says how much has not been claimed yet, and nothing once it lies under them in the wallet.
+		const rows = [row('AWAITING_REESTABLISH', { preReestablishState: 'SHUTTING_DOWN' }), row('SHUTTING_DOWN', { auxiliary: true }), row('FORCE_CLOSED', { auxiliary: true })];
+		for (const [balance, sats] of [[{ onchain: 0 }, 60000], [{ onchain: 0, assetChannelClosingSats: 188305 }, 248305], ['silence', null]]) {
+			says({ 'GET /channels': rows, 'GET /balance': balance });
+			assert.equal(await back(), sats, JSON.stringify(balance));
+		}
+
+		tell([row('FORCE_CLOSED')]);
+		assert.equal(await looks(), 60000, 'before its transaction is seen');
+		chain.send(commitment);
+		assert.equal(await looks(), 60000);
+		chain.mine(144);
+		chain.send(claim);
+		assert.equal(await looks(), 60000, 'the wallet has not seen it');
+		tell([row('FORCE_CLOSED')], claim);
+		await until(async () => (await back()) === 0, 'the end of it');
+		await cut();
+		await again();
+		for (let i = 0; i < 5; i++) assert.equal(await back(), 0, 'an old one does not come back');
+		await until(() => own.standIn.asked(id).filter((line) => line.startsWith('GET /transactions')).length, 'the chain');
+		assert.equal(await back(), 0);
 	});
 
 	t.test('before the words are confirmed, and while it is not ready, there is no address and no wish', async (t) => {
