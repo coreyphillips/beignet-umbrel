@@ -63,7 +63,7 @@ test('from the form to a trade, and from both stops back again', async (t) => {
 		const { result } = (await ask('POST', '/offer/numbers', FORM)).body;
 		return !result.problem && result;
 	}, 'the numbers of the form');
-	assert.deepEqual([typed.numbers.units, typed.numbers.wrongSats, typed.numbers.hardSats, typed.price.dollars], ['19800', 40000, 440000, '100000']);
+	assert.deepEqual([typed.numbers.units, typed.risks.wrongSats, typed.risks.hardSats, typed.price.dollars], ['19800', 40000, 440000, '100000']);
 	assert.equal((await press()).status, 200);
 	await reach('trades');
 	const [{ offer }] = (await daemon('GET', '/x/assets/primary')).assets;
@@ -137,8 +137,9 @@ test('whatever is pressed, the power can go at every write and at every question
 				const [{ stopped, assets }, { trading }] = [await daemon('GET', '/x/assets/primary'), await look()];
 				const held = assets.filter((one) => one.offer).map((one) => one.offer);
 				if (!isDeepStrictEqual(held, offer ? [termsOf(offer)] : []) || (stoppedAt && stopped === null)) return false;
-				const says = stopped !== null ? 'stopped' : !offer ? 'none' : offer.selling ? 'trades' : 'buys';
-				return trading.state === says && says;
+				// Wallets that take all they can get use up either side now and then.
+				const says = stopped !== null ? ['stopped'] : !offer ? ['none'] : offer.selling ? ['trades', 'sells', 'buys', 'used-up'] : ['buys', 'used-up'];
+				return says.includes(trading.state) && trading.state;
 			}, 'both sides to agree').catch(async (err) => { throw new Error(`${err.message}: ${JSON.stringify([record(), await look(), await daemon('GET', '/x/assets/primary')])}`); });
 			await settled();
 			if (name === 'start again') await back(app);

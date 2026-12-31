@@ -53,7 +53,7 @@ test('what the module warns of is said in words, once each', () => {
 
 test('where the module makes its coins itself, what it warns of them is told only when the rest does not say it, and more bitcoin is not what ends it', () => {
 	const [coin, spare] = [{ code: 'NO_FREE_COIN', needs: 9046 }, { code: 'SPARE_COINS_LOW', has: 0, needs: 4 }];
-	const said = (keep) => warningsOf({ warnings: [coin, spare, { code: 'SOMETHING_NEW' }], coins: { keep } }).filter(({ code }) => code !== 'SOMETHING_NEW').map(({ code, press }) => [code, press]);
+	const said = (keep, about) => warningsOf({ warnings: [coin, spare, { code: 'SOMETHING_NEW' }], coins: { keep } }, about).filter(({ code }) => code !== 'SOMETHING_NEW').map(({ code, press }) => [code, press]);
 	const both = (press) => [[coin.code, press], [spare.code, press]];
 	const fine = { wallets: 2, missingSats: 0, enoughFor: 2, split: null, reason: null };
 	assert.deepEqual(said(undefined), both('bitcoin'), 'an older one makes none, and each payment into it is one more');
@@ -62,6 +62,11 @@ test('where the module makes its coins itself, what it warns of them is told onl
 	for (const missingSats of [0, 5, null]) assert.deepEqual(said({ ...fine, missingSats, split: {} }), [[spare.code, undefined]], 'a switch can use the coins of a split before their block, and the claim of a payment cannot');
 	assert.deepEqual(said(fine), both(undefined), 'payments hold them');
 	assert.deepEqual(said({ ...fine, missingSats: null, enoughFor: null }), both(undefined));
+	// Once something is offered, a wallet waits for them.
+	const offers = { offer: { counts: true } };
+	for (const none of [{ missingSats: 5 }, { reason: 'COINS_UNCONFIRMED' }, {}]) assert.deepEqual(said({ ...fine, enoughFor: 0, ...none }, offers), both(undefined));
+	assert.deepEqual(said(null, offers), both('bitcoin'));
+	assert.deepEqual(said({ ...fine, enoughFor: 0, split: {} }, offers), [[spare.code, undefined]]);
 	assert.equal(waitOf(fine), null);
 	assert.equal(waitOf({ reason: 'COINS_SHORT' }), null, 'what is missing says that');
 	assert.match(waitOf({ reason: 'SPLIT_FEES_HIGH' }), /^Fees are high now\./);
@@ -72,10 +77,10 @@ test('where the module makes its coins itself, what it warns of them is told onl
 test('each warning of an offer says since when and why, and what ends it', () => {
 	const ID = 'ab'.repeat(32);
 	const NOON = Date.UTC(2026, 11, 30, 12);
-	const assets = [{ assetId: ID, unit: { ticker: 'USDX', name: 'A dollar', decimals: 2 } }];
+	const assets = [{ assetId: ID, unit: { ticker: 'USDX', name: 'A dollar', decimals: 2 }, offer: { dailyUnits: { out: '39600', in: '39600' } }, wallets: null }];
 	const about = { trading: { state: 'trades' }, offer: { assetId: ID, name: 'USDX', decimals: 2, largestSats: 200000, mostSats: 400000, missing: null }, price: { market: 'usd', why: null, sources: [], fault: null },
-		today: { endsAt: NOON, out: { used: '0' }, in: { used: '0' } }, stock: null, channel: null, raise: (side, needs) => ({ for: side, needs }) };
-	const said = (warning, more = {}) => warningsOf({ assets, coins: { keep: null }, warnings: [].concat(warning).map((one) => ({ assetId: ID, direction: null, since: null, has: null, needs: null, ...one })) }, { ...about, ...more }).map(({ message, press, raise }) => [message, press, ...(raise ? [raise] : [])]);
+		today: { endsAt: NOON, largest: '19800', out: { used: '0', left: '39600' }, in: { used: '0', left: '39600' } }, stock: null, channel: null, raise: (side, needs) => ({ for: side, needs: String(needs) }) };
+	const said = (warning, { wallets = null, ...more } = {}) => warningsOf({ assets: assets.map((asset) => ({ ...asset, wallets })), coins: { keep: null }, warnings: [].concat(warning).map((one) => ({ assetId: ID, direction: null, since: null, has: null, needs: null, ...one })) }, { ...about, ...more }).map(({ message, press, raise }) => [message, press, ...(raise ? [raise] : [])]);
 	const one = (...rest) => { const [first, ...others] = said(...rest); assert.deepEqual(others, []); return first; };
 	const until = `{{${NOON}}}`;
 
@@ -83,10 +88,34 @@ test('each warning of an offer says since when and why, and what ends it', () =>
 	assert.deepEqual(one([], { trading: { state: 'old' } }), ['Nothing is traded until you have looked at the offer again: this version of the app finds the price in another way than the one before. Wallets that hold "USDX" can neither pay, be paid nor change back until then.', 'offer']);
 	assert.deepEqual(one({ code: 'OFFER_MISSING', direction: 'in' }, { trading: { state: 'untaken', why: 'The exchange does not answer.' } }), ['The exchange has not taken the offer, so nothing is traded. The reason: The exchange does not answer. The app tries again.', 'offer'], 'one reason, once');
 	assert.deepEqual(one({ code: 'LIMIT_LOW', direction: 'in', has: '29700', needs: '39700' }), ['The price has moved: a wallet with 397.00 "USDX" in its channel cannot change back while the most a day is 400,000 sats.', 'raise', { for: 'in', needs: '39700' }]);
-	assert.deepEqual(one({ code: 'LIMIT_LOW', direction: 'out', has: '1', needs: '2' }), ['A wallet behind it has a channel that is too large to change to "USDX": the largest wallet is 200,000 sats.', 'offer']);
+	const tooLarge = ['A wallet behind it has a channel that is too large to change to "USDX": the largest wallet is 200,000 sats.', 'offer'];
+	assert.deepEqual(one({ code: 'LIMIT_LOW', direction: 'out', has: '21780', needs: '99000' }), tooLarge);
 	assert.deepEqual(one({ code: 'CAP_NEAR', direction: 'in', has: '29699', needs: '29700' }), [`Today's limit is nearly used up: a full wallet cannot change back before ${until}.`, 'raise', { for: 'in', needs: '29700' }]);
 	assert.deepEqual(one({ code: 'CAP_NEAR', direction: 'in', has: '7000', needs: '0' }), [`Near today's limit. At the limit no wallet can pay or change back until ${until}.`, 'raise', { for: 'in', needs: '0' }]);
 	assert.deepEqual(one({ code: 'CAP_NEAR', direction: 'out', has: '7000', needs: '0' }), [`Near today's limit for selling. At the limit no wallet can change to "USDX" or be paid in it until ${until}.`, 'raise', { for: 'out', needs: '0' }]);
+	// With nothing left the module says either of the two.
+	const spent = { today: { ...about.today, out: { used: '39600', left: '0' }, in: { used: '39600', left: '0' } } };
+	for (const [code, has, needs, ...more] of [['CAP_NEAR', '0', '19800'], ['LIMIT_LOW', '21780', '99000', tooLarge]])
+		assert.deepEqual(said({ code, direction: 'out', has, needs }, spent), [[`Today's limit for selling is used up: no wallet can change to "USDX" or be paid in it until ${until}.`, 'raise', { for: 'out', needs: '19800' }], ...more], code);
+	for (const [code, has, needs] of [['CAP_NEAR', '0', '29700'], ['LIMIT_LOW', '39600', '90000']])
+		assert.deepEqual(one({ code, direction: 'in', has, needs }, spent), [`Today's limit is used up: no wallet can pay or change back until ${until}.`, 'raise', { for: 'in', needs }], code);
+
+	// Of a day that ends for the others the module says nothing beside a channel that is too large.
+	const sold = (largest, units) => said({ code: 'LIMIT_LOW', direction: 'out', has: '21780', needs: '99000' }, { today: { ...about.today, largest, out: { used: '1', left: units } } });
+	const nearly = (needs) => [`Near today's limit for selling. At the limit no wallet can change to "USDX" or be paid in it until ${until}.`, 'raise', { for: 'out', needs }];
+	assert.deepEqual([sold('19800', '19799'), sold('5000', '7920')], [[nearly('19800'), tooLarge], [nearly('5000'), tooLarge]]);
+	assert.deepEqual([sold('19800', '19800'), sold('5000', '7921'), sold('19800', null)], [[tooLarge], [tooLarge], [tooLarge]]);
+	// The module reckons with a bitcoin channel that is wider than the largest wallet, and the owner is told of those that hold the asset.
+	const behind = (...units) => ({ wallets: units.map((all) => ({ units: all })) });
+	const wide = { code: 'LIMIT_LOW', direction: 'in', has: '39600', needs: '109890' };
+	const left = (units) => ({ today: { ...about.today, in: { used: '1', left: units } } });
+	assert.deepEqual([said(wide, behind()), said(wide, behind('9900', '29700')), said({ ...wide, code: 'CAP_NEAR', has: '29700', needs: '30000' }, { ...behind('29700'), ...left('29700') })], [[], [], []]);
+	assert.deepEqual(one(wide, behind('29700', '39700')), ['The price has moved: a wallet with 397.00 "USDX" in its channel cannot change back while the most a day is 400,000 sats.', 'raise', { for: 'in', needs: '39700' }]);
+	assert.deepEqual(one(wide, { ...behind('29700'), ...left('29699') }), [`Today's limit is nearly used up: a full wallet cannot change back before ${until}.`, 'raise', { for: 'in', needs: '29700' }]);
+	assert.deepEqual(one(wide, { ...behind(), ...left('7920') }), [`Near today's limit. At the limit no wallet can pay or change back until ${until}.`, 'raise', { for: 'in', needs: '0' }]);
+	assert.deepEqual(one(wide, { ...behind('29700'), ...spent }), [`Today's limit is used up: no wallet can pay or change back until ${until}.`, 'raise', { for: 'in', needs: '29700' }]);
+	assert.deepEqual(said({ code: 'CAP_NEAR', direction: 'in', has: '9000', needs: '0' }, { ...behind('29700'), ...left('9000') }), [], 'nor of one that is changing back already');
+	assert.deepEqual(said(wide, { ...behind('29700'), ...left(null) }), [], 'and what is left cannot be read');
 	assert.deepEqual(one({ code: 'BITCOIN_SHORT', has: 20000, needs: 100000 }), ['If every wallet changed back now, it would be 80,000 sats short.', 'bitcoin']);
 	assert.deepEqual(one({ code: 'ROUTING_TERMS_LOW' }), ['It asks less for routing than its module allows, so it trades nothing.', undefined]);
 	assert.deepEqual(one({ code: 'HISTORY_LONG' }), ['What it has of "USDX" went through too many hands for a switch. Add a new piece.', 'units']);
@@ -118,11 +147,11 @@ test('each warning of an offer says since when and why, and what ends it', () =>
 });
 
 test('the worst comes first, and what keeps a wallet from coming back stands above everything else on the page', () => {
-	const assets = [{ assetId: 'aa', unit: { ticker: 'X', decimals: 0 } }];
+	const assets = [{ assetId: 'aa', unit: { ticker: 'X', decimals: 0 }, offer: { dailyUnits: { out: '10', in: '10' } }, wallets: null }];
 	const direction = (code, side, more) => ({ code, direction: side, assetId: 'aa', since: 1, has: '1', needs: '2', ...more });
 	const warnings = [{ code: 'HISTORY_LONG', assetId: 'aa' }, direction('LIMIT_LOW', 'out'), direction('CAP_NEAR', 'out'), { code: 'SPARE_COINS_LOW', has: 0, needs: 4 }, { code: 'ROUTING_TERMS_LOW' }, { code: 'NO_FREE_COIN', needs: 1 }, { code: 'SOMETHING_NEW' },
 		{ code: 'BITCOIN_SHORT', has: 0, needs: 1 }, direction('CAP_NEAR', 'in', { has: '2', needs: '1' }), direction('CAP_NEAR', 'in'), direction('LIMIT_LOW', 'in'), { code: 'RECORDS_UNREADABLE' }, direction('PRICE_MISSING', null)];
-	const about = { trading: { state: 'waits' }, offer: { assetId: 'aa', name: 'X', decimals: 0, largestSats: 1, mostSats: 1, missing: '5' }, price: { market: 'usd', why: 'ended', sources: [] }, today: { endsAt: 1, out: { used: null }, in: { used: null } },
+	const about = { trading: { state: 'waits' }, offer: { assetId: 'aa', name: 'X', decimals: 0, largestSats: 1, mostSats: 1, missing: '5' }, price: { market: 'usd', why: 'ended', sources: [] }, today: { endsAt: 1, out: { used: null, left: null }, in: { used: null, left: null } },
 		stock: { bitcoin: { keep: { wallets: 1, sats: 1, missingSats: 1, enoughFor: 0 } }, units: [{ assetId: 'aa', name: 'X', asked: true, pieces: ['1'] }] }, channel: { state: 'none' } };
 	const found = warningsOf({ assets, warnings, coins: { keep: { enoughFor: 1 } } }, about);
 	assert.deepEqual(found.map(({ code, side, first }) => [side ? `${code} ${side}` : code, first]), [

@@ -35,7 +35,9 @@ function bench({ clock = handClock(), price = '100000', state = {}, record = {} 
 		price,
 		/** What the daemon does with a route, by `METHOD /route`: 'silent', or a function in place of the module's own. */
 		daemon: {},
-		coins: COINS, terms: TERMS, peers: [], channels: [], info: { ready: true, role: 'primary' }
+		coins: COINS, terms: TERMS, peers: [], channels: [], info: { ready: true, role: 'primary' },
+		/** What the module warns of beside its offers. */
+		warnings: []
 	};
 	const state_ = Object.assign(empty(), { stock: { [ASSET]: { unit: UNIT, pieces: ['50000', '50001'], wallets: [] } } }, state);
 	const log = [];
@@ -57,7 +59,7 @@ function bench({ clock = handClock(), price = '100000', state = {}, record = {} 
 		module = trader({ state: state_, now: clock.now, price: priceFrom(file, clock) });
 		Object.assign(exchange._live(ID), { proc: {}, answers: true, ready: true, reason: null, info: world.info });
 	};
-	const rest = () => ({ coins: world.coins, terms: world.terms });
+	const rest = () => ({ coins: world.coins, terms: world.terms, warnings: world.warnings });
 	async function call(rec, method, route, timeoutMs, body) {
 		const key = `${method} ${route.split('?')[0]}`;
 		const own = { 'GET /peers': () => world.peers, 'GET /channels': () => world.channels, 'GET /info': () => ({}), 'GET /balance': () => ({ onchain: 0 }), ...module.routes(rest) }[key];

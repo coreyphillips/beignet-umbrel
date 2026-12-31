@@ -14,7 +14,7 @@ const amounts = require('./amounts');
 const { rateOf } = require('../price/rate');
 const { dice } = require('../price/stand-ins');
 
-const { NOTHING, bidOf, capOf, dayAfter, dayAnew, leastDaySats, leastEarnPpm, numbersOf, raiseTo, readDollars, readPercent, readSats, readWorth, satsFor, termsOf, tradedSats, unitsFor } = amounts;
+const { NOTHING, bidOf, capOf, dayAfter, dayAnew, leastDaySats, leastEarnPpm, numbersOf, raiseTo, readDollars, readPercent, readSats, readWorth, risksOf, satsFor, termsOf, tradedSats, unitsFor } = amounts;
 const ID = 'ab'.repeat(32);
 const MOST_UNITS = 2n ** 64n - 1n;
 const MINUTE = 60_000;
@@ -117,19 +117,31 @@ test('of any typed numbers no limit comes to more than was typed, and the module
 
 test('what a form comes to, for each of the numbers that were worked out before', () => {
 	const rows = [
-		[330000, 1, 1, 30000, 9, 33000, 363000],
-		[400000, 2, 1, 100000, 25, 40000, 440000],
-		[600000, 3, 2, 300000, 50, 60000, 660000],
-		[1000000, 5, 3, 700000, 70, 100000, 1100000]
+		[330000, 1, 1, 30000, 9],
+		[400000, 2, 1, 100000, 25],
+		[600000, 3, 2, 300000, 50],
+		[1000000, 5, 3, 700000, 70]
 	];
-	for (const [mostSats, there, back, spareSats, fallPercent, wrongSats, hardSats] of rows) {
+	for (const [mostSats, there, back, spareSats, fallPercent] of rows) {
 		const { units, earnSats, unitSats, dayUnits, ...rest } = numbersOf({ rate: '10000000', decimals: 2, earnPpm: 10000, largestSats: 200000, mostSats });
 		assert.deepEqual([units, earnSats, unitSats, dayUnits], ['19800', 2000, '1000', String(mostSats * 0.099)]);
-		assert.deepEqual(rest, { there, back, spareSats, fallPercent, wrongSats, hardSats });
+		assert.deepEqual(rest, { there, back, spareSats, fallPercent });
 	}
 	const { unitSats } = numbersOf({ rate: rateOf({ worth: { dollars: '0.0001' }, decimals: 0, price: { mid: 100000n * 10n ** 10n, market: 'usd' } }), decimals: 0, earnPpm: 10000, largestSats: 200000, mostSats: 400000 });
 	assert.equal(unitSats, '0.1', 'also of a unit that is worth less than a sat');
 	assert.equal(numbersOf({ rate: '10000000', decimals: 2, earnPpm: 10000, largestSats: 200001, mostSats: 400000 }).spareSats, 99998, 'no half sats');
+});
+
+test('what a wrong number costs in a day is what is said of it, also where payments in parts eat up all that is earned', () => {
+	assert.deepEqual(risksOf(400000), { wrongSats: 40000, hardSats: 440000, worthSats: 44445, twiceSats: 400000, tenfoldSats: 3600000 });
+	assert.deepEqual([risksOf(330001).wrongSats, risksOf(330001).worthSats], [33001, 36667], 'and never less');
+	const { worthSats, twiceSats, tenfoldSats } = risksOf(400000);
+	const at = (sats) => bidOf(rateOf({ worth: { sats: String(sats) }, decimals: 2, price: null }), 0);
+	// A unit is worth 1,000 sats, and this was typed. A price of bitcoin that is so many times too high sells as many units.
+	for (const [typed, most] of [[900, worthSats], [500, twiceSats], [100, tenfoldSats]]) {
+		const gone = satsFor(unitsFor(400000, at(typed)), at(1000)) - 400000;
+		assert.ok(gone <= most && gone > most * 0.999, `${typed}: ${gone}, and ${most} is said`);
+	}
 });
 
 test('the least that can be earned and the least a day are those that keep a wallet from being locked in', () => {
@@ -172,8 +184,7 @@ test('the cap falls with the lowest price of a day and rises with none', () => {
 	assert.equal(cap(after(day, '2026-12-31', 1000)), 1, 'a new day goes by its own prices');
 	assert.equal(cap(after(day, '2026-12-31', 1000, [900, 950])), 0.9, 'and by those that quotes can still be out on');
 	assert.equal(cap(after(day, '2026-12-31', 9000)), 1.1, 'at most a tenth over where the day before began');
-	assert.equal(cap(after(day, '2027-01-02', 9000)).toFixed(2), '1.33', 'for each day that has passed');
-	assert.ok(cap(after(day, '2099-01-01', 9000)) === 9);
+	for (const later of ['2027-01-02', '2027-01-29', '2099-01-01']) assert.equal(cap(after(day, later, 9000)), 1.1, `also after a stop, ${later}: nobody has looked meanwhile`);
 	assert.equal(cap(after(after(day, '2026-12-31', 9000), '2027-01-01', 9000)).toFixed(2), '1.21', 'and no lie grows faster');
 	assert.equal(cap(after(after(day, '2026-12-31', 1000, [100]), '2027-01-01', 1000)), 1, 'a day begins where its first price was, not where its lowest is');
 });
@@ -278,4 +289,47 @@ test('from a press on, a day goes by the price that was shown with it, and what 
 	assert.deepEqual([tradedSats(up, 'out', '10000000'), tradedSats(up, 'out', '15000000'), tradedSats(up, 'out', '25000000'), tradedSats(up, 'out', '5000000')], [10000, 15000, 16000, 5000]);
 	const next = dayAnew(first, { day: '2026-12-31', bid: bid(2000), used: { out: '3000000', in: '0' }, quoted: { out: '0', in: '0' } });
 	assert.deepEqual(next.before.out, { units: '3000000', sats: 3000, openUnits: '0', openSats: 0 }, 'on a day that has no price of its own yet, by the last one');
+});
+
+test('of quotes from between presses the dearest can be the one that is taken, and that is how it counts', () => {
+	const press = (kept, bid, used, quoted) => dayAnew(kept, { day: '2026-12-30', bid, used: { out: String(used), in: '0' }, quoted: { out: String(quoted), in: '0' } });
+	const unitsPerSat = (units) => BigInt(units) * 10n ** 26n;
+	// One of 100,000 sats at 1,000 units for a sat, then one of 90,000 at 1,040. At the last press both are out, or the first one is taken.
+	const [dear, cheap] = [100000 * 1000, 90000 * 1040];
+	const out = press(press(press(null, unitsPerSat(1000), 0, 0), unitsPerSat(1040), 0, dear), unitsPerSat(1080), 0, dear + cheap);
+	const taken = press(out, unitsPerSat(1080), dear, cheap);
+	assert.deepEqual([tradedSats(out, 'out', dear), taken.before.out.sats], [100000, 100000]);
+	for (const day of [out, taken]) {
+		const both = tradedSats(day, 'out', dear + cheap);
+		assert.ok(both >= 190000 && both < 195000, `${both}`);
+	}
+	// A single unit that is worth 1,010.1 sats comes to no less after the price has fallen to half of that.
+	const coarse = 10n ** 27n / 10101n;
+	assert.equal(tradedSats(press(press(null, coarse, 0, 0), 2n * coarse, 1, 1), 'out', 2), 2021);
+
+	// Six presses at any prices, with quotes from before each that are taken, lapse or stay out, and in the end all that is left.
+	const { between, chance } = dice(11);
+	const sum = (quotes) => quotes.reduce((all, { units }) => all + units, 0n);
+	let most = 0;
+	for (let round = 0; round < 3000; round++) {
+		let [day, quotes, units, sats] = [null, [], 0n, 0];
+		const lapse = (which) => { quotes = quotes.filter((one) => !which(one)); };
+		const take = (which) => {
+			const those = quotes.filter(which);
+			units += sum(those);
+			sats += those.reduce((all, one) => all + Number((one.units * 10n ** 29n) / one.bid) / 1000, 0);
+			quotes = quotes.filter((one) => !those.includes(one));
+		};
+		for (let left = 5; left >= 0; left--) {
+			const bid = unitsPerSat(Math.floor(between(500, 2000)));
+			day = press(day, bid, units, sum(quotes));
+			if (!left) lapse(() => chance(0.5));
+			const free = () => capOf({ mostSats: 400000, day }, 'out') - units - sum(quotes);
+			for (const part of left ? [between(0, 1), between(0, 1)] : [1]) if (free() > 0n) quotes.push({ units: (free() * BigInt(Math.ceil(part * 1000))) / 1000n, bid });
+			take(() => !left || chance(0.35));
+			lapse(() => chance(0.35));
+		}
+		most = Math.max(most, sats);
+	}
+	assert.ok(most <= 400000.01 && most > 399999, `${most} sats, and 400,000 were typed`);
 });

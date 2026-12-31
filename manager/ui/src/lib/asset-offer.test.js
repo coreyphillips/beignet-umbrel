@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closeLines, compareLine, isAtEdge, meansLines, moment, mostHint, numbersLines, offerLines, pressLabel, priceLine, raiseLine, readWhole, riskLine, said, todayLines, tradingLine, walletLine, when, worthOf } from './asset-offer.js';
+import { closeLines, compareLine, isAtEdge, meansLines, moment, mostHint, numbersLines, offerLines, pressLabel, priceLine, raiseLine, readWhole, riskLine, said, todayLines, tradingLine, walletLine, when, worthHint, worthOf } from './asset-offer.js';
 
 const DAY = 86400000;
 /** A time of day in the clock of whoever runs this. */
@@ -15,8 +15,10 @@ const NOON = at(12);
 const plain = (text) => text.replace(/\s/g, ' ');
 const ID = 'ab'.repeat(32);
 const USDX = { assetId: ID, name: 'USDX', decimals: 2 };
-const OFFER = { ...USDX, worth: { dollars: '1' }, earn: '1', largestSats: 200000, mostSats: 400000, selling: true, revision: 1, counts: true, missing: null, wrongSats: 40000, hardSats: 440000 };
-const NUMBERS = { units: '19800', dayUnits: '39600', earnSats: 2000, unitSats: '1000', there: 2, back: 1, spareSats: 100000, fallPercent: 25, wrongSats: 40000, hardSats: 440000, name: 'USDX', decimals: 2 };
+const OFFER = { ...USDX, worth: { dollars: '1' }, earn: '1', largestSats: 200000, mostSats: 400000, selling: true, revision: 1, counts: true, missing: null };
+const NUMBERS = { units: '19800', dayUnits: '39600', earnSats: 2000, unitSats: '1000', there: 2, back: 1, spareSats: 100000, fallPercent: 25, name: 'USDX', decimals: 2 };
+/** What a wrong number costs in a day, with a most of 400,000 sats. */
+const RISKS = { wrongSats: 40000, hardSats: 440000, worthSats: 44445, twiceSats: 400000, tenfoldSats: 3600000 };
 
 test('a whole number has digits, or commas in groups of three, and nothing else is guessed at', () => {
 	for (const [text, number] of Object.entries({ 200000: 200000, '200,000': 200000, ' 1,000,000 ': 1000000, 0: 0, 7: 7 })) assert.equal(readWhole(text), number, text);
@@ -39,6 +41,12 @@ test('what it does now is what its module says, and never more', () => {
 	const line = (trading, more) => tradingLine({ ready: true, reason: null, offer: OFFER, trading, ...more }, NOON);
 	assert.equal(line({ state: 'trades' }), 'It trades: wallets can change bitcoin to USDX and back, and pay.');
 	assert.equal(line({ state: 'buys' }), 'It buys USDX back and sells none.');
+	assert.equal(plain(line({ state: 'buys', until: at(19) })), 'It buys USDX back, and sells none until 7:00 PM.');
+	assert.equal(plain(line({ state: 'sells', until: at(1, 0, 1) })), 'It sells USDX, and buys none back until tomorrow at 1:00 AM.');
+	assert.equal(plain(line({ state: 'used-up', until: at(19) })), 'Nothing is traded until 7:00 PM.');
+	assert.equal(line({ state: 'no-coin' }), 'No wallet can change bitcoin to USDX or back now.');
+	assert.equal(line({ state: 'no-units' }), 'It buys USDX back, and has none now for a wallet to change to.');
+	assert.equal(plain(line({ state: 'no-units', until: at(19) })), 'It buys no USDX back until 7:00 PM, and has none now for a wallet to change to.');
 	assert.equal(line({ state: 'waits' }), 'Nothing is traded now.');
 	assert.equal(line({ state: 'none' }, { offer: null }), 'Nothing is offered yet, so no wallet can change bitcoin into an asset.');
 	assert.equal(line({ state: 'unknown' }), 'Whether it trades cannot be read now.');
@@ -57,25 +65,37 @@ test('what it does now is what its module says, and never more', () => {
 	assert.equal(off('STARTING', stopping), 'Nothing is traded while it does not run. When it runs again, it stays stopped.');
 	assert.equal(off('NOT_ANSWERING', { state: 'unknown' }), 'It does not answer, so whether it trades is not known.');
 	assert.equal(off('NOT_ANSWERING', { ...stopping, since: NOON, until: NOON + 12 * 60000 }), 'Not stopped yet: the exchange has not confirmed it. It gets no new price, so nothing is traded after 12:12 PM at the latest. The app keeps trying.');
+	// A stop that the disk has not taken would be gone with the app.
+	const forgets = (what) => `That you ${what} is not saved yet, since the disk does not take it. If the app starts again before that, it is forgotten.`;
+	assert.equal(line({ state: 'buys', unwritten: 'sales' }), `It buys USDX back and sells none. ${forgets('stopped selling')}`);
+	assert.equal(plain(line({ ...stopping, unwritten: 'all' })), `Not stopped yet: the exchange has not confirmed it. It gets no new price, so nothing is traded after 11:12 AM at the latest. The app keeps trying. ${forgets('stopped everything')}`);
+	assert.equal(off('STARTING', { ...stopping, unwritten: 'all' }), `Nothing is traded while it does not run. When it runs again, it stays stopped. ${forgets('stopped everything')}`);
 	assert.equal(tradingLine({ ready: false, reason: { code: 'STARTING' }, offer: null, trading: { state: 'none' } }), null);
 	assert.equal(tradingLine({ ready: true, trading: null }), null);
 });
 
 test('what numbers come to stands there before the press', () => {
 	const price = { dollars: '100000', typed: false, from: ['Kraken'], ageMs: 5000 };
-	assert.deepEqual(numbersLines({ numbers: NUMBERS, price }, { largest: '200,000' }), ['At 100,000 dollars for one bitcoin a wallet of 200,000 sats gets 198.00 USDX, and you earn about 2,000 sats. One USDX is worth 1,000 sats.']);
-	assert.deepEqual(numbersLines({ numbers: { ...NUMBERS, unitSats: '0.012' }, price: null }, { largest: '200000' }), ['A wallet of 200,000 sats gets 198.00 USDX, and you earn about 2,000 sats. One USDX is worth 0.012 sats.']);
-	assert.equal(riskLine({ wrongSats: 40000, hardSats: 440000 }), "If bitcoin's price is wrong by 10% for a day, that costs you up to 40,000 sats. However wrong it gets, the first day costs at most 440,000 sats on each side.");
-	assert.equal(riskLine({ wrongSats: 40000, hardSats: 440000 }, { kind: 'sats', amount: '100' }), 'If what one unit is worth is wrong by 10%, that costs you up to 40,000 sats a day. However wrong it is, a day costs at most 440,000 sats on each side.');
+	assert.deepEqual(numbersLines({ numbers: NUMBERS, price }, { largest: '200,000' }), ['At 100,000 dollars for one bitcoin a wallet of 200,000 sats gets up to 198.00 USDX, and you earn about 2,000 sats. One USDX is worth 1,000 sats.']);
+	assert.deepEqual(numbersLines({ numbers: { ...NUMBERS, unitSats: '0.012' }, price: null }, { largest: '200000' }), ['A wallet of 200,000 sats gets up to 198.00 USDX, and you earn about 2,000 sats. One USDX is worth 0.012 sats.']);
+	assert.equal(riskLine(RISKS), "If bitcoin's price is wrong by 10% for a day, that costs you up to 40,000 sats. However wrong it gets, the first day costs at most 440,000 sats on each side.");
+	// Neither of these is held against anything, so no sum is the most that it can cost.
+	assert.equal(riskLine(RISKS, 'typed'), 'If a price that you type is wrong by 10%, that costs you up to 40,000 sats a day. Twice the real price costs up to 400,000 sats, and ten times up to 3,600,000 sats.');
+	assert.equal(riskLine(RISKS, 'sats'), 'If what one unit is worth is wrong by 10%, that costs you up to 44,445 sats a day.');
+	assert.equal(worthHint(RISKS), 'Nothing checks this number. Half of the real worth would cost you up to 400,000 sats a day, and a tenth of it up to 3,600,000 sats.');
+	assert.equal(worthHint(null), 'Nothing checks this number.');
 	assert.equal(plain(mostHint(at(19))), 'For what it sells and for what it buys, each. The count begins anew every day at 7:00 PM.');
 	assert.equal(mostHint(), mostHint(new Date().setUTCHours(24, 0, 0, 0)));
 	const means = meansLines(NUMBERS, { largest: '200000', worth: { kind: 'dollars' } }, at(19), NOON).map(plain);
 	assert.deepEqual(means, [
-		"In a day 2 such wallets can change to USDX, and 1 can change back. What wallets pay counts too: after 100,000 sats' worth a full wallet has to wait until 7:00 PM.",
+		"At this price 2 such wallets a day can change to USDX, and 1 can change back. What wallets pay counts too: after 100,000 sats' worth a full wallet has to wait until 7:00 PM.",
 		'Two wallets of 200,000 sats cannot change at the same time. The second one waits until the price of the first is over: two minutes as a rule, ten at most.',
 		'If bitcoin falls by more than 25%, a full wallet cannot change back until you raise the most a day. This page tells you when.'
 	]);
-	assert.equal(meansLines({ ...NUMBERS, spareSats: 0 }, { largest: '200000', worth: { kind: 'sats' } }, at(19), NOON).length, 2, 'an asset that is worth sats does not fall');
+	assert.match(meansLines({ ...NUMBERS, there: 1 }, { largest: '200000', worth: { kind: 'usdt' } }, at(19), NOON)[0], /^At this price 1 such wallet a day can change to USDX, and 1 can change back\./);
+	const worthSats = meansLines({ ...NUMBERS, spareSats: 0 }, { largest: '200000', worth: { kind: 'sats' } }, at(19), NOON);
+	assert.equal(worthSats.length, 2, 'an asset that is worth sats does not fall');
+	assert.match(worthSats[0], /^In a day 2 such wallets can change to USDX, and 1 can change back\./, 'and has no price');
 	assert.match(plain(meansLines({ ...NUMBERS, spareSats: 0 }, { largest: '1', worth: { kind: 'dollars' } }, at(19), NOON)[0]), /What wallets pay counts too, so a full wallet can have to wait until 7:00 PM\.$/);
 	for (const [edge, more] of [[true, {}], [false, { back: 2 }], [true, { back: 2, fallPercent: 9 }], [false, { back: 2, fallPercent: 10 }]]) assert.equal(isAtEdge({ ...NUMBERS, ...more }), edge, JSON.stringify(more));
 	assert.equal(isAtEdge(null), false);
@@ -117,7 +137,7 @@ test('the offer, its price and its day are told in a line each', () => {
 });
 
 test('a typed price is held against the exchanges before it is used', () => {
-	const risks = { wrongSats: 40000, hardSats: 440000 };
+	const risks = RISKS;
 	const compared = { dollars: '100210', ageMs: 180000, lower: true, percent: '0.2', far: false };
 	assert.equal(compareLine({ dollars: '100000.50', compared, risks }), 'You typed 100,000.50 dollars. The exchanges last said 100,210, 3 minutes ago: yours is 0.2% lower. Nothing checks it, and it counts for 24 hours.');
 	assert.equal(compareLine({ dollars: '10000', compared: { ...compared, percent: '90.02', far: true }, risks }), 'You typed 10,000 dollars. The exchanges last said 100,210, 3 minutes ago: yours is 90.02% lower. If it is wrong, whoever trades with you gains the difference: up to 440,000 sats a day on each side.');
@@ -126,9 +146,12 @@ test('a typed price is held against the exchanges before it is used', () => {
 });
 
 test('a raise says what it can cost, and every warning has a press with a name', () => {
-	const raise = { mostSats: 460000, same: false, dollars: '90000', wrongSats: 46000, hardSats: 506000 };
-	assert.equal(raiseLine(raise), "With 460,000 sats a day a price that is wrong by 10% costs you up to 46,000 sats, and however wrong it gets, the first day costs at most 506,000 sats on each side.");
-	assert.equal(raiseLine({ ...raise, mostSats: 400000, same: true }), 'The most a day goes by the lowest price of the day. At the price of now, 90,000 dollars, 400,000 sats are enough. A price that is wrong by 10% costs you up to 46,000 sats, and however wrong it gets, the first day costs at most 506,000 sats on each side.');
+	const raise = { mostSats: 460000, same: false, dollars: '90000', typed: false, wrongSats: 46000, hardSats: 506000, worthSats: 51112, twiceSats: 460000, tenfoldSats: 4140000 };
+	const costs = "If bitcoin's price is wrong by 10% for a day, that costs you up to 46,000 sats. However wrong it gets, the first day costs at most 506,000 sats on each side.";
+	assert.equal(raiseLine(raise), `The most a day is then 460,000 sats, counted at 90,000 dollars for one bitcoin. ${costs}`);
+	assert.equal(raiseLine({ ...raise, typed: true }), 'The most a day is then 460,000 sats, counted at the 90,000 dollars for one bitcoin that you typed. If a price that you type is wrong by 10%, that costs you up to 46,000 sats a day. Twice the real price costs up to 460,000 sats, and ten times up to 4,140,000 sats.');
+	assert.equal(raiseLine({ ...raise, dollars: null }), 'The most a day is then 460,000 sats. If what one unit is worth is wrong by 10%, that costs you up to 51,112 sats a day.');
+	assert.equal(raiseLine({ ...raise, mostSats: 400000, same: true }), `The most a day goes by the lowest price of the day. At the price of now, 90,000 dollars, 400,000 sats are enough. ${costs}`);
 	assert.equal(raiseLine({ ...raise, far: 'A wallet then gets twice as much.' }), `${raiseLine(raise)} A wallet then gets twice as much.`);
 	assert.equal(raiseLine(null), 'You can raise the most a day once there is a price.');
 	assert.equal(pressLabel({ press: 'raise', raise }), 'Raise it to 460,000 sats');

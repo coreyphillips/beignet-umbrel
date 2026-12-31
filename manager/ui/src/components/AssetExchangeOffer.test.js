@@ -22,13 +22,15 @@ const STOCK = { bitcoin: { freeSats: 900000, comingSats: 0, keeps: true, keep: {
 	units: [{ ...USDX, asked: true, pieces: ['50000'], worn: 0, coming: '0', onChain: '50000', inChannels: '0' }], waiting: [] };
 const SUGGESTED = { assetId: null, worth: { kind: 'dollars', amount: '1' }, earn: '1', largest: '200000', most: '400000' };
 const FORM = { ...SUGGESTED, assetId: ID };
-const OFFER = { ...USDX, worth: { dollars: '1' }, earn: '1', largestSats: 200000, mostSats: 400000, selling: true, revision: 3, counts: true, missing: null, wrongSats: 40000, hardSats: 440000 };
+const OFFER = { ...USDX, worth: { dollars: '1' }, earn: '1', largestSats: 200000, mostSats: 400000, selling: true, revision: 3, counts: true, missing: null };
 const PRICE = { why: null, price: '100000', market: 'usd', typed: false, typedAt: null, until: null, ageMs: 4000, from: ['Kraken', 'Coinbase', 'Bitfinex'], waits: null, last: null, waitsUntil: null, fault: null,
 	sources: [{ name: 'Kraken', price: '100000.5', error: null }, { name: 'Coinbase', price: '100000', error: null }, { name: 'Bitfinex', price: null, error: { code: 'slow' } }] };
 const side = (used, usedSats, leftSats, quoted = '0') => ({ used, left: '1', usedSats, leftSats, quoted });
 const TODAY = { endsAt: Date.now() + 3600000, out: side('19800', 200000, 200000), in: side('0', 0, 400000) };
-const NUMBERS = { units: '19800', dayUnits: '39600', earnSats: 2000, unitSats: '1000', there: 2, back: 1, spareSats: 100000, fallPercent: 25, wrongSats: 40000, hardSats: 440000, name: 'USDX', decimals: 2 };
-const SAID = { problem: null, numbers: NUMBERS, price: { dollars: '100000', typed: false, from: ['Kraken'], ageMs: 0 }, far: null, risks: { wrongSats: 40000, hardSats: 440000 }, revision: 3 };
+const NUMBERS = { units: '19800', dayUnits: '39600', earnSats: 2000, unitSats: '1000', there: 2, back: 1, spareSats: 100000, fallPercent: 25, name: 'USDX', decimals: 2 };
+/** What a wrong number costs in a day, with a most of 400,000 sats. */
+const RISKS = { wrongSats: 40000, hardSats: 440000, worthSats: 44445, twiceSats: 400000, tenfoldSats: 3600000 };
+const SAID = { problem: null, numbers: NUMBERS, price: { dollars: '100000', typed: false, from: ['Kraken'], ageMs: 0 }, far: null, risks: RISKS, revision: 3 };
 const NEW = { id: 'one', name: 'Asset exchange', network: 'regtest', electrum: { host: '10.0.0.2', port: 60401, tls: false }, phrasePending: false, createdAt: '2026-12-29T00:00:00.000Z', wanted: true,
 	running: true, ready: true, reason: null, trading: { state: 'none' }, offer: null, form: SUGGESTED, price: null, today: null, link: null, linkProblem: null, wallets: [], warnings: [], stock: STOCK, channel: NONE };
 const TRADES = { ...NEW, trading: { state: 'trades' }, offer: OFFER, form: FORM, price: PRICE, today: TODAY };
@@ -110,14 +112,15 @@ test('an offer is typed, what it comes to stands there before the press, and tha
 	assert.deepEqual(['offer-amount', 'offer-earn', 'offer-largest', 'offer-most'].map((id) => page.field(id).value), ['1', '1', '200000', '400000']);
 	assert.deepEqual(page.asked('numbers'), [[FORM]]);
 	page.says("If bitcoin's price is wrong by 10% for a day, that costs you up to 40,000 sats. However wrong it gets, the first day costs at most 440,000 sats on each side.");
-	page.says('At 100,000 dollars for one bitcoin a wallet of 200,000 sats gets 198.00 USDX, and you earn about 2,000 sats. One USDX is worth 1,000 sats.');
+	page.says('Nothing checks this number. Half of the real worth would cost you up to 400,000 sats a day, and a tenth of it up to 3,600,000 sats.');
+	page.says('At 100,000 dollars for one bitcoin a wallet of 200,000 sats gets up to 198.00 USDX, and you earn about 2,000 sats. One USDX is worth 1,000 sats.');
 	assert.equal(page.field('offer-means').open, true, 'one full wallet a day is the least');
-	page.says('In a day 2 such wallets can change to USDX, and 1 can change back.');
+	page.says('At this price 2 such wallets a day can change to USDX, and 1 can change back.');
 
 	// Another number: until its answer is there, nothing can be pressed.
 	let arrive;
 	page.app.waits.numbers = new Promise((resolve) => { arrive = resolve; });
-	page.app.says = { ...SAID, numbers: { ...NUMBERS, dayUnits: '79200', there: 4, back: 2, fallPercent: 62 }, risks: { wrongSats: 80000, hardSats: 880000 } };
+	page.app.says = { ...SAID, numbers: { ...NUMBERS, dayUnits: '79200', there: 4, back: 2, fallPercent: 62 }, risks: { ...RISKS, wrongSats: 80000, hardSats: 880000 } };
 	assert.equal(page.can('Offer it'), true);
 	await type(page.field('offer-most'), '800,000');
 	assert.equal(page.can('Offer it'), false, 'what stands there is about the number before');
@@ -175,6 +178,9 @@ test('what is worth sats or trades as USDT is typed as such, and without a price
 	page.app.says = { ...SAID, problem: { code: 'NO_PRICE', field: 'typed', message: 'There is no price now, so nobody can say what these numbers come to. Type a price, or wait for the exchanges.' }, numbers: null, price: null };
 	await page.choose('offer-worth', 'dollars');
 	assert.equal(!!page.field('offer-price'), true);
+	const byHand = 'If a price that you type is wrong by 10%, that costs you up to 40,000 sats a day. Twice the real price costs up to 400,000 sats, and ten times up to 3,600,000 sats.';
+	page.says(byHand);
+	page.silent('However wrong it gets');
 	await page.write('offer-amount', '1');
 	page.says('Type a price, or wait for the exchanges.');
 	const far = 'No exchange says a price now, so nothing can be held against the one that you typed. If this is wrong, whoever trades with you gains the difference.';
@@ -182,18 +188,28 @@ test('what is worth sats or trades as USDT is typed as such, and without a price
 	await page.write('offer-price', '100000');
 	assert.equal(page.asked('numbers').at(-1)[0].typed, '100000');
 	page.says(far);
+	page.says(byHand);
 	assert.equal(page.has('Offer it'), false);
 	await page.press('Offer it all the same');
 	assert.deepEqual([page.asked('offer')[0][0].sure, page.asked('offer')[0][0].typed], [true, '100000']);
+
+	// The offer goes by a price that was typed under "Price".
+	const typed = await open(t);
+	typed.app.says = { ...SAID, price: { ...SAID.price, typed: true } };
+	await typed.press('Change the offer');
+	await settle(350);
+	assert.equal(!!typed.field('offer-price'), false);
+	typed.says(byHand);
 
 	const sats = await open(t, NEW);
 	await sats.press('Make an offer');
 	await sats.choose('offer-worth', 'sats');
 	sats.app.says = { ...SAID, price: null };
 	await sats.write('offer-amount', '100');
-	sats.says('If what one unit is worth is wrong by 10%, that costs you up to 40,000 sats a day.');
-	sats.silent('If bitcoin falls');
-	sats.silent('dollars for one bitcoin');
+	sats.says('How many satsNothing checks this number. Half of the real worth would cost you up to 400,000 sats a day, and a tenth of it up to 3,600,000 sats.');
+	sats.says('If what one unit is worth is wrong by 10%, that costs you up to 44,445 sats a day.');
+	sats.says('In a day 2 such wallets can change to USDX');
+	for (const absent of ['However wrong', 'If bitcoin', 'dollars for one bitcoin']) sats.silent(absent);
 });
 
 test('with more than one asset here one is chosen, and with none nothing can be offered', async (t) => {
@@ -219,12 +235,18 @@ test('both stops are one press away in every state, and it is said to be stopped
 	page.says('Wallets can then not change to USDX or be paid in it. They can still pay and change back. An invoice that is out stays good for up to ten minutes.');
 	const off = { ready: false, running: false, reason: { code: 'STARTING', message: 'It is starting.', retrying: true }, link: null, wallets: null, warnings: null, stock: null, channel: null, today: null };
 	const now = Date.now();
-	for (const [name, more, buttons, line] of [
+	for (const [name, more, buttons, line, fine = false] of [
 		['no price', { trading: { state: 'waits' }, price: { ...PRICE, why: 'few', price: null } }, ['Stop everything', 'Stop selling'], /^Nothing is traded now\.$/],
 		['unread', { trading: { state: 'unknown' }, today: null }, ['Stop everything', 'Stop selling'], /^Whether it trades cannot be read now\.$/],
 		['it does not run', { ...off, trading: { state: 'unknown' } }, ['Stop everything', 'Stop selling'], /^Nothing is traded while it does not run\.$/],
 		['an old offer', { trading: { state: 'old' }, offer: { assetId: ID, name: 'USDX', counts: false }, price: null, today: null }, ['Stop everything'], /^Nothing is traded now\.$/],
-		['it sells none', { trading: { state: 'buys' }, offer: { ...OFFER, selling: false } }, ['Stop everything', 'Sell again'], /^It buys USDX back and sells none\.$/],
+		['it sells none', { trading: { state: 'buys' }, offer: { ...OFFER, selling: false } }, ['Stop everything', 'Sell again'], /^It buys USDX back and sells none\.$/, true],
+		['nothing left to sell today', { trading: { state: 'buys', until: now + 3600000 } }, ['Stop everything', 'Stop selling'], /^It buys USDX back, and sells none until .*\d [AP]M\.$/, true],
+		['no units', { trading: { state: 'no-units' } }, ['Stop everything', 'Stop selling'], /^It buys USDX back, and has none now for a wallet to change to\.$/, true],
+		['no way back today', { trading: { state: 'sells', until: now + 3600000 } }, ['Stop everything', 'Stop selling'], /^It sells USDX, and buys none back until .*\d [AP]M\.$/],
+		['nothing left today', { trading: { state: 'used-up', until: now + 3600000 } }, ['Stop everything', 'Stop selling'], /^Nothing is traded until .*\d [AP]M\.$/],
+		['no coin', { trading: { state: 'no-coin' } }, ['Stop everything', 'Stop selling'], /^No wallet can change bitcoin to USDX or back now\.$/],
+		['a stop that is not saved', { trading: { state: 'buys', unwritten: 'sales' }, offer: { ...OFFER, selling: false } }, ['Stop everything', 'Sell again'], /^It buys USDX back and sells none\. That you stopped selling is not saved yet, /],
 		['it has not heard', { trading: { state: 'stopping', since: now, until: now + 720000 } }, ['Stop everything', 'Stop selling', 'Start again'], /^Not stopped yet: the exchange has not confirmed it\./],
 		['stopped while off', { ...off, trading: { state: 'stopping', since: now, until: now + 720000 } }, ['Stop everything', 'Stop selling'], /^Nothing is traded while it does not run\. When it runs again, it stays stopped\.$/],
 		['stopped', { trading: { state: 'stopped', since: now } }, ['Stop selling', 'Start again'], /^You stopped everything (at|yesterday at) .*\. No wallet can pay, be paid or change back\.$/]
@@ -232,6 +254,7 @@ test('both stops are one press away in every state, and it is said to be stopped
 		const seen = await open(t, { ...TRADES, ...more });
 		assert.deepEqual(STOPS.filter((label) => seen.has(label)), buttons, name);
 		assert.match(seen.line(), line, name);
+		assert.equal(seen.field('exchange-trading').className, fine ? 'info-note' : 'error-note', name);
 	}
 });
 
@@ -293,7 +316,7 @@ test('start again and sell again ask once, and while it starts it can be stopped
 });
 
 test('what keeps a wallet from coming back stands above everything else, each with what ends it, and a raise says what it can cost', async (t) => {
-	const raise = { mostSats: 460000, same: false, units: '17820', revision: 3, dollars: '90000', wrongSats: 46000, hardSats: 506000 };
+	const raise = { mostSats: 460000, same: false, units: '17820', revision: 3, dollars: '90000', typed: false, ...RISKS, wrongSats: 46000, hardSats: 506000 };
 	const page = await open(t, { ...TRADES, warnings: [
 		{ code: 'LIMIT_LOW', side: 'in', first: true, press: 'raise', raise, message: 'The price has moved: a wallet with 297.00 "USDX" in its channel cannot change back while the most a day is 400,000 sats.' },
 		{ code: 'BITCOIN_SHORT', first: true, press: 'bitcoin', message: 'If every wallet changed back now, it would be 80,000 sats short.' },
@@ -303,7 +326,7 @@ test('what keeps a wallet from coming back stands above everything else, each wi
 	] });
 	const order = [...page.text().matchAll(/The price has moved|it would be 80,000|It reports a problem|Price of bitcoin|Near today's limit|Not enough "USDX"/g)].map(([text]) => text);
 	assert.deepEqual(order, ['The price has moved', 'it would be 80,000', 'It reports a problem', 'Price of bitcoin', "Near today's limit", 'Not enough "USDX"'], 'each once, and in this order');
-	page.says('With 460,000 sats a day a price that is wrong by 10% costs you up to 46,000 sats, and however wrong it gets, the first day costs at most 506,000 sats on each side.');
+	page.says("The most a day is then 460,000 sats, counted at 90,000 dollars for one bitcoin. If bitcoin's price is wrong by 10% for a day, that costs you up to 46,000 sats. However wrong it gets, the first day costs at most 506,000 sats on each side.");
 	page.says('You can raise the most a day once there is a price.');
 	page.app.next = { warnings: [] };
 	await page.press('Raise it to 460,000 sats');
@@ -312,8 +335,8 @@ test('what keeps a wallet from coming back stands above everything else, each wi
 });
 
 test('a raise by a price that is far above the lowest of the day says so before it is taken', async (t) => {
-	const far = 'A wallet of 200,000 sats then gets 990.00 "USDX". At the lowest price since the count of today began it was 198.00 "USDX". If this is wrong, whoever trades with you gains the difference.';
-	const raise = { mostSats: 460000, same: false, units: '99000', revision: 3, dollars: '500000', far, wrongSats: 46000, hardSats: 506000 };
+	const far = 'A wallet of 200,000 sats then gets up to 990.00 "USDX". At the lowest price since the count of today began it was 198.00 "USDX". If this is wrong, whoever trades with you gains the difference.';
+	const raise = { mostSats: 460000, same: false, units: '99000', revision: 3, dollars: '500000', typed: false, far, ...RISKS };
 	const page = await open(t, { ...TRADES, warnings: [{ code: 'CAP_NEAR', side: 'out', first: false, press: 'raise', raise, message: "Near today's limit for selling." }] });
 	page.says(far);
 	page.app.next = { warnings: [] };

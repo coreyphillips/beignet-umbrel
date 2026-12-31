@@ -29,6 +29,8 @@ const refuses = (code, message) => (err) => {
 };
 const OFFERS = '/x/assets/primary/offers';
 const posts = ({ log }) => log.filter(({ route }) => route === OFFERS);
+/** What a wrong number costs in a day, with a most of 400,000 sats. */
+const RISKS = { wrongSats: 40000, hardSats: 440000, worthSats: 44445, twiceSats: 400000, tenfoldSats: 3600000 };
 const priced = ({ file, clock }) => readRate(file, ASSET, clock).why === null;
 /** An answer that comes when the test lets it. */
 function gate() {
@@ -80,7 +82,7 @@ test('what was typed is written down, then the module gets its limits, then the 
 	await at.module.ask();
 	const { trading: how, offer, form, price, today } = await at.look();
 	assert.deepEqual(how, { state: 'trades' });
-	assert.deepEqual(offer, { assetId: ASSET, name: 'USDX', decimals: 2, worth: { dollars: '1' }, earn: '1', largestSats: 200000, mostSats: 400000, selling: true, revision: 1, counts: true, missing: null, wrongSats: 40000, hardSats: 440000 });
+	assert.deepEqual(offer, { assetId: ASSET, name: 'USDX', decimals: 2, worth: { dollars: '1' }, earn: '1', largestSats: 200000, mostSats: 400000, selling: true, revision: 1, counts: true, missing: null });
 	assert.deepEqual(form, FORM);
 	assert.deepEqual([price.price, price.from, price.typed, price.ageMs, price.why, price.fault], ['100000', ['Kraken', 'Coinbase', 'Bitfinex'], false, 0, null, null]);
 	assert.deepEqual(today.out, { used: '0', left: '39600', usedSats: 0, leftSats: 400000, quoted: '0' });
@@ -98,9 +100,10 @@ test('while the module does not take the limits there is no price, and what is t
 		at.world.daemon['POST ' + OFFERS] = how;
 		await at.press();
 		assert.ok(!priced(at));
-		const { trading: state, warnings, price } = await at.look();
+		const { trading: state, warnings, price, today } = await at.look();
 		assert.equal(state.state, 'untaken');
 		assert.match(state.why, why);
+		assert.deepEqual([today.out.left, today.out.leftSats], [null, 400000], 'once it is taken');
 		assert.equal(warnings[0].code, 'OFFER_NOT_TAKEN');
 		assert.match(price.fault, why);
 		await at.round();
@@ -235,6 +238,117 @@ test('the limits of a new day are posted in its first moment, and not at the nex
 	assert.equal(late.record.offer.day.day, '2026-12-30');
 });
 
+// ── What it says that it does ──
+
+const wallet = (units) => [{ channelId: 'c1', peer: '02' + 'aa'.repeat(32), units: String(units), own: '9900' }];
+
+test('it is not said to trade what it cannot: a side that is used up, a count that does not read, no coin for a switch and no units', async () => {
+	const at = await trading();
+	const { endsAt: until } = (await at.look()).today;
+	/** How it trades, and what it warns of that. */
+	const says = async (one) => {
+		const { trading: how, warnings } = await one.look();
+		return [how, ...warnings.filter(({ side, code }) => side || ['COUNT_UNREAD', 'NO_FREE_COIN'].includes(code)).map(({ message }) => message)];
+	};
+	const sold = `Today's limit for selling is used up: no wallet can change to "USDX" or be paid in it until {{${until}}}.`;
+	const bought = `Today's limit is used up: no wallet can pay or change back until {{${until}}}.`;
+	for (const _ of [1, 2]) at.take(at.quote('out', 19800));
+	assert.deepEqual(await says(at), [{ state: 'buys', until }, sold]);
+	at.take(at.quote('in', 39600));
+	assert.deepEqual(await says(at), [{ state: 'used-up', until }, bought, sold]);
+	assert.deepEqual([at.quote('out', 1), at.quote('in', 1)], ['CAP', 'CAP'], 'not one unit');
+	await at.offer.stop(ID);
+	assert.deepEqual((await at.offer.start(ID)).trading, { state: 'used-up', until }, 'nor right after "Start again"');
+	await at.offer.selling(ID, { selling: false });
+	assert.deepEqual(await says(at), [{ state: 'used-up', until }, bought], 'what its owner does not sell anyway is nobody\'s worry');
+	await at.round(until - at.clock.now());
+	assert.deepEqual(await says(at), [{ state: 'buys' }]);
+	assert.equal((await at.offer.selling(ID, { selling: true })).trading.state, 'trades', 'and on the next day it does');
+
+	const back = await trading();
+	back.take(back.quote('in', 39600));
+	assert.deepEqual(await says(back), [{ state: 'sells', until }, bought]);
+	const unread = await trading();
+	unread.state.unread = true;
+	assert.deepEqual(await says(unread), [{ state: 'waits' }, `What was traded today cannot be read, so nothing is until {{${until}}}.`]);
+
+	const poor = await trading();
+	poor.world.warnings = [{ code: 'NO_FREE_COIN', assetId: null, direction: null, since: null, has: 1000, needs: 9046 }];
+	const keeps = (more) => { poor.world.coins = { ...COINS, keep: more && { ...COINS.keep, ...more } }; };
+	for (const more of [{}, { enoughFor: 0, missingSats: 250000 }, { enoughFor: 0, reason: 'COINS_UNCONFIRMED' }, null]) {
+		keeps(more);
+		assert.deepEqual(await says(poor), [{ state: 'no-coin' }, 'It has no bitcoin coin of at least 9,046 sats free for fees, so no wallet can change to an asset or back.'], JSON.stringify(more));
+	}
+	keeps({ enoughFor: 0, split: { txid: 'aa'.repeat(32), confirmations: 0, needed: 6 } });
+	assert.deepEqual(await says(poor), [{ state: 'trades' }], 'a switch can use the coins of a split before they have a block');
+	const empty = await trading();
+	empty.state.stock[ASSET].pieces = [];
+	assert.deepEqual(await says(empty), [{ state: 'no-units' }]);
+	empty.take(empty.quote('in', 39600));
+	assert.deepEqual((await empty.look()).trading, { state: 'no-units', until });
+	// Without a coin no wallet gets units by a change, whatever is left of the day. Once nothing is, the day says more.
+	back.world.warnings = poor.world.warnings;
+	assert.deepEqual((await back.look()).trading, { state: 'no-coin' });
+	for (const _ of [1, 2]) back.take(back.quote('out', 19800));
+	assert.deepEqual((await back.look()).trading, { state: 'used-up', until });
+});
+
+test('who can come back goes by the wallets that hold the asset, and by no bitcoin channel that is wider than the largest wallet', async () => {
+	const limits = async (at) => (await at.look()).warnings.filter(({ side }) => side).map(({ code, side, raise }) => [code, side, raise?.mostSats ?? null]);
+	const tooWide = ['LIMIT_LOW', 'out', null];
+	for (const [form, widest] of [[{ largest: '100000', most: '200000' }, 200000], [{}, 300000], [{}, 1000000]]) {
+		const at = bench({ state: { widest } });
+		await at.press(form);
+		await at.round();
+		assert.ok(at.module.view().warnings.some(({ code, direction }) => code === 'LIMIT_LOW' && direction === 'in'), 'the module reckons with that channel');
+		assert.deepEqual(await limits(at), [tooWide], `nobody has a unit, and no price has moved: ${widest}`);
+	}
+	// With one that has some beside it, what is said and what is raised is about that one.
+	const at = await trading({ state: { widest: 1000000 } });
+	at.state.stock[ASSET].wallets = wallet(29700);
+	assert.deepEqual(await limits(at), [tooWide]);
+	at.take(at.quote('in', 19800));
+	assert.deepEqual(await limits(at), [['CAP_SHORT', 'in', 530000], tooWide]);
+	for (const price of [98000, 95500, 93000, 90500, 88000, 85500, 83000, 80800, 78600, 76500, 74500, 72500]) await at.minutes(6, String(price));
+	const { warnings: [first] } = await at.look();
+	assert.equal(first.message, 'The price has moved: a wallet with 297.00 "USDX" in its channel cannot change back while the most a day is 400,000 sats.');
+	assert.ok(first.raise.mostSats < 800000, `for a wallet of 413,794 sats beside what is used, and it is ${first.raise.mostSats}`);
+	// The day itself can still be near its end.
+	const near = await trading({ state: { widest: 300000 } });
+	near.take(near.quote('in', 32000));
+	assert.deepEqual(await limits(near), [['CAP_NEAR', 'in', 460000], tooWide]);
+});
+
+test('a bitcoin channel that is too large to change hides nothing of the day from the others', async () => {
+	const said = async (widest, sold) => {
+		const at = await trading({ state: { widest } });
+		for (const units of sold) at.take(at.quote('out', units));
+		return (await at.look()).warnings.filter(({ side }) => side).map(({ code, side, message, raise }) => [code, side, message, raise?.mostSats ?? null]);
+	};
+	const tooLarge = ['LIMIT_LOW', 'out', 'A wallet behind it has a channel that is too large to change to "USDX": the largest wallet is 200,000 sats.', null];
+	for (const [sold, ...raised] of [[[]], [[19800]], [[19801], 430000], [[19800, 11880], 540000], [[19800, 19800], 620000]]) {
+		const own = await said(200000, sold);
+		assert.deepEqual(own.map(([, , , mostSats]) => mostSats), raised, `sold ${sold}`);
+		assert.deepEqual(await said(1000000, sold), [...own, tooLarge], `sold ${sold}, beside one of 1,000,000`);
+	}
+});
+
+test('what is left of a day is no more than it still trades at the price of now', async () => {
+	const at = await trading();
+	for (const price of [97500, 95000, 92600, 90200, 88000, 85500, 83000, 85500, 88000, 90200, 92600, 95000, 97500, 100000]) await at.minutes(6, String(price));
+	const { today, price } = await at.look();
+	assert.deepEqual([price.price, today.out.left, today.out.usedSats, today.out.leftSats, today.in.leftSats], ['100000', '32868', 0, 332000, 332000]);
+	const sold = [21000, 11868].map((units) => at.take(at.quote('out', units)).sats);
+	assert.ok(Math.abs(sold[0] + sold[1] - 332000) < 1);
+	assert.equal(at.quote('out', 1), 'CAP');
+	assert.equal((await at.look()).today.out.leftSats, 0);
+	// Nobody says a price now, and the last one is what it is held against.
+	const silent = await trading();
+	for (const next of [97500, 95000, 97500, 100000]) await silent.minutes(6, String(next));
+	await silent.minutes(3, null);
+	assert.deepEqual([(await silent.look()).price.price, (await silent.look()).today.out.leftSats], [null, 380000]);
+});
+
 // ── The two ways to stop ──
 
 test('stop everything is there at once, and stays: over rounds, over the app and over the daemon', async () => {
@@ -332,16 +446,33 @@ test('a full disk keeps neither stop away, and gets it as soon as it can', async
 	const save = exchange.registry.upsertPersisted;
 	const full = () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); };
 	exchange.registry.upsertPersisted = full;
-	assert.equal((await at.offer.stop(ID)).trading.state, 'stopped');
-	await at.offer.selling(ID, { selling: false });
+	const since = at.clock.now();
+	assert.deepEqual((await at.offer.stop(ID)).trading, { state: 'stopped', since }, 'the module keeps that itself');
+	const { trading: said } = await at.offer.selling(ID, { selling: false });
+	assert.deepEqual(said, { state: 'stopped', since, unwritten: 'sales' }, 'and this one only the app');
 	assert.deepEqual([at.written().stoppedAt ?? null, at.written().offer.selling], [null, true]);
 	await at.beat();
 	await at.round();
-	assert.deepEqual([(await at.look()).trading.state, (await at.look()).offer.selling], ['stopped', false]);
+	assert.deepEqual([(await at.look()).trading, (await at.look()).offer.selling], [said, false]);
 	exchange.registry.upsertPersisted = save;
 	await at.beat();
-	assert.deepEqual([at.written().stoppedAt, at.written().offer.selling], [at.clock.now() - 30000, false]);
+	assert.deepEqual([at.written().stoppedAt, at.written().offer.selling], [since, false]);
+	assert.deepEqual((await at.look()).trading, { state: 'stopped', since });
 	assert.equal(at.state.offers[0].maxUnitsOut, '0');
+	// What is not on the disk is gone with the app, so the page says that it is not there, also while nobody answers.
+	const forgets = await trading();
+	forgets.exchange.registry.upsertPersisted = full;
+	assert.deepEqual((await forgets.offer.selling(ID, { selling: false })).trading, { state: 'buys', unwritten: 'sales' });
+	forgets.world.daemon['*'] = 'silent';
+	const { trading: unheard } = await forgets.offer.stop(ID);
+	assert.deepEqual([unheard.state, unheard.unwritten], ['stopping', 'all']);
+	Object.assign(forgets.exchange._live(ID), { ready: false, answers: false, reason: { code: 'STARTING', message: 'It is starting.' } });
+	assert.equal((await forgets.look()).trading.unwritten, 'all');
+	delete forgets.world.daemon['*'];
+	forgets.restart();
+	await forgets.beat();
+	await forgets.round();
+	assert.deepEqual((await forgets.look()).trading, { state: 'trades' });
 	// The price cannot be taken back either.
 	const other = await trading();
 	t.mock.method(fs, 'rmSync', (file) => { throw Object.assign(new Error(`EIO: ${file}`), { code: 'EIO' }); });
@@ -509,13 +640,21 @@ test('what is far from the last price, or from none, takes a second press', asyn
 	const at = await trading();
 	for (const form of [{ worth: { kind: 'dollars', amount: '10' } }, { worth: { kind: 'dollars', amount: '0.1' } }, { typed: '10000' }, { typed: '1000000' }, { worth: { kind: 'sats', amount: '2000' } }]) {
 		const { far } = await at.offer.numbers(ID, { ...FORM, ...form });
-		assert.match(far, /^A wallet of 200,000 sats then gets [\d,.]+ "USDX"\. At the lowest price since the count of today began it was 198\.00 "USDX"\. If this is wrong, whoever trades with you gains the difference\.$/);
+		assert.match(far, /^A wallet of 200,000 sats then gets up to [\d,.]+ "USDX"\. At the lowest price since the count of today began it was 198\.00 "USDX"\. If this is wrong, whoever trades with you gains the difference\.$/);
 		await assert.rejects(at.press(form), refuses('FAR'));
 	}
 	assert.equal(at.record.offer.revision, 1);
 	for (const form of [{}, { worth: { kind: 'dollars', amount: '1.05' } }, { typed: '95000' }, { worth: { kind: 'sats', amount: '1000' } }]) assert.equal((await at.offer.numbers(ID, { ...FORM, ...form })).far, null, JSON.stringify(form));
 	await at.press({ worth: { kind: 'dollars', amount: '10' } }, { sure: true });
 	assert.equal(at.record.offer.worth.dollars, '10');
+
+	// After some days without a trade the last price is not one of today.
+	const rested = await trading();
+	await rested.offer.stop(ID);
+	rested.clock.pass(5 * 24 * HOUR);
+	await rested.minutes(6, '115000');
+	const { far: apart } = await rested.offer.numbers(ID, FORM);
+	assert.equal(apart, 'A wallet of 200,000 sats then gets up to 227.70 "USDX". At the lowest price of its last day of trading it was 198.00 "USDX". If this is wrong, whoever trades with you gains the difference.');
 
 	// The lowest price of the day is not enough for a typed one: what the exchanges say now counts too.
 	const dipped = await trading();
@@ -592,6 +731,25 @@ test('between the old offer and the new one the module has no price, and a press
 	assert.deepEqual([full.record.offer.mostSats, (await full.look()).trading.state], [400000, 'trades']);
 });
 
+test('a wallet that takes the asset while another one is being offered keeps its way back', async () => {
+	const pieces = ['50000', '50001'];
+	const at = await trading({ state: { stock: { [ASSET]: { unit: UNIT, pieces, wallets: [] }, [OTHER]: { unit: { ...UNIT, ticker: 'EURX' }, pieces, wallets: [] } } } });
+	const given = { ...FORM, assetId: OTHER };
+	const { numbers, revision, problem } = await at.offer.numbers(ID, given);
+	assert.equal(problem, null, 'nobody holds the first one yet');
+	at.world.daemon['GET /x/assets/primary'] = (body, own) => {
+		delete at.world.daemon['GET /x/assets/primary'];
+		const said = own(body);
+		at.take(at.quote('out', 19800));
+		at.state.stock[ASSET].wallets = wallet(29700);
+		return said;
+	};
+	await assert.rejects(at.offer.set(ID, { ...given, shown: { units: numbers.units, revision } }), refuses('OTHER_ASSET', /^A wallet still holds "USDX"\. You can offer another asset when every wallet has changed back or closed its channel\.$/));
+	assert.deepEqual([at.record.offer.assetId, at.record.offer.revision, at.state.offers.map(({ assetId }) => assetId)], [ASSET, 1, [ASSET]]);
+	await at.round();
+	assert.ok(at.quote('in', 29700).id);
+});
+
 test('a changed offer counts what was traded today in sats, and a new worth is another price at once', async () => {
 	const at = await trading();
 	at.take(at.quote('out', 19800));
@@ -620,7 +778,7 @@ test('a typed price counts for 24 hours, never lifts the limits of the day, and 
 	await at.round();
 	at.clock.pass(3000);
 	const { dollars, compared, risks } = at.offer.typed(ID, { dollars: '100,000.50' });
-	assert.deepEqual([dollars, compared, risks], ['100000.50', { dollars: '100210', ageMs: 3000, lower: true, percent: '0.2', far: false }, { wrongSats: 40000, hardSats: 440000 }]);
+	assert.deepEqual([dollars, compared, risks], ['100000.50', { dollars: '100210', ageMs: 3000, lower: true, percent: '0.2', far: false }, RISKS]);
 	assert.deepEqual(at.offer.typed(ID, { dollars: '10000' }).compared, { dollars: '100210', ageMs: 3000, lower: true, percent: '90.02', far: true });
 	for (const wrong of ['100.000', '1,00', '0', '-1', '1e5', '', undefined, 100000, '1000000000000']) await assert.rejects(async () => at.offer.typed(ID, { dollars: wrong }), refuses('BAD_PRICE'), String(wrong));
 	await assert.rejects(at.offer.price(ID, { dollars: '1000000', revision: revision() }), refuses('FAR'));
@@ -666,6 +824,54 @@ test('a typed price counts for 24 hours, never lifts the limits of the day, and 
 	await assert.rejects(sats.offer.price(ID, { dollars: '100000', sure: true, revision: 1 }), refuses('NO_OFFER'));
 });
 
+test('a number that is typed wrong costs no more in a day than what stands there before the press', async () => {
+	const rich = { stock: { [ASSET]: { unit: UNIT, pieces: ['9000000'], wallets: [] } } };
+	/** What wallets gain that take all they get that day, each way, where a unit is worth 1,000 sats. */
+	const gained = (at) => Object.fromEntries(['out', 'in'].map((side) => {
+		let sum = 0;
+		for (let left; (left = BigInt(at.module.view().assets[0].today[side].left)) > 0n;) {
+			const { maxUnitsOut, maxUnitsIn } = at.state.offers[0];
+			const most = BigInt(side === 'out' ? maxUnitsOut : maxUnitsIn);
+			const { units, sats } = at.take(at.quote(side, left < most ? left : most));
+			sum += (side === 'out' ? 1 : -1) * (Number(units) * 10 - sats);
+		}
+		return [side, Math.round(sum)];
+	}));
+	const holds = (cost, said, what) => assert.ok(cost > 0.8 * said && cost <= said, `${what}: ${cost}, and ${said} is said`);
+
+	// What one unit is worth, which nothing can check.
+	for (const [sats, which] of [['900', 'worthSats'], ['500', 'twiceSats'], ['100', 'tenfoldSats']]) {
+		for (const worth of [{ kind: 'sats', amount: sats }, { kind: 'dollars', amount: String(sats / 1000) }]) {
+			const at = bench({ state: rich });
+			const { risks, far } = await at.offer.numbers(ID, { ...FORM, worth });
+			assert.deepEqual([risks, far], [RISKS, null], 'one press is all that it takes');
+			await at.press({ worth });
+			await at.round();
+			holds(gained(at).out, risks[which], JSON.stringify(worth));
+		}
+	}
+	// The price, while no exchange says one.
+	for (const [typed, which] of [['110000', 'wrongSats'], ['200000', 'twiceSats'], ['1000000', 'tenfoldSats']]) {
+		const at = bench({ price: null, state: rich });
+		await at.press({ typed }, { sure: true });
+		await at.round();
+		holds(gained(at).out, RISKS[which], typed);
+	}
+	// The price beside an offer that is there, also after some days without a trade.
+	for (const days of [0, 1, 8, 30]) for (const [dollars, side] of [['1000000', 'out'], ['10000', 'in']]) {
+		const at = await trading({ state: rich });
+		await at.offer.stop(ID);
+		at.clock.pass(days * 24 * HOUR);
+		at.world.price = null;
+		await at.round();
+		await at.offer.start(ID);
+		const { risks, revision } = at.offer.typed(ID, { dollars });
+		await at.offer.price(ID, { dollars, sure: true, revision });
+		await at.round();
+		holds(gained(at)[side], side === 'out' ? risks.hardSats : 400000, `${dollars} after ${days} days`);
+	}
+});
+
 test('a price that comes back from the exchanges is new to the module, however far the clock of the typed one was', async () => {
 	const at = await trading();
 	await at.offer.price(ID, { dollars: '109000', revision: 1 });
@@ -684,7 +890,6 @@ test('a price that comes back from the exchanges is new to the module, however f
 });
 
 test('one press raises the most a day to where a wallet can change back, and shows what that can cost before it', async () => {
-	const wallet = (units) => [{ channelId: 'c1', peer: '02' + 'aa'.repeat(32), units: String(units), own: '9900' }];
 	const at = await trading();
 	at.state.stock[ASSET].wallets = wallet(29700);
 	assert.deepEqual((await at.look()).warnings.filter(({ side }) => side), []);
@@ -695,7 +900,7 @@ test('one press raises the most a day to where a wallet can change back, and sho
 	assert.deepEqual([first.press, first.first], ['raise', true]);
 	const { raise } = first;
 	// 500,000 sats, and a tenth for what the price does next.
-	assert.deepEqual(raise, { mostSats: 550000, same: false, units: '11880', revision: 1, dollars: '60000', far: null, wrongSats: 55000, hardSats: 605000 });
+	assert.deepEqual(raise, { mostSats: 550000, same: false, units: '11880', revision: 1, dollars: '60000', typed: false, far: null, wrongSats: 55000, hardSats: 605000, worthSats: 61112, twiceSats: 550000, tenfoldSats: 4950000 });
 	assert.equal(at.quote('in', 29700), 'LIMIT');
 	await at.offer.raise(ID, raise);
 	await at.module.ask();
@@ -713,12 +918,20 @@ test('one press raises the most a day to where a wallet can change back, and sho
 	const [low] = (await dip.look()).warnings;
 	assert.deepEqual([low.code, low.raise.same, low.raise.mostSats], ['LIMIT_LOW', true, 400000]);
 	// Twice the lowest price of the day: as on the form, that is said before it is taken.
-	assert.equal(low.raise.far, 'A wallet of 200,000 sats then gets 198.00 "USDX". At the lowest price since the count of today began it was 99.00 "USDX". If this is wrong, whoever trades with you gains the difference.');
+	assert.equal(low.raise.far, 'A wallet of 200,000 sats then gets up to 198.00 "USDX". At the lowest price since the count of today began it was 99.00 "USDX". If this is wrong, whoever trades with you gains the difference.');
 	await assert.rejects(dip.offer.raise(ID, low.raise), refuses('FAR'));
 	assert.equal(dip.record.offer.revision, 3);
 	await dip.offer.raise(ID, { ...low.raise, sure: true });
 	await dip.module.ask();
 	assert.ok(dip.quote('in', 29700).id);
+
+	// One that goes by a typed price says so.
+	const typed = await trading();
+	typed.state.stock[ASSET].wallets = wallet(29700);
+	await typed.offer.price(ID, { dollars: '70000', sure: true, revision: 1 });
+	await typed.round();
+	const [{ raise: byHand }] = (await typed.look()).warnings;
+	assert.deepEqual([byHand.dollars, byHand.typed], ['70000', true]);
 
 	// What is used counts, and without a price nobody says what it takes.
 	const used = await trading();
@@ -766,7 +979,7 @@ test('no price goes to an offer that its owner has not made with this version of
 		at.world.coins = { ...COINS, keep: null };
 		await at.press();
 		await at.module.ask();
-		assert.equal((await at.look()).trading.state, 'trades');
+		assert.equal((await at.look()).trading.state, 'no-units');
 		assert.ok(at.quote('in', 29700).id);
 	}
 	// It is turned off, or another asset is on offer beside it.
