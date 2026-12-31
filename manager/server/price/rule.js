@@ -78,6 +78,11 @@ class PriceRule {
 		return up - this.wait.since >= HOLD_MS;
 	}
 
+	/** The last good price, or null before there was one. */
+	last() {
+		return this.good.at(-1)?.mid ?? null;
+	}
+
 	/** The uptime at which what waits will have held, or null when nothing waits. */
 	waitsUntil() {
 		return this.wait && this.wait.since + HOLD_MS;

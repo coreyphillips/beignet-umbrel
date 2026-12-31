@@ -36,7 +36,7 @@ function httpError(status, code, message) {
 function exchangePaths(id) {
 	const base = path.join(FOLDER, id);
 	const [engine, data, secrets] = ['engine', 'data', 'secrets'].map((dir) => path.join(base, dir));
-	return { base, engine, data, secrets, mnemonicFile: path.join(secrets, 'mnemonic'), tokenFile: path.join(secrets, 'api_token') };
+	return { base, engine, data, secrets, mnemonicFile: path.join(secrets, 'mnemonic'), tokenFile: path.join(secrets, 'api_token'), priceFile: path.join(base, 'price.json') };
 }
 
 /**

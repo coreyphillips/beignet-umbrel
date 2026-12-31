@@ -6,12 +6,14 @@
  * that has to be enough, and hands out the addresses. It remembers those for
  * units, because the module says of none whether it was paid.
  */
+const { askChain, endOf } = require('./end');
+const { boundsOf } = require('./form');
 const { httpError } = require('./maker');
-const { sats: written, sentence, waitOf } = require('./view');
+const { isClosing, sats: written, sentence, waitOf } = require('./view');
 
 const PRIMARY = '/x/assets/primary';
 // What the module takes (POST /primary/coins).
-const WALLETS = { most: 10, leastSats: 100000, mostSats: 1000000000 };
+const MOST_WALLETS = 10;
 // So many unpaid ones the module looks for in one pass.
 const MOST_OPEN = 20;
 // A piece whose history takes as much as this of what a switch can carry, in percent, goes into none.
@@ -27,12 +29,14 @@ class Stock {
 	constructor(exchange) {
 		this.exchange = exchange;
 		this.manager = exchange.manager;
+		this.ends = new Map();
 	}
 
 	/** For how many wallets, and of which size. The module keeps it, and says it with everything else. */
 	keepFor(id, { wallets, sats } = {}) {
-		if (!whole(wallets, 1, WALLETS.most) || !whole(sats, WALLETS.leastSats, WALLETS.mostSats))
-			throw httpError(400, 'BAD_WALLETS', `It can keep bitcoin for 1 to ${WALLETS.most} wallets, with channels of ${written(WALLETS.leastSats)} sats or more.`);
+		const { leastSats, mostSats } = boundsOf(this.exchange._live(id).info);
+		if (!whole(wallets, 1, MOST_WALLETS) || !whole(sats, leastSats, mostSats))
+			throw httpError(400, 'BAD_WALLETS', `It can keep bitcoin for 1 to ${MOST_WALLETS} wallets, with channels from ${written(leastSats)} to ${written(mostSats)} sats.`);
 		return this.exchange._turn(id, () => this._said(id, PRIMARY + '/coins', { keep: { wallets, sats } }, 'That was not saved.'));
 	}
 
@@ -112,7 +116,7 @@ class Stock {
 	}
 
 	/** What the page shows of it, and what still waits for a payment. Null when nothing is known. */
-	view(id, primary) {
+	view(id, primary, channels = null, balance = null) {
 		const rec = this.exchange.registry.get(id);
 		const open = rec.addresses ?? [];
 		if (!primary) return null;
@@ -125,14 +129,49 @@ class Stock {
 				/* the next look does it */
 			}
 		}
-		return { bitcoin: bitcoinOf(primary), units: unitsOf(primary, rec.assets ?? []), waiting };
+		return { bitcoin: { ...bitcoinOf(primary), closingSats: this._closing(rec, channels, balance) }, units: unitsOf(primary, rec.assets ?? []), waiting };
+	}
+
+	/**
+	 * The bitcoin that comes back from closes, until the wallet has it. Of channels with
+	 * units the engine says how much that is. Its sum for the others goes on counting one
+	 * that can switch once it was closed by force, also when its bitcoin is back, so of
+	 * those the chain says whether that is so.
+	 */
+	_closing(rec, channels, balance) {
+		if (!Array.isArray(channels) || !balance) return null;
+		const rows = channels.filter(({ auxiliary }) => !auxiliary);
+		const home = this._home(rec, rows.filter(({ state }) => state === 'FORCE_CLOSED'));
+		return rows.filter((row) => isClosing(row) || home.get(row.channelId) === false).reduce((sum, { localBalanceSats }) => sum + localBalanceSats, balance.assetChannelClosingSats ?? 0);
+	}
+
+	/** Which of these have their bitcoin back in the wallet, as far as the chain has said by now. It is asked beside the look, and no more about one that has. */
+	_home(rec, rows) {
+		if (!this.ends.has(rec.id)) this.ends.set(rec.id, { home: new Map(), at: 0, asking: false });
+		const own = this.ends.get(rec.id);
+		const open = rows.filter(({ channelId }) => !own.home.get(channelId));
+		const due = Date.now() - own.at >= this.exchange.times.step || open.some(({ channelId }) => !own.home.has(channelId));
+		if (open.length && due && !own.asking) {
+			Object.assign(own, { at: Date.now(), asking: true });
+			void this._ask(rec, open, own.home).finally(() => { own.asking = false; });
+		}
+		return own.home;
+	}
+
+	async _ask(rec, rows, home) {
+		const known = await this.exchange._read(rec, '/transactions', this.exchange.times.act);
+		const own = new Set(Array.isArray(known) ? known.map(({ txid }) => txid) : []);
+		for (const row of rows) {
+			const end = known && (await endOf((questions) => askChain(rec.electrum, questions), row, own).catch(() => null));
+			home.set(row.channelId, end ? end.owedSats === 0 : home.get(row.channelId) ?? null);
+		}
 	}
 }
 
 /** The bitcoin, as the module counts it. An older one does not keep it in coins of the right size, and says nothing of that. */
 function bitcoinOf({ coins }) {
-	const { free, unconfirmed, keep } = coins ?? {};
-	return { freeSats: free?.sats ?? null, comingSats: unconfirmed?.sats ?? null, keeps: keep !== undefined, keep: keep ? { ...keep, waits: waitOf(keep) } : null };
+	const { free, unconfirmed, withUnits, keep } = coins ?? {};
+	return { freeSats: free?.sats ?? null, comingSats: unconfirmed?.sats ?? null, underUnits: withUnits ?? null, keeps: keep !== undefined, keep: keep ? { ...keep, waits: waitOf(keep) } : null };
 }
 
 /** Every asset that was asked for here, and every other one that is there. */
@@ -150,4 +189,4 @@ function unitsOf({ assets }, asked) {
 	return rows.filter(({ asked: here, coming, onChain, inChannels }) => here || [coming, onChain, inChannels].some((units) => units !== '0'));
 }
 
-module.exports = { MOST_OPEN, Stock, WALLETS };
+module.exports = { MOST_OPEN, Stock };

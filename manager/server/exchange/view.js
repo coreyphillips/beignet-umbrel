@@ -6,10 +6,22 @@ const OVER = new Set(['CLOSED', 'FORCE_CLOSED']);
 /** Whether the engine counts a channel as ended. That says nothing about when its money is home. */
 const over = ({ state }) => OVER.has(state);
 
+const CLOSING = new Set(['SHUTTING_DOWN', 'NEGOTIATING_CLOSING']);
+/** The state that a channel has, or that it goes back to when its two nodes meet again. */
+const stateOf = ({ state, preReestablishState }) => (state === 'AWAITING_REESTABLISH' ? preReestablishState ?? state : state);
+const isClosing = (row) => CLOSING.has(stateOf(row));
+
 /** What somebody else said, as a sentence of its own. */
 const sentence = (said) => String(said).trim().replace(/[.\s]+$/, '') + '.';
 
 const sats = (amount) => Number(amount).toLocaleString('en-US');
+
+/** An amount of an asset, with all its decimal places. The page writes them alike (lib/asset-amount.js). */
+function amountOf(units, decimals) {
+	const digits = String(units).padStart(decimals + 1, '0');
+	const whole = digits.slice(0, digits.length - decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+	return decimals ? `${whole}.${digits.slice(-decimals)}` : whole;
+}
 
 function linkOf(info) {
 	const without = (linkProblem) => ({ link: null, linkProblem });
@@ -34,7 +46,9 @@ function walletsOf(peers, channels, own = new Set()) {
 const WARNINGS = {
 	NO_FREE_COIN: ({ needs }) => `It has no bitcoin coin of at least ${sats(needs)} sats free for fees, so no wallet can change to an asset or back.`,
 	SPARE_COINS_LOW: ({ has, needs }) => `It has ${sats(has)} of the ${sats(needs)} small bitcoin coins that it keeps ready for fees, so payments in an asset can be refused.`,
-	RECORDS_UNREADABLE: () => 'Some of its records cannot be read, so not everything is shown.'
+	RECORDS_UNREADABLE: () => 'Some of its records cannot be read, so not everything is shown.',
+	BITCOIN_SHORT: ({ has, needs }) => `If every wallet changed back now, it would be ${sats(needs - has)} sats short.`,
+	ROUTING_TERMS_LOW: () => 'It asks less for routing than its module allows, so it trades nothing.'
 };
 
 /** That a wallet of the app has its words. */
@@ -53,18 +67,103 @@ const COINS = new Set(['NO_FREE_COIN', 'SPARE_COINS_LOW']);
  */
 const isTold = (code, keep) => keep === null || keep?.enoughFor === 0 || (code === 'NO_FREE_COIN' && !!keep?.split);
 
-/** What the module warns of, in words. */
-function warningsOf(primary) {
-	if (!Array.isArray(primary?.warnings)) return [{ code: 'UNREAD', message: 'What it is short of cannot be read now.' }];
-	const { keep } = primary.coins ?? {};
-	const said = new Map();
-	for (const warning of primary.warnings) {
-		const { code } = warning;
-		if (COINS.has(code) && isTold(code, keep)) continue;
-		const message = Object.hasOwn(WARNINGS, code) ? WARNINGS[code](warning) : `It reports a problem that this version of the app has no words for: ${code}.`;
-		said.set(message, { code, message, ...(COINS.has(code) && !keep && { press: 'bitcoin' }) });
+/** A moment in a sentence. The page writes it as the time of its own browser. */
+const at = (ms) => `{{${ms}}}`;
+const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+/** A price as a text of digits, to the cent. */
+const dollarsOf = (price) => Number(price).toLocaleString('en-US', { minimumFractionDigits: /\./.test(price) ? 2 : 0, maximumFractionDigits: 2 });
+
+/** Why there is no price, from what the feed says (S/price/feed.js). */
+function whyNoPrice({ why, waits, last, waitsUntil, sources, fault }) {
+	const speak = sources.filter(({ price }) => price);
+	const silent = sources.filter(({ price }) => !price);
+	if (why === 'ended') return 'the price that you typed is over';
+	if (why === 'apart') return `the exchanges do not agree: ${list(speak.map(({ name, price }) => `${name} says ${dollarsOf(price)}`))}`;
+	if (why === 'waits') return last ? `the price jumped from ${dollarsOf(last)} to ${dollarsOf(waits)} dollars. It counts from ${at(waitsUntil)} on if it holds` : `only ${list(speak.map(({ name }) => name))} answer. Their price counts from ${at(waitsUntil)} on if they go on to agree`;
+	if (why === 'few') {
+		if (silent.some(({ error }) => error?.code === 'no-tor')) return 'the app asks the exchanges over Tor alone, and has none';
+		if (silent.some(({ error }) => error?.code === 'tor-down')) return 'Tor does not answer';
+		return silent.some(({ error }) => error) ? `${list(silent.map(({ name }) => name))} ${silent.length === 1 ? 'does' : 'do'} not answer` : 'the exchanges are being asked';
 	}
-	return [...said.values()];
+	return fault ? `the app cannot hand it over: ${fault === 'ENOSPC' ? 'the disk is full' : fault}` : 'it is on its way';
+}
+
+/** What keeps the wallets behind it from coming back comes first, then what keeps them from paying, then what keeps others from changing. */
+const ORDER = ['WORDS_IN_USE', 'OFFER_OLD', 'OFFER_NOT_TAKEN', 'OFFER_MISSING', 'PRICE_MISSING', 'PRICE_STALE', 'COUNT_UNREAD', 'UNREAD', 'RECORDS_UNREADABLE',
+	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', null, 'SPARE_COINS_LOW', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
+	'LIMIT_LOW out', 'UNITS_SHORT', 'HISTORY_LONG', 'NO_UNITS', 'FEW_PIECES', 'BITCOIN_MISSING'];
+const rankOf = ({ code, side }) => {
+	const [own, unknown] = [ORDER.indexOf(side ? `${code} ${side}` : code), ORDER.indexOf(null)];
+	return own < 0 ? unknown : own;
+};
+/** Those that stand first on the page, before anything else. */
+const isFirst = (one) => rankOf(one) < ORDER.indexOf('SPARE_COINS_LOW');
+
+/** What the module says of an offer, its price and its limits, each with what ends it. */
+function ofOffer(warning, { trading, offer, price, today, stock, raise }, primary) {
+	const { code, direction: side, assetId, since, has, needs } = warning;
+	const asset = primary.assets?.find((one) => one.assetId === assetId);
+	const name = called({ assetId: assetId ?? '', name: asset?.unit?.ticker ?? asset?.unit?.name });
+	const show = (units) => `${amountOf(units, asset?.unit?.decimals ?? 0)} ${name}`;
+	const stuck = 'they can neither pay, be paid nor change back';
+	const more = () => ({ press: 'raise', raise: raise?.(side, needs) ?? null });
+	// Where nothing is traded by an offer, its limits are nobody's worry.
+	if (!today && ['LIMIT_LOW', 'CAP_NEAR'].includes(code)) return null;
+	switch (code) {
+		case 'OFFER_MISSING':
+			// Why it is so stands there already.
+			if (['old', 'untaken'].includes(trading?.state)) return null;
+			return { code, message: `Nothing is offered for ${name}, and wallets hold it: ${stuck}.`, press: 'offer' };
+		case 'PRICE_MISSING':
+		case 'PRICE_STALE':
+			// Nobody misses a price while nothing is traded anyway.
+			if (['stopped', 'stopping', 'old', 'untaken'].includes(trading?.state) || !price) return null;
+			return { code, message: `No price since ${at(since)}: ${sentence(whyNoPrice(price))} No wallet can trade, pay or change back.`, press: price.market ? 'price' : undefined };
+		case 'LIMIT_LOW':
+			return side === 'in' ? { code, side, message: `The price has moved: a wallet with ${show(needs)} in its channel cannot change back while the most a day is ${sats(offer.mostSats)} sats.`, ...more() }
+				: { code, side, message: `A wallet behind it has a channel that is too large to change to ${name}: the largest wallet is ${sats(offer.largestSats)} sats.`, press: 'offer' };
+		case 'CAP_NEAR': {
+			const short = BigInt(has) < BigInt(needs);
+			const until = at(today.endsAt);
+			const message = side === 'in' ? (short ? `Today's limit is nearly used up: a full wallet cannot change back before ${until}.` : `Near today's limit. At the limit no wallet can pay or change back until ${until}.`)
+				: `Near today's limit for selling. At the limit no wallet can change to ${name} or be paid in it until ${until}.`;
+			return { code: short ? 'CAP_SHORT' : code, side, message, ...more() };
+		}
+		case 'HISTORY_LONG':
+			return { code, message: `What it has of ${name} went through too many hands for a switch. Add a new piece.`, press: 'units' };
+		case 'UNITS_SHORT':
+			// The module goes by the wallets that are there, and the owner by the largest that he lets in (shortOf).
+			return stock ? null : { code, message: `Not enough ${name}.`, press: 'units' };
+		default:
+			return undefined;
+	}
+}
+
+/** What the module warns of, in words, and what the app itself sees of the offer, the stock and the way to the network. The worst comes first. */
+function warningsOf(primary, about = {}) {
+	const { trading, offer, stock, channel } = about;
+	const said = new Map();
+	const tell = (one) => said.set(one.message, one);
+	if (trading?.state === 'old')
+		tell({ code: 'OFFER_OLD', message: `Nothing is traded until you have looked at the offer again: this version of the app finds the price in another way than the one before. Wallets that hold ${called(offer)} can neither pay, be paid nor change back until then.`, press: 'offer' });
+	if (trading?.state === 'untaken')
+		tell({ code: 'OFFER_NOT_TAKEN', message: `The exchange has not taken the offer, so nothing is traded.${trading.why ? ` The reason: ${sentence(trading.why)}` : ''} The app tries again.`, press: 'offer' });
+	if (!Array.isArray(primary?.warnings)) tell({ code: 'UNREAD', message: 'What it is short of cannot be read now.' });
+	else {
+		const { keep } = primary.coins ?? {};
+		if (about.today && about.today.out.used === null) tell({ code: 'COUNT_UNREAD', message: `What was traded today cannot be read, so nothing is until ${at(about.today.endsAt)}.` });
+		for (const warning of primary.warnings) {
+			const { code } = warning;
+			if (COINS.has(code) && isTold(code, keep)) continue;
+			const own = ofOffer(warning, about, primary);
+			if (own) tell(own);
+			if (own !== undefined) continue;
+			const message = Object.hasOwn(WARNINGS, code) ? WARNINGS[code](warning) : `It reports a problem that this version of the app has no words for: ${code}.`;
+			tell({ code, message, ...(((COINS.has(code) && !keep) || code === 'BITCOIN_SHORT') && { press: 'bitcoin' }) });
+		}
+	}
+	for (const one of channel ? shortOf(stock, channel, offer) : []) tell(one);
+	return [...said.values()].sort((a, b) => rankOf(a) - rankOf(b)).map((one) => ({ ...one, first: isFirst(one) }));
 }
 
 const WAITS = {
@@ -90,7 +189,7 @@ function waitOf({ reason }) {
 const called = ({ assetId, name }) => (name ? `"${[...name].length > 14 ? [...name].slice(0, 13).join('') + '\u{2026}' : name}"` : `the asset ${assetId.slice(0, 12)}`);
 
 /** What it is short of beside that, each with what the owner can press for it. */
-function shortOf(stock, channel) {
+function shortOf(stock, channel, offer = null) {
 	const found = [];
 	const short = (code, message, press) => found.push({ code, message, press });
 	if (stock) {
@@ -100,6 +199,8 @@ function shortOf(stock, channel) {
 			short('BITCOIN_MISSING', `${has} Add ${sats(keep.missingSats)} sats in one payment, at today's fees.`, 'bitcoin');
 		}
 		const asked = stock.units.filter((one) => one.asked && one.pieces);
+		const { missing } = offer ?? {};
+		if (missing) short('UNITS_SHORT', `Not enough ${called(offer)} for a wallet of ${sats(offer.largestSats)} sats. Add ${amountOf(missing, offer.decimals)}.`, 'units');
 		if (!stock.units.some((one) => one.asked)) short('NO_UNITS', 'It has no units, so no wallet can change bitcoin into an asset.', 'units');
 		// One for each wallet that switches, and one to spare: what a quote counts on, no other quote does.
 		if (keep) {
@@ -115,4 +216,4 @@ function shortOf(stock, channel) {
 	return found;
 }
 
-module.exports = { linkOf, over, sats, sentence, shortOf, twin, waitOf, walletsOf, warningsOf };
+module.exports = { amountOf, called, dollarsOf, isClosing, linkOf, over, sats, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };

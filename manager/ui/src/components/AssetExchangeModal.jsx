@@ -3,22 +3,26 @@ import { manager } from '../api.js';
 import { useToast } from './Toast.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, Modal, QR, SeedWords, Skeleton } from './ui.jsx';
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
+import { Offer, Price } from './AssetExchangeOffer.jsx';
 import { Bitcoin, CloseChannel, Even, OpenChannel, StockRows, Units } from './AssetExchangeStock.jsx';
-import { shortId } from '../lib/format.js';
+import { CloseWallet, OfferRow, TradeRows, Trading, Wallets, Warnings } from './AssetExchangeToday.jsx';
 import { WARNING, isEmpty, stateLine } from '../lib/asset-exchange.js';
 
 const POLL_MS = 3000;
 // So long after the last answer, what it said of money counts no more.
 const OLD_MS = 60000;
-const NOT_YET = 'It cannot trade yet: a later version of this app will let you set a price.';
-const MONEY = { bitcoin: Bitcoin, units: Units, open: OpenChannel, even: Even, close: CloseChannel };
+const NOTHING_YET = 'It trades nothing before you have made an offer: which asset, at which price, and how much of it a day.';
+const MONEY = { bitcoin: Bitcoin, units: Units, offer: Offer, price: Price, open: OpenChannel, even: Even, close: CloseChannel, wallet: CloseWallet };
+// Those of the app's warnings that stand in a row of the list. The others stand above it.
+const IN_ROWS = new Set(['offer', 'raise', 'bitcoin', 'units', 'channel', 'even']);
 
 /** What the app says of the exchange, asked again and again, and of an act what that one answered. */
 function useExchange(id) {
 	const [state, setState] = useState(null);
 	const [fault, setFault] = useState(null);
-	// An answer that was asked for before an act came back is older than what the act said.
+	// An answer that was asked for before an act came back is older than what the act said, and so is that of an act which was pressed before it.
 	const acts = useRef(0);
+	const pressed = useRef(0);
 	const heardAt = useRef(0);
 	useEffect(() => {
 		if (!id) return undefined;
@@ -41,13 +45,18 @@ function useExchange(id) {
 			clearTimeout(timer);
 		};
 	}, [id]);
-	const tell = (next) => {
-		acts.current += 1;
-		heardAt.current = Date.now();
-		setState(next);
-		setFault(null);
+	/** Called at a press, it gives back what takes the answer to it. */
+	const pressing = () => {
+		const nth = (pressed.current += 1);
+		return (next) => {
+			heardAt.current = Date.now();
+			setFault(null);
+			if (nth < acts.current) return;
+			acts.current = nth;
+			setState(next);
+		};
 	};
-	return { state, fault, tell, old: !!fault && Date.now() - heardAt.current > OLD_MS };
+	return { state, fault, pressing, old: !!fault && Date.now() - heardAt.current > OLD_MS };
 }
 
 /** A server to type, and what is done with it. */
@@ -181,74 +190,37 @@ function Link({ link, linkProblem }) {
 	);
 }
 
-/** Who is behind it, and what a channel means for the owner. That stands there before the first wallet comes. */
-function Behind({ wallets }) {
-	const line = { style: { flexBasis: '100%' } };
-	return (
-		<>
-			{!wallets && <div {...line}>The wallets behind it cannot be read now.</div>}
-			{wallets?.length === 0 && <div {...line}>No wallet is behind it yet.</div>}
-			{wallets?.map(({ nodeId, connected, channel }) => (
-				<div key={nodeId} {...line} data-testid="exchange-wallet">
-					<span className="mono" title={nodeId}>
-						{shortId(nodeId)}
-					</span>{' '}
-					<span className="wallet-meta">
-						{connected ? 'connected' : 'not connected'}, {channel ? 'with' : 'without'} a channel
-					</span>
-				</div>
-			))}
-			<div className="field-hint">
-				The channel of a wallet is money that it holds together with this exchange. In this version of the app only the
-				wallet can close it. Until it has, you cannot stop or remove this exchange, not even when that wallet is gone for
-				good.
-			</div>
-		</>
-	);
-}
-
-/** The exchange that is there: how it is, its link, who is behind it, and what can be done with it. */
-function Overview({ state, old, busy, error, onStart, onStop, onView }) {
-	const { ready, wanted, reason, electrum, warnings } = state;
+/** The exchange that is there: how it is, whether it trades, its link, who is behind it, and what can be done with it. */
+function Overview({ state, old, busy, halting, error, onStart, onStop, onView, trade }) {
+	const { ready, wanted, reason, electrum, offer } = state;
 	const lost = reason?.code === 'CANNOT_START_HERE';
 	const again = wanted && !ready && !reason.retrying && !lost;
+	const warnings = state.warnings ?? [];
+	const acts = { busy, onView, onRaise: trade.raise };
+	const inRow = (...presses) => warnings.filter(({ press, first }) => !first && presses.includes(press));
+	const rows = ready && state.channel && !old;
+	const offers = <OfferRow state={state} warnings={inRow('offer')} primary={rows && !offer && !isEmpty(state)} {...acts} />;
 	return (
 		<>
 			<div role="status" className={ready || reason.retrying || !wanted ? 'info-note' : 'error-note'} data-testid="exchange-state">
 				{stateLine(state)}
 			</div>
 			{lost && <Lost>Its words still bring back bitcoin on the chain: remove it, then import them as a new wallet.</Lost>}
+			{!lost && <Trading state={state} old={old} busy={busy} halting={halting} onStop={trade.stop} onStart={trade.start} onSelling={trade.selling} />}
 			<ErrorNote error={error} />
-			{!lost && (
-				<div className="center-actions" style={{ margin: '0 0 14px' }}>
-					{wanted && (
-						<Button busy={busy === 'stop'} disabled={!!busy} onClick={onStop}>
-							Stop
-						</Button>
-					)}
-					{(!wanted || again) && (
-						<Button variant="primary" busy={busy === 'start'} disabled={!!busy} onClick={onStart}>
-							{again ? 'Try again' : 'Start'}
-						</Button>
-					)}
-				</div>
-			)}
-			{warnings?.filter(({ press }) => !press).map(({ code, message }) => (
-				<div key={message} className="error-note" data-code={code}>
-					{message}
-				</div>
-			))}
-			{!lost && <div className="info-note">{NOT_YET}</div>}
+			<Warnings list={warnings.filter(({ press, first }) => first || !IN_ROWS.has(press))} {...acts} />
 			<Link {...state} />
-			{ready && state.channel && !old && isEmpty(state) && (
-				<div className="info-note">Three things to do, from the top: bitcoin, units, a channel to the network.</div>
+			{rows && isEmpty(state) && (
+				<div className="info-note">Four things to do, from the top: bitcoin, units, an offer, a channel to the network.</div>
 			)}
 			{!lost && (
 				<div className="detail">
-					{ready && state.channel && !old && <StockRows state={state} busy={busy} onView={onView} />}
+					{rows && offer && <TradeRows state={state} warnings={inRow('raise')} {...acts} />}
+					{rows && offer && offers}
+					{rows && <StockRows state={state} busy={busy} onView={onView}>{!offer && offers}</StockRows>}
 					{ready && (
 						<DetailRow label="Wallets behind it">
-							<Behind {...state} />
+							<Wallets {...state} busy={busy} onView={onView} />
 						</DetailRow>
 					)}
 					<DetailRow label="Its Electrum server">
@@ -263,6 +235,16 @@ function Overview({ state, old, busy, error, onStart, onStop, onView }) {
 				</div>
 			)}
 			<div className="center-actions">
+				{!lost && wanted && (
+					<Button busy={busy === 'stop'} disabled={!!busy} onClick={onStop}>
+						Turn off
+					</Button>
+				)}
+				{!lost && (!wanted || again) && (
+					<Button variant="primary" busy={busy === 'start'} disabled={!!busy} onClick={onStart}>
+						{again ? 'Try again' : 'Turn on'}
+					</Button>
+				)}
 				<Button disabled={!!busy} onClick={() => onView('words')}>
 					Show the words
 				</Button>
@@ -281,50 +263,67 @@ function Overview({ state, old, busy, error, onStart, onStop, onView }) {
 export default function AssetExchangeModal({ id: given, network, config, origin, onClose }) {
 	const toast = useToast();
 	const [id, setId] = useState(given);
-	const { state, fault, tell, old } = useExchange(id);
-	const [view, setView] = useState('overview');
+	const { state, fault, pressing, old } = useExchange(id);
+	// Which part of it is shown, and what that is about.
+	const [{ view, about }, setView] = useState({ view: 'overview' });
 	const [words, setWords] = useState(null);
 	const [busy, setBusy] = useState(null);
+	// The two stops wait for nothing else that was pressed.
+	const [halting, setHalting] = useState({});
 	const [error, setError] = useState(null);
 
-	const show = (next) => {
+	const show = (next, of) => {
 		setError(null);
 		setWords(null);
-		setView(next);
+		setView({ view: next, about: of });
 	};
-	const act = (what, run) => async (...given) => {
-		setBusy(what);
+	const attempt = async (run) => {
+		const tell = pressing();
 		setError(null);
 		try {
-			await run(...given);
+			await run(tell);
 		} catch (e) {
 			// Without a status nobody answered, and it may have been done all the same.
 			setError(e.status ? e : new Error('The app did not answer, so it is not known whether that was done. Look again in a moment.'));
-		} finally {
-			setBusy(null);
 		}
 	};
-	const make = act('make', async (electrum) => {
+	const act = (what, run) => async (...given) => {
+		setBusy(what);
+		await attempt((tell) => run(tell, ...given));
+		setBusy(null);
+	};
+	const halt = (what, ask) => async () => {
+		setHalting((now) => ({ ...now, [what]: true }));
+		await attempt(async (tell) => tell(await ask()));
+		setHalting((now) => ({ ...now, [what]: false }));
+	};
+	const make = act('make', async (tell, electrum) => {
 		const { exchange } = await manager.makeAssetExchange({ network, electrum });
 		tell(exchange);
 		setId(exchange.id);
 	});
-	const change = act('change', async (electrum) => {
+	const change = act('change', async (tell, electrum) => {
 		tell(await manager.changeAssetExchange(id, { electrum }));
 		show('overview');
 	});
 	const reveal = act('phrase', async () => setWords((await manager.assetExchangePhrase(id)).mnemonic));
-	const saved = act('saved', async () => {
+	const saved = act('saved', async (tell) => {
 		tell(await manager.assetExchangePhraseSaved(id));
 		show('overview');
 	});
-	const start = act('start', async () => tell(await manager.startAssetExchange(id)));
-	const stop = act('stop', async () => tell(await manager.stopAssetExchange(id)));
-	const money = (what, ask, then) => act(what, async () => {
+	const start = act('start', async (tell) => tell(await manager.startAssetExchange(id)));
+	const stop = act('stop', async (tell) => tell(await manager.stopAssetExchange(id)));
+	const money = (what, ask, then) => act(what, async (tell) => {
 		tell(await ask());
 		then?.();
 	})();
-	const remove = act('remove', async (name) => {
+	const trade = {
+		stop: halt('all', () => manager.stopAssetExchangeTrading(id)),
+		start: () => money('start-trading', () => manager.startAssetExchangeTrading(id)),
+		selling: (selling) => (selling ? money('sell', () => manager.assetExchangeSelling(id, true)) : halt('sales', () => manager.assetExchangeSelling(id, false))()),
+		raise: ({ mostSats, units, revision, far }) => money('raise', () => manager.raiseAssetExchangeOffer(id, { mostSats, units, revision, ...(far && { sure: true }) }))
+	};
+	const remove = act('remove', async (tell, name) => {
 		await manager.removeAssetExchange(id, name);
 		toast('Asset exchange removed');
 		onClose();
@@ -345,7 +344,7 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 						Wallets reach it over a relay, a server on the internet that the company n0 runs. The relay sees this
 						Umbrel's IP address, whatever network mode your wallets are in.
 					</div>
-					<div className="info-note">{NOT_YET}</div>
+					<div className="info-note">{NOTHING_YET}</div>
 					<Server
 						{...common}
 						wait="It is being made. This can take a minute."
@@ -377,8 +376,8 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 		if (view === 'removal')
 			return <Removal {...common} state={state} lost={state.reason?.code === 'CANNOT_START_HERE'} onRemove={remove} onBack={back} />;
 		const Money = state.ready && !old ? MONEY[view] : null;
-		if (Money) return <Money id={id} state={state} busy={busy} error={error} act={money} onBack={back} />;
-		return <Overview state={state} old={old} busy={busy} error={error} onStart={start} onStop={stop} onView={show} />;
+		if (Money) return <Money key={about} id={id} state={state} given={about} busy={busy} error={error} act={money} onBack={back} />;
+		return <Overview state={state} old={old} busy={busy} halting={halting} error={error} onStart={start} onStop={stop} onView={show} trade={trade} />;
 	};
 
 	return (

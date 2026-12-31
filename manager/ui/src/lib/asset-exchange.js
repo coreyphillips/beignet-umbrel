@@ -56,8 +56,11 @@ export function isEmpty({ stock, channel }) {
 	return bitcoin.freeSats === 0 && bitcoin.comingSats === 0 && units.every(({ onChain, coming, inChannels }) => [onChain, coming, inChannels].every((held) => held === '0'));
 }
 
+// So many sats lie under each piece of units anyway. More than that came back with a wallet's channel.
+const UNDER_A_PIECE = 1000;
+
 /** Its bitcoin. What is missing stands in the exchange's warnings. */
-export function bitcoinLines({ freeSats, comingSats, keeps, keep }) {
+export function bitcoinLines({ freeSats, comingSats, closingSats, underUnits, keeps, keep }) {
 	const lines = [];
 	if (keep && !(keep.missingSats > 0)) {
 		const all = `${many(keep.wallets, 'wallet', 'wallets')} of ${sats(keep.sats)}`;
@@ -67,6 +70,8 @@ export function bitcoinLines({ freeSats, comingSats, keeps, keep }) {
 	if (freeSats === null) lines.push('What it has cannot be read now.');
 	else lines.push(`${sats(freeSats)} are free.`);
 	if (comingSats > 0) lines.push(`${sats(comingSats)} more wait for their block.`);
+	if (underUnits?.sats > underUnits?.count * UNDER_A_PIECE) lines.push(`${sats(underUnits.sats)} more lie under its units. They can be used again once a wallet takes those.`);
+	if (closingSats > 0) lines.push(`${sats(closingSats)} more are on their way back from channels that are closing. After a close by force that takes about a day.`);
 	// What it takes is said for one payment, so a sum of several says nothing.
 	if (keep?.missingSats > 0 && keep.needsSats && freeSats + comingSats >= keep.needsSats) lines.push('That would be enough in one coin. It lies in smaller ones, and they are never joined.');
 	if (keep?.missingSats === 0 && keep.enoughFor !== null && keep.enoughFor < keep.wallets && !keep.split && !keep.waits) lines.push('They are split into coins of the right size next.');

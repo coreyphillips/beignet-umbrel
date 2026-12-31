@@ -25,10 +25,13 @@ const { LEFTOVER_SATS, askChain, endOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
 const { FOLDER, MAKES_ON, NAME, checkDisk, exchangePaths, filesDigest, httpError, makeExchange, remember } = require('./maker');
 const { NetworkChannel, underWay } = require('./network');
+const { Offer } = require('./offer');
 const { Stock } = require('./stock');
-const { linkOf, over, sentence, shortOf, twin, walletsOf, warningsOf } = require('./view');
+const { linkOf, over, sentence, twin, warningsOf } = require('./view');
+const { Wallets } = require('./wallets');
 
 const INFO = '/x/assets/info';
+const PRIMARY = '/x/assets/primary';
 const TIMES = {
 	ask: 250,
 	watch: 5000,
@@ -56,7 +59,7 @@ const SETTLED_BLOCKS = 6;
 const LATE_BLOCKS = 4320;
 
 const REASONS = {
-	STOPPED: 'You stopped it.',
+	STOPPED: 'You turned it off.',
 	STARTING: 'It is starting.',
 	WALLETS_FIRST: 'It is starting. After a restart of the app your wallets start first.',
 	ELECTRUM_UNREACHABLE: 'Its Electrum server does not answer. It starts when the server does.',
@@ -89,12 +92,17 @@ class AssetExchange {
 		this.fits = assetExchangeAvailable();
 		this.channel = new NetworkChannel(this);
 		this.stock = new Stock(this);
+		this.offer = new Offer(this);
+		this.wallets = new Wallets(this);
 	}
 
 	/** Starts what should run, when the wallets that should run are well or a minute has passed. */
 	resume() {
 		const wanted = this.registry.list().filter((rec) => rec.wanted);
-		for (const { id } of wanted) this._say(this._live(id), 'WALLETS_FIRST', { retrying: true });
+		for (const { id } of wanted) {
+			this._say(this._live(id), 'WALLETS_FIRST', { retrying: true });
+			this.offer.follow(id);
+		}
 		const end = Date.now() + this.times.walletsFirst;
 		const look = () => {
 			const late = this.manager.registry.list().some(({ id, running }) => running && !this.manager.runtime.get(id)?.healthy);
@@ -108,6 +116,7 @@ class AssetExchange {
 	async shutdown() {
 		this.ending = true;
 		clearTimeout(this.waiting);
+		for (const { id } of this.registry.list()) this.offer.end(id);
 		await Promise.all([...this.live.values()].map((live) => {
 			live.stopping = true;
 			this._silence(live);
@@ -185,18 +194,21 @@ class AssetExchange {
 		return { id, name, network, electrum, phrasePending, createdAt, wanted, running: answers, ready, reason };
 	}
 
-	/** Its state, and once its words are confirmed also its link, the wallets behind it, what it holds and what it is short of. */
+	/** Its state, and once its words are confirmed also what it offers, its link, the wallets behind it, what it holds and what it is short of. */
 	async look(id) {
 		const rec = this._record(id);
-		const unsaid = { link: null, linkProblem: null, wallets: null, warnings: null, stock: null, channel: null };
+		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, wallets: null, warnings: null, stock: null, channel: null };
 		if (rec.phrasePending) return { ...this.state(id), ...unsaid };
 		const twins = this._twins(id);
-		if (!this._live(id).ready) return { ...this.state(id), ...unsaid, warnings: twins.length ? twins : null };
-		const [info, peers, channels, primary] = await Promise.all(['/info', '/peers', '/channels', '/x/assets/primary'].map((route) => this._read(rec, route)));
-		const stock = this.stock.view(id, primary);
+		// How it is stopped stands there also while nobody answers.
+		if (!this._live(id).ready) return { ...this.state(id), ...unsaid, ...this.offer.view(id, null), warnings: twins.length ? twins : null };
+		const [info, peers, channels, primary, balance] = await Promise.all(['/info', '/peers', '/channels', PRIMARY, '/balance'].map((route) => this._read(rec, route)));
+		const stock = this.stock.view(id, primary, channels, balance);
 		const channel = this.channel.view(this._record(id), channels);
-		return { ...this.state(id), ...linkOf(info), wallets: walletsOf(peers, channels, this.channel.nodes(rec)),
-			warnings: [...twins, ...warningsOf(primary), ...shortOf(stock, channel)], stock, channel };
+		const offer = this.offer.view(id, primary);
+		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
+		return { ...this.state(id), ...offer, ...linkOf(info), wallets: this.wallets.view(id, peers, channels, primary),
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise })], stock, channel };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */
@@ -262,6 +274,7 @@ class AssetExchange {
 	start(id) {
 		return this._turn(id, async (rec, live) => {
 			this._save(rec, { wanted: true });
+			this.offer.follow(id);
 			if (live.ready || (live.proc && live.reason.code === 'STARTING')) return;
 			await this._afresh(id, live);
 		});
@@ -271,8 +284,9 @@ class AssetExchange {
 	stop(id) {
 		return this._turn(id, async (rec, live) => {
 			const lost = live.reason?.code === 'CANNOT_START_HERE';
-			if (rec.wanted && !lost) await this._refuseIfChannels(rec, live, 'stopped');
+			if (rec.wanted && !lost) await this._refuseIfChannels(rec, live, 'turned off');
 			this._save(rec, { wanted: false });
+			this.offer.follow(id);
 			if (!lost) this._say(live, 'STOPPED');
 			await this._halt(live);
 		});
@@ -293,6 +307,8 @@ class AssetExchange {
 			}
 			remember(rec.network, null);
 			this.registry.removePersisted(id);
+			this.offer.end(id);
+			this.wallets.end(id);
 			await this._halt(live);
 			this.live.delete(id);
 			this.turns.delete(id);
@@ -312,7 +328,7 @@ class AssetExchange {
 		const open = rows.filter((row) => !over(row));
 		const network = this.channel.of(rec, rows);
 		if (open.length > network.length)
-			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. The wallets behind it have to close theirs first: this version of the app cannot do that for them, not even when a wallet is gone for good.`);
+			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. Close it first, on this page, in the row of that wallet.`);
 		const { state, wallet, runs } = this.channel.view(rec, rows);
 		if (network.length)
 			throw httpError(409, 'NETWORK_CHANNEL_OPEN', `${cannot} while its channel to the network is there. ${state === 'open' ? 'Close that one first, on this page.' : 'That one has to be closed first. Its row on this page says how it stands.'}`);
@@ -334,7 +350,7 @@ class AssetExchange {
 	async _refuseIfMoney(rec) {
 		// Until its first sync a wallet says that it holds nothing. This one waits for a sync, or fails.
 		const answers = [];
-		for (const [method, route] of [['POST', '/wallet/refresh'], ['GET', '/balance'], ['GET', '/x/assets/primary']]) {
+		for (const [method, route] of [['POST', '/wallet/refresh'], ['GET', '/balance'], ['GET', PRIMARY]]) {
 			answers.push(await this.call(rec, method, route, 120000).catch(() => null));
 		}
 		const [, balance, primary] = answers.map((answer) => (answer?.ok ? answer.result : null));
@@ -400,6 +416,7 @@ class AssetExchange {
 			...(modules && {
 				BEIGNET_EXTENSIONS: LOADER,
 				EXCHANGE_MODULES: modules,
+				EXCHANGE_PRICE_FILE: p.priceFile,
 				...(proofs && { EXCHANGE_PROOF_SERVER: JSON.stringify({ courier: proofs.courier, rest: proofs.rest, ca: proofs.ca }) })
 			})
 		};
@@ -441,9 +458,10 @@ class AssetExchange {
 		return this.live.get(id);
 	}
 
-	/** What did not reach the disk is not so. */
-	_save(rec, change) {
-		this.registry.upsertPersisted({ ...rec, ...change });
+	/** Over the record as it is now: what was read before a wait can be old. What did not reach the disk is not so, and one that is removed stays so. */
+	_save({ id }, change) {
+		const now = this.registry.get(id);
+		if (now) this.registry.upsertPersisted({ ...now, ...change });
 	}
 
 	/** One change at a time, each on what the one before left. The page shows the answer as it shows a look. */
@@ -649,15 +667,18 @@ class AssetExchange {
 		const info = said?.ok ? said.result : null;
 		live.answers = !!said;
 		live.ready = info?.ready === true && info.role === 'primary';
+		live.info = info;
 		if (said) live.heardAt = now;
 		if (live.ready) {
 			clearTimeout(live.again);
 			Object.assign(live, { again: null, reason: null, without: null });
 			live.readyAt ??= now;
 			if (now - live.readyAt > this.times.well) live.failed = { code: null, times: 0 };
+			this.offer.beat(id);
 			if (now - live.keptAt >= this.times.keep) {
 				live.keptAt = now;
 				void this._alone(id, () => this._keep(rec, live, proc));
+				void this._alone(id, () => this._behind(id));
 			}
 			if (underWay(rec) && !live.stepping && now - live.steppedAt >= this.times.step) {
 				Object.assign(live, { stepping: true, steppedAt: now });
@@ -678,6 +699,16 @@ class AssetExchange {
 			this._log(id, `its module does not run: ${said.error?.message}`);
 			await this._failed(rec, live, `Extension: ${said.error?.message}`);
 		}
+	}
+
+	/** Sees who is there and which addresses were paid, also while nobody looks at the page. Not of one that nobody is behind and that waits for nothing. */
+	async _behind(id) {
+		const rec = this.registry.get(id);
+		if (!rec || !(rec.offer || this.wallets.any(rec) || rec.addresses?.length)) return;
+		const [peers, channels, primary] = await Promise.all(['/peers', '/channels', PRIMARY].map((route) => this._read(rec, route)));
+		if (!this.registry.get(id)) return;
+		this.stock.view(id, primary);
+		this.wallets.view(id, peers, channels, primary);
 	}
 
 	/** What one that is ready needs from outside: blocks from its Electrum server, and a link that a wallet can reach. */
@@ -740,6 +771,8 @@ function nothingKnown() {
 		heardAt: null,
 		keptAt: 0,
 		refusal: null,
+		// What its module last said of itself.
+		info: null,
 		// Why its daemon was not told to load the module, and the daemon whose module does not run.
 		problem: null,
 		without: null,

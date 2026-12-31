@@ -95,8 +95,10 @@ const PAYKIT_PUBLISH_TIMEOUT_MS = 200000;
 const PAYKIT_LOOKUP_TIMEOUT_MS = 100000;
 
 // The manager answers for an asset exchange only to its own page, which says so in a header.
-const exchange = (path, method = 'GET', body = {}) =>
-	request(`/api/asset-exchange${path}`, { method, body: method === 'GET' ? undefined : body, headers: { 'x-beignet-asset-exchange': '1' } });
+const exchange = (path, method = 'GET', body = {}, timeoutMs = undefined) =>
+	request(`/api/asset-exchange${path}`, { method, body: method === 'GET' ? undefined : body, timeoutMs, headers: { 'x-beignet-asset-exchange': '1' } });
+// The app answers a stop within a few seconds, also when its exchange does not. After this it has not.
+const STOP_TIMEOUT_MS = 30000;
 
 export const manager = {
 	config: () => request('/api/config'),
@@ -138,6 +140,16 @@ export const manager = {
 	evenAssetExchangeChannel: (id, body) => exchange(`/${id}/network-channel/even`, 'POST', body),
 	assetExchangeChannelClosing: (id) => exchange(`/${id}/network-channel/closing`),
 	closeAssetExchangeChannel: (id, body) => exchange(`/${id}/network-channel/close`, 'POST', body),
+	assetExchangeOfferNumbers: (id, body) => exchange(`/${id}/offer/numbers`, 'POST', body),
+	setAssetExchangeOffer: (id, body) => exchange(`/${id}/offer`, 'PUT', body),
+	raiseAssetExchangeOffer: (id, body) => exchange(`/${id}/offer/raise`, 'POST', body),
+	assetExchangeTypedPrice: (id, dollars) => exchange(`/${id}/offer/typed`, 'POST', { dollars }),
+	setAssetExchangePrice: (id, body) => exchange(`/${id}/offer/price`, 'PUT', body),
+	assetExchangeSelling: (id, selling) => exchange(`/${id}/offer/selling`, 'POST', { selling }, STOP_TIMEOUT_MS),
+	stopAssetExchangeTrading: (id) => exchange(`/${id}/trading/stop`, 'POST', {}, STOP_TIMEOUT_MS),
+	startAssetExchangeTrading: (id) => exchange(`/${id}/trading/start`, 'POST'),
+	assetExchangeWalletClosing: (id, channelId) => exchange(`/${id}/wallet-channels/${channelId}/closing`),
+	closeAssetExchangeWalletChannel: (id, channelId, body) => exchange(`/${id}/wallet-channels/${channelId}/close`, 'POST', body),
 	listWallets: () => request('/api/wallets'),
 	getWallet: (id) => request(`/api/wallets/${id}`),
 	createWallet: (body) => request('/api/wallets', { method: 'POST', body }),

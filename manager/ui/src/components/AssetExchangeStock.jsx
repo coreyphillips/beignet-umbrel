@@ -3,24 +3,20 @@ import { manager } from '../api.js';
 import AssetAmountField from './AssetAmountField.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, QR, Skeleton } from './ui.jsx';
 import { STAYS, assetAmount, assetName, bitcoinLines, channelLines, isEmpty, sats, unitLines } from '../lib/asset-exchange.js';
+import { readWhole } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const LEAST_SATS = 100000;
 const MOST_WALLETS = 10;
 const PRICE_MS = 30000;
 const ID = /^[0-9a-f]{64}$/;
-/** A whole number as people write one: 200000 or 200,000. */
-const whole = (typed) => {
-	const digits = typed.replace(/[,\s]/g, '');
-	return /^\d+$/.test(digits) ? Number(digits) : null;
-};
 
 /** One row: how it stands, what is short, and what can be pressed. */
 function Row({ label, lines, short, empty, children }) {
 	return (
 		<DetailRow label={label}>
-			{lines.map((line) => (
-				<div key={line} style={{ flexBasis: '100%' }}>
+			{lines.map((line, i) => (
+				<div key={i} style={{ flexBasis: '100%' }}>
 					{line}
 				</div>
 			))}
@@ -34,9 +30,10 @@ function Row({ label, lines, short, empty, children }) {
 	);
 }
 
-/** What it holds and what it is short of: bitcoin, units, and its way to the network. */
-export function StockRows({ state: { stock, channel, warnings }, busy, onView }) {
-	const short = (...presses) => (warnings ?? []).filter(({ press }) => presses.includes(press));
+/** What it holds and what it is short of: bitcoin, units, and its way to the network. `children` stand before the last one. */
+export function StockRows({ state: { stock, channel, warnings }, busy, onView, children }) {
+	// Those that keep a wallet from coming back stand above everything else.
+	const short = (...presses) => (warnings ?? []).filter(({ press, first }) => !first && presses.includes(press));
 	const press = (view, label, primary) => (
 		<Button className="sm" variant={primary ? 'primary' : 'ghost'} disabled={!!busy} onClick={() => onView(view)}>
 			{label}
@@ -54,6 +51,7 @@ export function StockRows({ state: { stock, channel, warnings }, busy, onView })
 			<Row label="Units" lines={stock ? unitLines(stock) : unread} short={short('units')} empty={empty}>
 				{stock && press('units', 'Add units', !empty && short('units').length > 0)}
 			</Row>
+			{children}
 			<Row label="Channel to the network" lines={channelLines(channel)} short={short('channel', 'even')} empty={empty}>
 				{state === 'none' && press('open', 'Open one', !empty)}
 				{even && press('even', 'Even it out', true)}
@@ -64,7 +62,7 @@ export function StockRows({ state: { stock, channel, warnings }, busy, onView })
 }
 
 /** Asks the app for something when it is shown, and again whenever `on` changes. A price is also asked for again once it has stood there for a while. */
-function useAsked(ask, on, price = false) {
+export function useAsked(ask, on, price = false) {
 	const [said, setSaid] = useState({ answer: null, error: null, at: null });
 	const [again, setAgain] = useState(0);
 	useEffect(() => {
@@ -94,7 +92,7 @@ export function Bitcoin({ id, state, busy, error, act, onBack }) {
 	const asks = !!keep || keeps === false;
 	// After each payment the address is another one.
 	const { answer, error: none } = useAsked(asks ? () => manager.assetExchangeBitcoinAddress(id) : null, [id, asks, freeSats, comingSats]);
-	const wish = { wallets: whole(wallets), sats: whole(size) };
+	const wish = { wallets: readWhole(wallets), sats: readWhole(size) };
 	const right = wish.wallets >= 1 && wish.wallets <= MOST_WALLETS && wish.sats >= LEAST_SATS;
 	if (!stock) return <Unread onBack={onBack} />;
 	return (
@@ -167,7 +165,7 @@ export function Units({ id, state, busy, error, act, onBack }) {
 	const asset = known.find((one) => one.assetId === assetId) ?? { assetId, name: null, decimals: null };
 	// One for each wallet and one to spare, without those that are there or on their way.
 	const lacking = (stock.bitcoin.keep?.wallets ?? 1) + 1 - (asset.pieces?.length ?? 0) - waiting.filter((one) => one.assetId === assetId).length;
-	const pieces = count === null ? Math.max(1, lacking) : whole(count);
+	const pieces = count === null ? Math.max(1, lacking) : readWhole(count);
 	const inWallets = own.find((one) => one.assetId === assetId);
 	return (
 		<>
@@ -242,7 +240,7 @@ export function OpenChannel({ id, state, busy, error, act, onBack }) {
 	const keep = state.stock?.bitcoin.keep;
 	const [typed, setTyped] = useState(String(keep ? 2 * keep.wallets * keep.sats : 800000));
 	const [chosen, setChosen] = useState(null);
-	const size = whole(typed);
+	const size = readWhole(typed);
 	const right = size >= LEAST_SATS;
 	const { answer, error: none } = useAsked(right ? () => manager.assetExchangeChannelOffers(id, size) : null, [id, right && size, error], true);
 	const offers = right && answer?.sats === size ? answer : null;
