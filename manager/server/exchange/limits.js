@@ -39,9 +39,10 @@ module.exports = Object.freeze({
 	ROOM_TENTHS: 11,
 	POST_AGAIN_HUNDREDTHS: 5n,
 
-	// From one day to the next the units of a day grow by a tenth at the most.
-	// Else exchanges that lie together at the start of a day could have as many
-	// of them sold as they like.
+	// From one day to the next that is traded on, the units of a day grow by a
+	// tenth at the most, however long nothing was traded between the two. Else
+	// exchanges that lie together at the start of a day, or a price that is typed
+	// wrong after a stop, could have as many of them sold as they like.
 	DAY_GROWS_TENTHS: 11n,
 	// How long before a day began a quote can have been made that is still out:
 	// ten minutes, on a price that was two minutes old, and some more.

@@ -60,12 +60,15 @@ const twin = ({ name }) => ({
 /** Those that more bitcoin ends, unless the module makes its coins itself. */
 const COINS = new Set(['NO_FREE_COIN', 'SPARE_COINS_LOW']);
 
+/** Whether no coin pays for a switch now. One can use those of a split before they have a block. The claim of a payment cannot. */
+const lacksCoin = ({ warnings, coins }) => !!warnings?.some(({ code }) => code === 'NO_FREE_COIN') && !coins?.keep?.split;
+
 /**
- * Whether what stands there of the coins that the module makes says as much: that
- * nobody has asked it to yet, or that they are enough for no wallet. A switch can
- * use those of a split before they have a block. The claim of a payment cannot.
+ * Whether nobody waits for a coin that the module warns of: before the first offer,
+ * where it stands there already that nobody has asked for its coins yet, or that
+ * they are enough for no wallet.
  */
-const isTold = (code, keep) => keep === null || keep?.enoughFor === 0 || (code === 'NO_FREE_COIN' && !!keep?.split);
+const isEarly = (keep, offer) => !offer?.counts && (keep === null || keep?.enoughFor === 0);
 
 /** A moment in a sentence. The page writes it as the time of its own browser. */
 const at = (ms) => `{{${ms}}}`;
@@ -99,16 +102,45 @@ const rankOf = ({ code, side }) => {
 /** Those that stand first on the page, before anything else. */
 const isFirst = (one) => rankOf(one) < ORDER.indexOf('SPARE_COINS_LOW');
 
-/** What the module says of an offer, its price and its limits, each with what ends it. */
-function ofOffer(warning, { trading, offer, price, today, stock, raise }, primary) {
-	const { code, direction: side, assetId, since, has, needs } = warning;
+/** The most units that one wallet has in its channel. */
+const fullestOf = (wallets) => wallets.reduce((most, { units }) => (BigInt(units) > most ? BigInt(units) : most), 0n);
+
+/** What the limits of one side keep wallets from, and the raise that ends it. */
+function ofLimits({ code, direction: side, has, needs }, { offer, today, raise }, asset, name) {
+	const until = at(today.endsAt);
+	// A limit that is too low for anybody says nothing of how much of it is left.
+	const left = code === 'CAP_NEAR' ? has : today[side].left;
+	const tell = (is, message, units) => ({ code: is, side, message, press: 'raise', raise: raise?.(side, units) ?? null });
+	/** By the module's own measure: whether less than so many units are left, or no more than a fifth of the day. That it cannot be read stands there already. */
+	const nears = (units) => left !== null && (BigInt(left) < BigInt(units) ? 'CAP_SHORT' : BigInt(left) * 5n <= BigInt(asset.offer.dailyUnits[side]) && 'CAP_NEAR');
+	if (side === 'out') {
+		// One that is too large changes on no day, and the day goes on for the others.
+		const tooLarge = code === 'LIMIT_LOW';
+		const most = tooLarge ? today.largest : needs;
+		const is = nears(most);
+		return [
+			left === '0' ? tell('CAP_SHORT', `Today's limit for selling is used up: no wallet can change to ${name} or be paid in it until ${until}.`, most)
+				: is && tell(is, `Near today's limit for selling. At the limit no wallet can change to ${name} or be paid in it until ${until}.`, most),
+			tooLarge && { code, side, message: `A wallet behind it has a channel that is too large to change to ${name}: the largest wallet is ${sats(offer.largestSats)} sats.`, press: 'offer' }
+		];
+	}
+	// The module reckons with a bitcoin channel that could change as well, also with one that is too large for this offer. Nobody in that has anything to change back.
+	const fullest = asset.wallets ? fullestOf(asset.wallets) : BigInt(needs);
+	const full = fullest < BigInt(needs) ? fullest : BigInt(needs);
+	if (left === '0') return tell('CAP_SHORT', `Today's limit is used up: no wallet can pay or change back until ${until}.`, full);
+	if (code === 'LIMIT_LOW' && BigInt(has) < full)
+		return tell(code, `The price has moved: a wallet with ${amountOf(full, asset.unit?.decimals ?? 0)} ${name} in its channel cannot change back while the most a day is ${sats(offer.mostSats)} sats.`, full);
+	const is = nears(full);
+	return is && tell(is, is === 'CAP_SHORT' ? `Today's limit is nearly used up: a full wallet cannot change back before ${until}.` : `Near today's limit. At the limit no wallet can pay or change back until ${until}.`, full);
+}
+
+/** What the module says of an offer, its price and its limits, each with what ends it. Undefined where it is of something else. */
+function ofOffer(warning, about, primary) {
+	const { trading, price, today, stock } = about;
+	const { code, assetId, since } = warning;
 	const asset = primary.assets?.find((one) => one.assetId === assetId);
 	const name = called({ assetId: assetId ?? '', name: asset?.unit?.ticker ?? asset?.unit?.name });
-	const show = (units) => `${amountOf(units, asset?.unit?.decimals ?? 0)} ${name}`;
 	const stuck = 'they can neither pay, be paid nor change back';
-	const more = () => ({ press: 'raise', raise: raise?.(side, needs) ?? null });
-	// Where nothing is traded by an offer, its limits are nobody's worry.
-	if (!today && ['LIMIT_LOW', 'CAP_NEAR'].includes(code)) return null;
 	switch (code) {
 		case 'OFFER_MISSING':
 			// Why it is so stands there already.
@@ -120,15 +152,9 @@ function ofOffer(warning, { trading, offer, price, today, stock, raise }, primar
 			if (['stopped', 'stopping', 'old', 'untaken'].includes(trading?.state) || !price) return null;
 			return { code, message: `No price since ${at(since)}: ${sentence(whyNoPrice(price))} No wallet can trade, pay or change back.`, press: price.market ? 'price' : undefined };
 		case 'LIMIT_LOW':
-			return side === 'in' ? { code, side, message: `The price has moved: a wallet with ${show(needs)} in its channel cannot change back while the most a day is ${sats(offer.mostSats)} sats.`, ...more() }
-				: { code, side, message: `A wallet behind it has a channel that is too large to change to ${name}: the largest wallet is ${sats(offer.largestSats)} sats.`, press: 'offer' };
-		case 'CAP_NEAR': {
-			const short = BigInt(has) < BigInt(needs);
-			const until = at(today.endsAt);
-			const message = side === 'in' ? (short ? `Today's limit is nearly used up: a full wallet cannot change back before ${until}.` : `Near today's limit. At the limit no wallet can pay or change back until ${until}.`)
-				: `Near today's limit for selling. At the limit no wallet can change to ${name} or be paid in it until ${until}.`;
-			return { code: short ? 'CAP_SHORT' : code, side, message, ...more() };
-		}
+		case 'CAP_NEAR':
+			// Where nothing is traded by an offer, its limits are nobody's worry.
+			return today ? ofLimits(warning, about, asset, name) : null;
 		case 'HISTORY_LONG':
 			return { code, message: `What it has of ${name} went through too many hands for a switch. Add a new piece.`, press: 'units' };
 		case 'UNITS_SHORT':
@@ -154,9 +180,9 @@ function warningsOf(primary, about = {}) {
 		if (about.today && about.today.out.used === null) tell({ code: 'COUNT_UNREAD', message: `What was traded today cannot be read, so nothing is until ${at(about.today.endsAt)}.` });
 		for (const warning of primary.warnings) {
 			const { code } = warning;
-			if (COINS.has(code) && isTold(code, keep)) continue;
+			if (COINS.has(code) && (isEarly(keep, offer) || (code === 'NO_FREE_COIN' && !lacksCoin(primary)))) continue;
 			const own = ofOffer(warning, about, primary);
-			if (own) tell(own);
+			for (const one of [own].flat()) if (one) tell(one);
 			if (own !== undefined) continue;
 			const message = Object.hasOwn(WARNINGS, code) ? WARNINGS[code](warning) : `It reports a problem that this version of the app has no words for: ${code}.`;
 			tell({ code, message, ...(((COINS.has(code) && !keep) || code === 'BITCOIN_SHORT') && { press: 'bitcoin' }) });
@@ -216,4 +242,4 @@ function shortOf(stock, channel, offer = null) {
 	return found;
 }
 
-module.exports = { amountOf, called, dollarsOf, isClosing, linkOf, over, sats, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };
+module.exports = { amountOf, called, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };

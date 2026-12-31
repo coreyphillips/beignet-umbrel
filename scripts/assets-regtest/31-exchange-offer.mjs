@@ -360,7 +360,9 @@ try {
 	step('bitcoin has fallen, and the price is typed');
 	await own.price(String(FALLEN));
 	book.dollars = FALLEN;
-	await trading('trades');
+	// At this price more was sold today than the most a day comes to.
+	await trading('buys');
+	check('nothing more is sold today', offered().today.out.left === '0', JSON.stringify(offered().today));
 	await own.see('typed', {});
 	await pay(two, 1000);
 	const { dailyUnits } = offered().offer;

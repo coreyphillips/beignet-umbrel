@@ -54,12 +54,19 @@ const ago = (ms) => (ms < 1000 ? 'now' : `${fmtDuration(Math.floor(ms / 1000))} 
 const TRYING = 'The app keeps trying.';
 const notStopped = ({ until }, now) => `Not stopped yet: the exchange has not confirmed it. It gets no new price, so nothing is traded after ${moment(until, now)} at the latest. ${TRYING}`;
 
+const STOPPED = { all: 'stopped everything', sales: 'stopped selling' };
+
 /**
  * Whether it trades, by what its module says, or null where nothing is to be
  * said. That something is stopped stands there only once the module has said so.
  */
-export function tradingLine({ ready, reason, trading, offer }, now = Date.now()) {
-	if (!trading) return null;
+export function tradingLine(about, now = Date.now()) {
+	const line = about.trading && stateLine(about, now);
+	const what = line && STOPPED[about.trading.unwritten];
+	return what ? `${line} That you ${what} is not saved yet, since the disk does not take it. If the app starts again before that, it is forgotten.` : line;
+}
+
+function stateLine({ ready, reason, trading, offer }, now) {
 	const { state, since, until, why } = trading;
 	if (!ready) {
 		if (!offer && state === 'none') return null;
@@ -70,7 +77,11 @@ export function tradingLine({ ready, reason, trading, offer }, now = Date.now())
 	const name = offer && assetName(offer);
 	switch (state) {
 		case 'trades': return `It trades: wallets can change bitcoin to ${name} and back, and pay.`;
-		case 'buys': return `It buys ${name} back and sells none.`;
+		case 'buys': return until ? `It buys ${name} back, and sells none until ${moment(until, now)}.` : `It buys ${name} back and sells none.`;
+		case 'sells': return `It sells ${name}, and buys none back until ${moment(until, now)}.`;
+		case 'used-up': return `Nothing is traded until ${moment(until, now)}.`;
+		case 'no-coin': return `No wallet can change bitcoin to ${name} or back now.`;
+		case 'no-units': return `It buys ${until ? `no ${name} back until ${moment(until, now)}` : `${name} back`}, and has none now for a wallet to change to.`;
 		case 'stopped': return `You stopped everything ${when(since, now)}. No wallet can pay, be paid or change back.`;
 		case 'stopping': return notStopped(trading, now);
 		case 'sells-still':
@@ -98,14 +109,18 @@ export function worthOf(worth) {
 
 /** What a wallet gets for its bitcoin and what is earned with it, at the price that the numbers were worked out by. */
 export function numbersLines({ numbers, price }, { largest }) {
-	const wallet = `wallet of ${sats(readWhole(largest))} gets ${assetAmount(numbers.units, numbers)}, and you earn about ${sats(numbers.earnSats)}. One ${assetName(numbers)} is worth ${grouped(numbers.unitSats)} sats.`;
+	const wallet = `wallet of ${sats(readWhole(largest))} gets up to ${assetAmount(numbers.units, numbers)}, and you earn about ${sats(numbers.earnSats)}. One ${assetName(numbers)} is worth ${grouped(numbers.unitSats)} sats.`;
 	return [price ? `At ${dollars(price.dollars)} dollars for one bitcoin a ${wallet}` : `A ${wallet}`];
 }
 
-/** What a wrong price can cost. An asset that is worth sats has no price, but what was typed for it can be wrong. */
-export function riskLine({ wrongSats, hardSats }, worth = null) {
-	return worth?.kind === 'sats' ? `If what one unit is worth is wrong by 10%, that costs you up to ${sats(wrongSats)} a day. However wrong it is, a day costs at most ${sats(hardSats)} on each side.`
-		: `If bitcoin's price is wrong by 10% for a day, that costs you up to ${sats(wrongSats)}. However wrong it gets, the first day costs at most ${sats(hardSats)} on each side.`;
+/** What one unit is worth is held against nothing, so this stands beside it, before the press. */
+export const worthHint = (risks) => `Nothing checks this number.${risks ? ` Half of the real worth would cost you up to ${sats(risks.twiceSats)} a day, and a tenth of it up to ${sats(risks.tenfoldSats)}.` : ''}`;
+
+/** What a wrong price can cost. `by`: "typed" for a price that was typed, "sats" where one unit is worth sats and there is no price. */
+export function riskLine({ wrongSats, hardSats, worthSats, twiceSats, tenfoldSats }, by = null) {
+	if (by === 'sats') return `If what one unit is worth is wrong by 10%, that costs you up to ${sats(worthSats)} a day.`;
+	if (by === 'typed') return `If a price that you type is wrong by 10%, that costs you up to ${sats(wrongSats)} a day. Twice the real price costs up to ${sats(twiceSats)}, and ten times up to ${sats(tenfoldSats)}.`;
+	return `If bitcoin's price is wrong by 10% for a day, that costs you up to ${sats(wrongSats)}. However wrong it gets, the first day costs at most ${sats(hardSats)} on each side.`;
 }
 
 /** What the numbers mean for the wallets behind it. */
@@ -113,8 +128,9 @@ export function meansLines({ there, back, spareSats, fallPercent, name, decimals
 	const asset = assetName({ name, decimals });
 	const until = moment(endsAt, now);
 	const pays = spareSats > 0 ? `What wallets pay counts too: after ${sats(spareSats)}' worth a full wallet has to wait until ${until}.` : `What wallets pay counts too, so a full wallet can have to wait until ${until}.`;
+	const wallets = `${there.toLocaleString('en-US')} such ${there === 1 ? 'wallet' : 'wallets'}`;
 	return [
-		`In a day ${there.toLocaleString('en-US')} such ${there === 1 ? 'wallet' : 'wallets'} can change to ${asset}, and ${back.toLocaleString('en-US')} can change back. ${pays}`,
+		`${worth.kind === 'sats' ? `In a day ${wallets}` : `At this price ${wallets} a day`} can change to ${asset}, and ${back.toLocaleString('en-US')} can change back. ${pays}`,
 		`Two wallets of ${sats(readWhole(largest))} cannot change at the same time. The second one waits until the price of the first is over: two minutes as a rule, ten at most.`,
 		...(worth.kind === 'sats' ? [] : [`If bitcoin falls by more than ${fallPercent}%, a full wallet cannot change back until you raise the most a day. This page tells you when.`])
 	];
@@ -170,13 +186,13 @@ export function compareLine({ dollars: typed, compared, risks }) {
 
 // ── What a warning lets one do ──
 
-/** What a raise of the most a day can cost, for beside its press. `far`: the price of now is far above the lowest one of the day. */
+/** What a raise of the most a day comes to and can cost, for beside its press, which counts the day anew by the price of now. `far`: that is far above the lowest one of the day. */
 export function raiseLine(raise) {
 	if (!raise) return 'You can raise the most a day once there is a price.';
-	const { mostSats, same, dollars: price, far, wrongSats, hardSats } = raise;
-	const cost = `a price that is wrong by 10% costs you up to ${sats(wrongSats)}, and however wrong it gets, the first day costs at most ${sats(hardSats)} on each side.`;
-	const what = same ? `The most a day goes by the lowest price of the day. At the price of now${price ? `, ${dollars(price)} dollars` : ''}, ${sats(mostSats)} are enough. A${cost.slice(1)}` : `With ${sats(mostSats)} a day ${cost}`;
-	return far ? `${what} ${far}` : what;
+	const { mostSats, same, dollars: price, typed, far } = raise;
+	const counted = price ? `, counted at ${typed ? 'the ' : ''}${dollars(price)} dollars for one bitcoin${typed ? ' that you typed' : ''}` : '';
+	const what = same ? `The most a day goes by the lowest price of the day. At the price of now${price ? `, ${dollars(price)} dollars` : ''}, ${sats(mostSats)} are enough.` : `The most a day is then ${sats(mostSats)}${counted}.`;
+	return [what, riskLine(raise, price ? typed && 'typed' : 'sats'), far].filter(Boolean).join(' ');
 }
 
 const PRESSES = { offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out' };

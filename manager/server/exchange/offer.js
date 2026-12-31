@@ -20,10 +20,10 @@ const { clearRate } = require('../price/file');
 const { marketOf, rateOf } = require('../price/rate');
 const { typePrice } = require('../price/typed');
 const { NOTHING, bidOf, dayAfter, dayAnew, numbersOf, raiseTo, readDollars, risksOf, satsFor, termsOf, tradedSats, unitsFor } = require('./amounts');
-const { boundsOf, percent, readForm, refusal, refuseOffer, takesFor } = require('./form');
+const { boundsOf, percent, readForm, refusal, refuseOffer, refuseOther, takesFor } = require('./form');
 const { FAR_HUNDREDTHS, OFFER_FORM, POST_AGAIN_HUNDREDTHS, QUOTES_OUT_MS, SHOWN_HUNDREDTHS, STOP_TAKES_MS, SUGGESTED } = require('./limits');
 const { exchangePaths, httpError } = require('./maker');
-const { amountOf, called, sats, sentence } = require('./view');
+const { amountOf, called, lacksCoin, sats, sentence } = require('./view');
 
 const PRIMARY = '/x/assets/primary';
 const DAY_MS = 86400000;
@@ -267,6 +267,9 @@ class Offer {
 			if (revision !== before.revision || !/^\d{1,20}$/.test(units) || !near(BigInt(units), BigInt(numbers.units), SHOWN_HUNDREDTHS)) throw changed();
 			return worked;
 		}, ({ fields, unit, bid, typed }, primary, offer) => {
+			// A wallet can have taken what was on offer until now while this was worked out.
+			const other = refuseOther(fields.assetId, primary);
+			if (other) throw httpError(409, other.code, other.message);
 			const { today, quoted } = primary.assets.find(({ assetId }) => assetId === fields.assetId) ?? { today: { out: { used: '0' }, in: { used: '0' } }, quoted: { out: '0', in: '0' } };
 			const used = Object.fromEntries(SIDES.map((side) => [side, today[side].used]));
 			if (!quoted || SIDES.some((side) => used[side] === null)) throw httpError(409, 'UNREAD', 'Nothing was changed: what was traded today cannot be read.');
@@ -342,7 +345,7 @@ class Offer {
 		const about = { assetId: fields.assetId, ...asset };
 		const numbers = numbersOf({ rate, decimals: asset.decimals, ...fields });
 		const wrong = refuseOffer(fields, { bid, before: offer, primary, asset: about, bounds });
-		return { problem: wrong, numbers: { ...numbers, ...asset }, price: priced.shown, far: this._far(id, { fields, bid, priced, about, before: before.offer }), risks, before, fields, unit: asset, bid, typed: priced.typed };
+		return { problem: wrong, numbers: { ...numbers, ...asset }, price: priced.shown, far: this._far(id, { fields, bid, priced, about, before: before.offer, day: primary.day }), risks, before, fields, unit: asset, bid, typed: priced.typed };
 	}
 
 	/** The price that a form is worked out by: one that was typed with it, the one that counts now, or else what the exchanges say. */
@@ -365,13 +368,14 @@ class Offer {
 		return { mid: found.mid, typed, shown: { dollars: decimal.write(found.mid), typed: !!typed, from: names(found.near ?? []), ageMs: ageOf(found, this._clock) } };
 	}
 
-	/** Why a press on this takes a second one, or null: more than a tenth off the lowest price of the day, or a typed price that is that far from the exchanges', or that nothing can be held against. */
-	_far(id, { fields, bid, priced = {}, about, before }) {
+	/** Why a press on this takes a second one, or null: more than a tenth off the lowest price of the last day, or a typed price that is that far from the exchanges', or that nothing can be held against. */
+	_far(id, { fields, bid, priced = {}, about, before, day }) {
 		const gains = 'If this is wrong, whoever trades with you gains the difference.';
 		if (before?.assetId === fields.assetId) {
 			const lowest = BigInt(before.day.lowest);
 			const gets = (one) => `${amountOf(unitsFor(fields.largestSats, one), about.decimals)} ${called(about)}`;
-			if (!near(lowest, bid, FAR_HUNDREDTHS)) return `A wallet of ${sats(fields.largestSats)} sats then gets ${gets(bid)}. At the lowest price since the count of today began it was ${gets(lowest)}. ${gains}`;
+			const since = before.day.day === day ? 'since the count of today began' : 'of its last day of trading';
+			if (!near(lowest, bid, FAR_HUNDREDTHS)) return `A wallet of ${sats(fields.largestSats)} sats then gets up to ${gets(bid)}. At the lowest price ${since} it was ${gets(lowest)}. ${gains}`;
 		}
 		if (!('heard' in priced)) return null;
 		const compared = this._compare(priced.shown.dollars, priced.heard);
@@ -509,7 +513,9 @@ class Offer {
 		const here = Array.isArray(primary?.assets) ? primary : null;
 		if (stoppedAt && here?.stopped === null) delete own.told.stop;
 		const refused = here && holds(here, offer) ? null : own.refused;
-		const trading = tradingOf({ offer, stoppedAt, refused, soldUntil: own.soldUntil }, here);
+		// The module keeps a stop of everything itself, and that nothing is sold only the record says.
+		const unwritten = own.wish.stoppedAt && here?.stopped == null ? 'all' : own.wish.sellsNoMore ? 'sales' : null;
+		const trading = { ...tradingOf({ offer, stoppedAt, refused, soldUntil: own.soldUntil }, here), ...(unwritten && { unwritten }) };
 		if (!counts(offer)) {
 			const { earn, walletSats, days } = SUGGESTED;
 			const largest = here?.coins?.keep?.sats ?? walletSats;
@@ -519,24 +525,32 @@ class Offer {
 		const { assetId, name, decimals, worth, earnPpm, largestSats, mostSats, selling, revision } = offer;
 		return {
 			trading,
-			offer: { assetId, name, decimals, worth, earn: percent(earnPpm), largestSats, mostSats, selling, revision, counts: true, missing: here && missingOf(offer, here), ...risksOf(mostSats) },
+			offer: { assetId, name, decimals, worth, earn: percent(earnPpm), largestSats, mostSats, selling, revision, counts: true, missing: here && missingOf(offer, here) },
 			form: formOf(offer),
 			price: own.feed && priceOf(own.feed, this.manager.prices.called, this._clock),
-			today: here && todayOf(offer, here)
+			today: here && todayOf(offer, here, this._bidNow(id) ?? own.bids.at(-1)?.bid ?? offer.day.lowest)
 		};
+	}
+
+	/** The bid by the price that counts now, or null without one. */
+	_bidNow(id) {
+		const { offer } = this._now(id);
+		const { feed } = this._own(id);
+		if (!feed || feed.found.why !== null) return null;
+		const { mid } = feed.found;
+		return bidOf(rateOf({ worth: offer.worth, decimals: offer.decimals, price: mid && { mid, market: feed.market } }), offer.earnPpm);
 	}
 
 	/** The raise of "most a day" with which so many units more fit into today, or null without a price. */
 	raiseFor(id, side, needs, primary) {
 		const { offer } = this._now(id);
-		const { feed } = this._own(id);
-		const usedSats = counts(offer) ? todayOf(offer, primary)?.[side].usedSats ?? null : null;
-		if (!feed || feed.found.why !== null || usedSats === null) return null;
-		const { mid } = feed.found;
-		const bid = bidOf(rateOf({ worth: offer.worth, decimals: offer.decimals, price: mid && { mid, market: feed.market } }), offer.earnPpm);
+		const bid = counts(offer) ? this._bidNow(id) : null;
+		const usedSats = bid === null ? null : todayOf(offer, primary, bid)?.[side].usedSats ?? null;
+		if (usedSats === null) return null;
+		const { found: { mid }, typed } = this._own(id).feed;
 		const mostSats = raiseTo({ ...offer, usedSats, needSats: satsFor(needs, bid) });
-		return { mostSats, same: mostSats === offer.mostSats, units: String(unitsFor(offer.largestSats, bid)), revision: offer.revision, dollars: mid && decimal.write(mid),
-			far: this._far(id, { fields: offer, bid, about: offer, before: offer }), ...risksOf(mostSats) };
+		return { mostSats, same: mostSats === offer.mostSats, units: String(unitsFor(offer.largestSats, bid)), revision: offer.revision, dollars: mid && decimal.write(mid), typed: !!typed,
+			far: this._far(id, { fields: offer, bid, about: offer, before: offer, day: primary.day }), ...risksOf(mostSats) };
 	}
 }
 
@@ -546,7 +560,10 @@ function formOf({ assetId, worth, earnPpm, largestSats, mostSats }) {
 	return { assetId, worth: { kind, amount: worth[kind] ?? null }, earn: percent(earnPpm), largest: String(largestSats), most: String(mostSats) };
 }
 
-/** What it does now, by what the module says. */
+/** When the count of a day begins anew after `now`. */
+const nextDay = (now) => new Date(now).setUTCHours(24, 0, 0, 0);
+
+/** What it does now, by what the module says. `until` is when a side that is used up trades again. */
 function tradingOf({ offer, stoppedAt, refused, soldUntil }, primary) {
 	if (primary && primary.stopped !== null) return { state: 'stopped', since: stoppedAt ?? primary.stopped };
 	if (stoppedAt) return { state: 'stopping', since: stoppedAt, until: stoppedAt + STOP_TAKES_MS };
@@ -556,8 +573,17 @@ function tradingOf({ offer, stoppedAt, refused, soldUntil }, primary) {
 	const here = primary.assets.find(({ assetId }) => assetId === offer.assetId);
 	if (!offer.selling && here?.offer && here.offer.maxUnitsOut !== '0') return { state: 'sells-still', until: soldUntil, why: refused };
 	if (!here?.offer || refused) return { state: 'untaken', why: refused };
-	if (here.price.reason || here.offer.maxUnitsIn === '0' || primary.terms?.reason === 'ROUTING_TERMS_LOW') return { state: 'waits' };
-	return { state: offer.selling && here.offer.maxUnitsOut !== '0' ? 'trades' : 'buys' };
+	const { today, units } = here;
+	if (here.price.reason || here.offer.maxUnitsIn === '0' || primary.terms?.reason === 'ROUTING_TERMS_LOW' || today.out.used === null) return { state: 'waits' };
+	const until = nextDay(primary.now);
+	const offered = offer.selling && here.offer.maxUnitsOut !== '0';
+	const sells = offered && today.out.left !== '0';
+	const buys = today.in.left !== '0';
+	if (!sells && !buys) return { state: 'used-up', until };
+	if (lacksCoin(primary)) return { state: 'no-coin' };
+	if (!sells) return { state: 'buys', ...(offered && { until }) };
+	if (units?.switchable === '0') return { state: 'no-units', ...(!buys && { until }) };
+	return buys ? { state: 'trades' } : { state: 'sells', until };
 }
 
 function priceOf(feed, names, clock) {
@@ -572,19 +598,27 @@ function missingOf({ assetId, largestSats, bid }, { assets }) {
 	return lacks > 0n ? String(lacks) : null;
 }
 
-/** The day as the module counts it, in units and in sats. The sats are what the units of the day came to at the most, so that used and left are together what was typed. */
-function todayOf(offer, { now, day, assets }) {
+/**
+ * The day as the module counts it, in units and in sats. What is used is what
+ * its units came to at the most, and what is left makes that up to what was
+ * typed. By `bid`, the price of now, it can be less: the units that are left
+ * are those of the lowest price of the day. `largest` is what the largest
+ * wallet gets by it.
+ */
+function todayOf(offer, { now, day, assets }, bid) {
 	const here = assets.find(({ assetId }) => assetId === offer.assetId);
 	if (!here) return null;
 	const kept = offer.day.day === day ? offer.day : { ...offer.day, before: NOTHING };
 	const side = (which) => {
 		const { used, left } = here.today[which];
-		const usedSats = used === null ? null : tradedSats(kept, which, used);
-		return { used, left, usedSats, leftSats: used === null ? null : left === '0' ? 0 : Math.max(0, offer.mostSats - usedSats), quoted: here.quoted?.[which] ?? null };
+		const quoted = here.quoted?.[which] ?? null;
+		if (used === null) return { used, left, usedSats: null, leftSats: null, quoted };
+		const usedSats = tradedSats(kept, which, used);
+		const rest = Math.max(0, offer.mostSats - usedSats);
+		const leftSats = left === '0' ? 0 : left === null || BigInt(left) >= unitsFor(rest, bid) ? rest : satsFor(left, bid);
+		return { used, left, usedSats, leftSats, quoted };
 	};
-	const midnight = new Date(now);
-	midnight.setUTCHours(24, 0, 0, 0);
-	return { endsAt: midnight.getTime(), out: side('out'), in: side('in') };
+	return { endsAt: nextDay(now), largest: String(unitsFor(offer.largestSats, bid)), out: side('out'), in: side('in') };
 }
 
 module.exports = { Offer, counts };

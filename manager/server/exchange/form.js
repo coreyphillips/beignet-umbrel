@@ -8,7 +8,7 @@
 const decimal = require('../price/decimal');
 const { leastDaySats, leastEarnPpm, MOST_UNITS, readPercent, readSats, readWorth, satsFor, unitsFor } = require('./amounts');
 const { LEAST_EARN_PPM, LEAST_WALLET_SATS, MOST_EARN_PPM, MOST_WALLET_SATS, ROOM_PPM, ROOM_TENTHS } = require('./limits');
-const { amountOf, called, sats, waitOf } = require('./view');
+const { amountOf, called, fullestOf, sats, waitOf } = require('./view');
 
 const ID = /^[0-9a-f]{64}$/;
 const refusal = (code, field, message) => ({ code, field, message });
@@ -64,6 +64,12 @@ const some = (units) => units !== '0';
 const isOut = ({ wallets, units, underWay, quoted }) => !wallets || wallets.length > 0 || some(units?.inChannels) || !underWay || !quoted ||
 	['out', 'in'].some((side) => some(underWay[side].units) || some(quoted[side]));
 
+/** Why an exchange that has traded another asset cannot offer this one yet, or null. */
+function refuseOther(assetId, { assets }) {
+	const other = assets.find((one) => one.assetId !== assetId && isOut(one));
+	return other ? refusal('OTHER_ASSET', 'asset', `A wallet still holds ${called({ assetId: other.assetId, name: other.unit?.ticker ?? other.unit?.name })}. You can offer another asset when every wallet has changed back or closed its channel.`) : null;
+}
+
 /**
  * What is wrong with an offer at this price, with what the exchange has and who
  * is behind it. `before` is the last offer, or null, and `primary` what the
@@ -77,14 +83,11 @@ function refuseOffer(fields, { bid, before, primary, asset, bounds }) {
 	const show = (amount) => amountOf(amount, asset.decimals);
 	if (!units) return refusal('UNITS_TOO_LARGE', 'worth', `At this price ${sats(largestSats)} sats do not buy the smallest unit.`);
 	if (unitsFor(mostSats, bid) > MOST_UNITS || (units * BigInt(ROOM_TENTHS)) / 10n > MOST_UNITS) return refusal('TOO_MANY_UNITS', 'most', 'That is more units than an offer can hold.');
-	const other = primary.assets.find((one) => one.assetId !== fields.assetId && isOut(one));
-	if (other)
-		return refusal('OTHER_ASSET', 'asset', `A wallet still holds ${called({ assetId: other.assetId, name: other.unit?.ticker ?? other.unit?.name })}. You can offer another asset when every wallet has changed back or closed its channel.`);
-	const wrong = refuseNumbers(fields, bounds);
+	const wrong = refuseOther(fields.assetId, primary) ?? refuseNumbers(fields, bounds);
 	if (wrong) return wrong;
 	const here = primary.assets.find(({ assetId }) => assetId === fields.assetId);
 	if (here && !here.wallets) return refusal('UNREAD', null, 'What the wallets behind it hold cannot be read now. Try again in a minute.');
-	const fullest = (here?.wallets ?? []).reduce((most, one) => (BigInt(one.units) > most ? BigInt(one.units) : most), 0n);
+	const fullest = fullestOf(here?.wallets ?? []);
 	const needs = Math.ceil((satsFor(fullest, bid) * ROOM_TENTHS) / 10);
 	if (mostSats < needs)
 		return refusal('MOST_LOW', 'most', `A wallet behind it has ${show(fullest)} ${name} in its channel. The most a day has to be at least ${sats(needs)} sats, or it could not change back.`);
@@ -104,4 +107,4 @@ function refuseOffer(fields, { bid, before, primary, asset, bounds }) {
 	return null;
 }
 
-module.exports = { boundsOf, percent, readForm, refusal, refuseOffer, takesFor };
+module.exports = { boundsOf, percent, readForm, refusal, refuseOffer, refuseOther, takesFor };

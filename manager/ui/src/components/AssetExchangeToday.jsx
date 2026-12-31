@@ -7,7 +7,7 @@ import { STOP_ALL, STOP_SELLING, closeLines, offerLines, pressLabel, priceLine, 
 import { shortId } from '../lib/format.js';
 
 const WHOLE = { style: { flexBasis: '100%' } };
-const FINE = new Set(['trades', 'buys', 'none']);
+const FINE = new Set(['trades', 'buys', 'no-units', 'none']);
 
 /**
  * Whether it trades, and the two ways to stop it, which stand there in every
@@ -23,7 +23,7 @@ export function Trading({ state, old, busy, halting, onStop, onStart, onSelling 
 	const counts = !!offer?.counts;
 	return (
 		<>
-			<div role="status" className={!old && ready && FINE.has(now) ? 'info-note' : 'error-note'} data-testid="exchange-trading">
+			<div role="status" className={!old && ready && FINE.has(now) && !trading.unwritten ? 'info-note' : 'error-note'} data-testid="exchange-trading">
 				{line}
 			</div>
 			{(offer || stopped || now === 'stopping') && (

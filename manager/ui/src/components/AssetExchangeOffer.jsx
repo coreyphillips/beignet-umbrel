@@ -3,7 +3,7 @@ import { manager } from '../api.js';
 import { useAsked } from './AssetExchangeStock.jsx';
 import { Button, DetailRow, ErrorNote, Field } from './ui.jsx';
 import { assetName } from '../lib/asset-exchange.js';
-import { compareLine, isAtEdge, meansLines, mostHint, numbersLines, priceLine, riskLine, sourceLines } from '../lib/asset-offer.js';
+import { compareLine, isAtEdge, meansLines, mostHint, numbersLines, priceLine, riskLine, sourceLines, worthHint } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const PAUSE_MS = 300;
@@ -78,7 +78,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 				</select>
 			</Field>
 			{kind !== 'usdt' && (
-				<Field label={kind === 'sats' ? 'How many sats' : 'How many dollars'}>
+				<Field label={kind === 'sats' ? 'How many sats' : 'How many dollars'} hint={worthHint(risks)}>
 					<input value={amount ?? ''} inputMode="decimal" data-testid="offer-amount" onChange={(e) => setForm({ ...form, worth: { kind, amount: e.target.value } })} />
 				</Field>
 			)}
@@ -99,7 +99,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 					<input value={typed} inputMode="decimal" data-testid="offer-price" onChange={(e) => setTyped(e.target.value)} />
 				</Field>
 			)}
-			{risks && <Notes lines={[riskLine(risks, asked.worth)]} tone="error-note" old={!fresh} />}
+			{risks && <Notes lines={[riskLine(risks, asked.worth.kind === 'sats' ? 'sats' : (wantsPrice || price?.typed) && 'typed')]} tone="error-note" old={!fresh} />}
 			{numbers && <Notes lines={numbersLines({ numbers, price }, asked)} old={!fresh} />}
 			{numbers && (
 				<details className="field" open={edge} data-testid="offer-means">

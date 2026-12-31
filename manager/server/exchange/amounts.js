@@ -25,9 +25,6 @@ const SATS_PER_BTC = 100_000_000n;
 const SCALE = SATS_PER_BTC * 10n ** BigInt(PLACES);
 const MOST_UNITS = 2n ** 64n - 1n;
 const MOST_SATS = 2_100_000_000_000_000;
-const DAY_MS = 86_400_000;
-// So many days without a price count: more would only make a long number.
-const MOST_DAYS = 60;
 
 const GROUPED = /^\d{1,3}(,\d{3})+$/;
 const least = (a, b) => (a < b ? a : b);
@@ -112,8 +109,7 @@ function tradedSats({ lowest, before }, side, units) {
 function dayAfter(kept, { day, bid, recent }) {
 	// A clock that was set back begins no new day.
 	if (day <= kept.day) return bid < BigInt(kept.lowest) ? { ...kept, lowest: String(bid) } : kept;
-	const days = BigInt(Math.min(MOST_DAYS, Math.round((Date.parse(day) - Date.parse(kept.day)) / DAY_MS)));
-	const first = least(bid, (BigInt(kept.first) * DAY_GROWS_TENTHS ** days) / 10n ** days);
+	const first = least(bid, (BigInt(kept.first) * DAY_GROWS_TENTHS) / 10n);
 	return { day, first: String(first), lowest: String(recent.reduce(least, first)), before: NOTHING };
 }
 
@@ -125,8 +121,13 @@ function dayAfter(kept, { day, bid, recent }) {
 function dayAnew(kept, { day, bid, used, quoted }) {
 	const old = !kept ? { lowest: String(bid), before: NOTHING } : kept.day === day ? kept : { ...kept, before: NOTHING };
 	const before = (side) => {
+		const { openUnits, openSats } = old.before[side];
+		const open = BigInt(quoted[side]);
 		const sats = tradedSats(old, side, used[side]);
-		return { units: used[side], sats, openUnits: quoted[side], openSats: tradedSats(old, side, BigInt(used[side]) + BigInt(quoted[side])) - sats };
+		const theirSats = tradedSats(old, side, BigInt(used[side]) + open) - sats;
+		// Nobody knows which of them is taken, so all of them count as the dearest: as so many units as their sats buy at its price.
+		const dearest = [open, unitsFor(theirSats, old.lowest), ...(openSats ? [(BigInt(theirSats) * BigInt(openUnits)) / BigInt(openSats)] : [])].reduce(least);
+		return { units: used[side], sats, openUnits: String(dearest || least(open, 1n)), openSats: theirSats };
 	};
 	return { day, first: String(bid), lowest: String(bid), before: { out: before('out'), in: before('in') } };
 }
@@ -175,12 +176,24 @@ function numbersOf({ rate, decimals, earnPpm, largestSats, mostSats }) {
 		there: Math.floor(mostSats / largestSats),
 		back: Math.floor(mostSats / full),
 		spareSats: Math.max(0, mostSats - full),
-		fallPercent: Math.max(0, Math.floor(100 - (100 * full) / mostSats)),
-		...risksOf(mostSats)
+		fallPercent: Math.max(0, Math.floor(100 - (100 * full) / mostSats))
 	};
 }
 
-/** What a wrong price can cost: a tenth off for a day, and by any amount on the first day, on each side. */
-const risksOf = (mostSats) => ({ wrongSats: Math.ceil(mostSats / WRONG_TENTH), hardSats: Math.ceil((mostSats * Number(DAY_GROWS_TENTHS)) / 10) });
+/**
+ * What a wrong number can cost in a day. A price that gets wrong after a press:
+ * a tenth off, and by any amount on the first day, on each side. But by a price
+ * that was typed for the press, and by what one unit is worth, the day itself is
+ * counted. At twice the real price twice the units go for the same sats, so all
+ * of the sats are lost once, and at ten times the price nine times. A worth that
+ * is a tenth too low sells a ninth too many units.
+ */
+const risksOf = (mostSats) => ({
+	wrongSats: Math.ceil(mostSats / WRONG_TENTH),
+	hardSats: Math.ceil((mostSats * Number(DAY_GROWS_TENTHS)) / 10),
+	worthSats: Math.ceil(mostSats / (WRONG_TENTH - 1)),
+	twiceSats: mostSats,
+	tenfoldSats: 9 * mostSats
+});
 
 module.exports = { MOST_UNITS, NOTHING, bidOf, capOf, dayAfter, dayAnew, fullSats, leastDaySats, leastEarnPpm, numbersOf, raiseTo, readDollars, readPercent, readSats, readWorth, risksOf, satsFor, termsOf, tradedSats, unitsFor };
