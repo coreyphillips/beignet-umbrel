@@ -95,9 +95,9 @@ test('the row of its bitcoin sends it out once there is some, and says what is o
 	assert.equal(await shows({ stock: stock(null) }), true, 'unknown is not none');
 	const waits = 'are on their way out and wait for their block.';
 	assert.equal(await shows({ stock: stock(0), sending: { ...PAYMENT, status: 'sent' } }, `699,110 sats ${waits}`, TXID), true);
-	assert.equal(await shows({ sending: { ...PAYMENT, status: 'waiting' } }, 'The network has not taken this payment of 699,110 sats yet. The app offers the same one again until it does.', TXID), true);
+	assert.equal(await shows({ sending: { ...PAYMENT, status: 'waiting' } }, 'The network has not said yet that it took this payment of 699,110 sats. The app offers the same one again until it does.', TXID), true);
 	page.silent(waits);
-	assert.equal(await shows({ sending: REVIEW }, '699,110 sats are held for a payment that was looked at and not sent, for ten minutes at most.'), true);
+	assert.equal(await shows({ sending: REVIEW }, '700,000 sats are held for a payment that was looked at and not sent, for ten minutes at most.'), true);
 	page.silent(TXID);
 	assert.equal(await shows({ sending: { status: 'unread' } }, 'Whether a payment out of it is under way cannot be read now.'), true);
 	assert.equal(await shows({ sending: { ...PAYMENT, status: 'confirmed' } }), true, 'it can be looked up');
@@ -140,10 +140,10 @@ test('an address, then what arrives, what it costs and what stays, then the pres
 	assert.deepEqual(page.asked('cancel'), [], 'what is out is not taken back');
 });
 
-test('where all of it goes, it says that nothing stays', async (t) => {
+test('where all that is free goes, it says that none of it stays', async (t) => {
 	const page = await open(t, { sending: { ...REVIEW, stays: [], warning: null } });
 	await page.press('Send bitcoin out');
-	page.says('StaysNothing stays in it.');
+	page.says('StaysNo free bitcoin stays in it.');
 	page.silent(WARNING);
 });
 

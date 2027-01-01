@@ -115,11 +115,11 @@ export function unitLines({ units, waiting }, limited = false) {
 
 /** How its last payment out stands. */
 export function sendingLines(sending) {
-	const amount = sats(sending?.amountSats);
+	const amount = sats(sending?.status === 'review' ? sending.amountSats + sending.feeSats : sending?.amountSats);
 	return {
 		unread: ['Whether a payment out of it is under way cannot be read now.'],
 		review: [`${amount} are held for a payment that was looked at and not sent, for ten minutes at most.`],
-		waiting: [`The network has not taken this payment of ${amount} yet. The app offers the same one again until it does.`],
+		waiting: [`The network has not said yet that it took this payment of ${amount}. The app offers the same one again until it does.`],
 		sent: [`${amount} are on their way out and wait for their block. More can go once they have it.`],
 		confirmed: [`The last payment out is confirmed: ${amount}.`]
 	}[sending?.status] ?? [];

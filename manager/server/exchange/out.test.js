@@ -164,13 +164,16 @@ test('the bitcoin that goes out of the asset exchange', { concurrency: 4 }, asyn
 		says({ [PRIMARY]: { ...primary, coins: { ...primary.coins, kept: { count: 1, sats: 60000 }, keep: { split: { confirmations: 0 } } } } });
 		const both = (await see()).body.result.sending;
 		assert.deepEqual([both.amountSats, both.stays, both.warning], [460000 - feeOf(2), [], null]);
+		says({});
+		put(400000, { valueSats: 300000, height: 0 });
+		assert.equal((await see()).body.result.sending.warning, null, 'a wallet can change with what waits for its block');
 		put(400000);
 		// A block between two answers, and one more look is enough.
 		for (const route of [PRIMARY, 'GET /utxos', 'GET /channels']) {
 			says({ [route]: { once: route === PRIMARY ? { ...primary, coins: { ...primary.coins, free: { count: 0, sats: 0 } } } : route === 'GET /utxos' ? [] : 'silence' } });
 			assert.equal((await see()).status, 200, route);
 		}
-		assert.deepEqual(sweeps().map(({ debitSats }) => debitSats), [400000, 460000, 400000, 400000, 400000]);
+		assert.deepEqual(sweeps().map(({ debitSats }) => debitSats), [400000, 460000, 400000, 400000, 400000, 400000]);
 		assert.equal(world.read().coins[id].length, 1);
 	});
 
@@ -227,6 +230,27 @@ test('the bitcoin that goes out of the asset exchange', { concurrency: 4 }, asyn
 		assert.equal((await see()).status, 200);
 	});
 
+	t.test('only a coin that the engine can pay with stays for a channel, and the others go', async (t) => {
+		const { world, id, says, put, see, press, sweeps } = await exchange(t);
+		const change = (valueSats) => ({ valueSats, address: 'bcrt1pchangeofaswitch' });
+		const stays = (sats) => [`${sats} sats stay for later fees of its channel. That takes at least 25,000 sats, and a coin goes whole or not at all.`];
+		says({ 'GET /channels': [{ channelId: 'ca'.repeat(32), peerPubkey: '02' + '44'.repeat(32), state: 'NORMAL', localBalanceSats: 60000, remoteBalanceSats: 40000, capacitySats: 100000, htlcCount: 0 }] });
+		for (const [coins, goes, left] of [
+			[[500000, 30000, change(390000)], [0, 2], stays('30,000')],
+			[[500000, change(390000)], [1], stays('500,000')],
+			[[12000, 13000, change(390000)], [2], stays('25,000')],
+			[[12000, 12000, change(390000)], [2], stays('24,000')],
+			[[change(390000), change(20000)], [0, 1], []]
+		]) {
+			put(...coins);
+			const looked = (await see()).body.result.sending;
+			assert.deepEqual([sweeps().at(-1).inputs.map(({ vout }) => vout).sort(), looked.stays], [goes, left]);
+			assert.equal((await press(looked.requestId)).body.result.sending?.status, 'sent', 'it takes nothing from a channel, whatever lies there');
+			assert.equal(world.read().coins[id].length, coins.length - goes.length);
+			world.mine(1);
+		}
+	});
+
 	t.test('when nothing may go, it says what is there and what that stays for', async (t) => {
 		const { says, put, see, asked, own } = await exchange(t);
 		const beside = (count) => says({ 'GET /channels': Array.from({ length: count }, () => ({ channelId: 'ca'.repeat(32), peerPubkey: '02' + '44'.repeat(32), state: 'NORMAL', localBalanceSats: 0, remoteBalanceSats: 0, capacitySats: 0, htlcCount: 0 })) });
@@ -235,7 +259,7 @@ test('the bitcoin that goes out of the asset exchange', { concurrency: 4 }, asyn
 			assert.deepEqual(code(refused), [409, 'NO_COINS']);
 			return said(refused);
 		};
-		assert.equal(await none(), 'Nothing can go: there is no bitcoin in it.');
+		assert.equal(await none(), 'Nothing can go: no bitcoin is free in it.');
 		put({ valueSats: 50000, frozen: true }, { valueSats: 7000, height: 0 }, { valueSats: 4000, units: true, frozen: true });
 		assert.equal(await none(), 'Nothing can go now. 50,000 sats stay because something that is under way holds them. 7,000 sats stay because they wait for their block. 4,000 sats stay under its units.');
 		beside(1);
@@ -276,6 +300,38 @@ test('the bitcoin that goes out of the asset exchange', { concurrency: 4 }, asyn
 		says({ 'GET /x/assets/info': { role: 'primary', ready: false } });
 		await own.reaches(id, 'STARTING');
 		for (const act of ['/sending', '/sending/confirm', '/sending/cancel']) assert.deepEqual(code(await own.ask('POST', `/${id}${act}`, { address: TO, requestId: 'x' })), [409, 'NOT_READY'], act);
+	});
+
+	t.test('a look that the engine had no time for is taken back with the next one, and no coin stays held for it', async (t) => {
+		const { own, id, world, says, see, sweeps } = await exchange(t, [400000, 300000], { times: { act: 400 } });
+		says({ busy: true });
+		assert.deepEqual(code(await see()), [409, 'NO_ANSWER']);
+		const { id: first } = own.records()[0].sending;
+		assert.deepEqual(code(await see()), [409, 'NO_ANSWER'], 'the engine does not know of it yet, and may still come to it');
+		assert.equal(own.records()[0].sending.id, first, 'so its name stays');
+		assert.deepEqual(sweeps(), []);
+		says({});
+		const { requestId } = (await see()).body.result.sending;
+		assert.deepEqual(sweeps().map((one) => [one.requestId, one.status]), [[first, 'cancelled'], [requestId, 'prepared']]);
+		assert.equal(world.read().coins[id].filter(({ frozen }) => frozen).length, 2, 'held for the last one');
+		says({ [SWEEP + 'cancel']: NO });
+		assert.deepEqual(code(await see()), [409, 'NO_ANSWER'], 'that one could not be taken back');
+		assert.equal(own.records()[0].sending.id, requestId, 'so its name stays too');
+	});
+
+	t.test('while the chain server is silent nothing is signed, and nothing is sent', async (t) => {
+		const { says, see, press, sending, asked } = await exchange(t, [400000]);
+		const silent = { 'POST /wallet/refresh': NO };
+		says(silent);
+		assert.deepEqual(code(await see()), [409, 'COINS_UNREAD']);
+		assert.equal(asked(SWEEP + 'prepare'), 0);
+		says({});
+		const { requestId } = (await see()).body.result.sending;
+		says(silent);
+		assert.deepEqual(code(await press(requestId)), [409, 'COINS_UNREAD']);
+		assert.deepEqual([(await sending()).status, asked(SWEEP + 'submit')], ['review', 0], 'it still stands');
+		says({});
+		assert.equal((await press(requestId)).body.result.sending.status, 'sent');
 	});
 
 	t.test('before its words are confirmed nothing goes', async (t) => {
@@ -323,11 +379,18 @@ test('the bitcoin that goes out of the asset exchange', { concurrency: 4 }, asyn
 		const more = await press(all);
 		assert.deepEqual([...code(more), said(more)], [409, 'MORE_STAYS', 'More has to stay now than when you looked. Look at it again.']);
 		assert.deepEqual([await sending(), held()], [null, 0]);
-		// What came in since is enough for it.
+		// What came in since is enough for it, if the engine can pay with it.
+		const comes = (address) => world.change((now) => { now.coins[id].push({ txid: 'ee'.repeat(32), vout: 0, valueSats: 25000, height: 95, frozen: false, address }); });
+		says({});
+		const other = await looked();
+		says({ 'GET /channels': channel });
+		comes('bcrt1pchangeofaswitch');
+		assert.deepEqual(code(await press(other)), [409, 'MORE_STAYS']);
+		put(400000, 300000);
 		says({});
 		const again = await looked();
 		says({ 'GET /channels': channel });
-		world.change((now) => { now.coins[id].push({ txid: 'ee'.repeat(32), vout: 0, valueSats: 25000, height: 95, frozen: false }); });
+		comes('bcrt1qpaidin');
 		assert.equal(asked(SWEEP + 'submit'), 0);
 		assert.equal((await press(again)).body.result.sending.status, 'sent');
 		assert.equal((await back(again)).body.error.code, 'ALREADY_SENDING', 'what is out cannot be taken back');
@@ -341,6 +404,10 @@ test('the bitcoin that goes out of the asset exchange', { concurrency: 4 }, asyn
 		const no = await press(refused);
 		assert.deepEqual([...code(no), said(no)], [409, 'SPEND_LIMIT', 'The exchange could not make this payment, and nothing was sent. Over a limit.']);
 		assert.deepEqual([await sending(), held()], [null, 0]);
+		says({});
+		const out = await looked();
+		says({ [SWEEP + 'submit']: { after: NO } });
+		assert.equal((await press(out)).body.result.sending?.status, 'sent', 'its record says that it has sent it after all');
 	});
 
 	t.test('while nobody looks, an old look is taken back, and what has no block is offered again', async (t) => {

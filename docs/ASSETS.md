@@ -522,7 +522,7 @@ Nothing else that an exchange does spends money of a wallet. **The channel is pu
 **Its bitcoin can be sent out again**, all that may go, in one payment to one address. The page first shows what arrives there, the network fee and what stays, and a press within ten minutes sends that. Meanwhile the exchange cannot use this bitcoin. Going back or leaving the page gives it back. These stay:
 
 - What carries units, what something under way holds, and what has no block yet.
-- At least 25,000 sats for each channel whose end may have to pay a fee of its own: one that stands, opens or is being closed, and one that was closed by force until that is settled. A coin goes whole or not at all.
+- At least 25,000 sats for each channel whose end may have to pay a fee of its own: one that stands, opens or is being closed, and one that was closed by force until that is settled. A coin goes whole or not at all. Only coins at an address that begins with `bc1q` count for this, because the engine pays such a fee with no others. So those at a taproot address always go, such as what a switch gave back.
 
 When the engine and the library's module do not agree on which bitcoin is free, nothing goes. Where nothing is left that a wallet could change with, no wallet can change to an asset or back until bitcoin comes in again, and the page says so before the press. Until the payment has a block, the page shows its transaction's ID and the app offers the same one to the network again. Its fee cannot be raised afterwards.
 

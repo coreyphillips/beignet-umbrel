@@ -32,13 +32,16 @@ const NATIVE = /^(bc|tb|bcrt)1/;
 const LOST = 'The exchange did not answer, so it is not known whether this was sent. Look at this page again in a minute.';
 
 const sum = (coins) => coins.reduce((sats, { valueSats }) => sats + valueSats, 0);
+// The engine pays for the end of a channel with these alone. What a switch gives back lies at a taproot address.
+const pays = ({ address }) => /^(bc|tb|bcrt)1q/.test(address);
 
-/** The largest that leave so much, each whole. */
+/** All that could not pay for an end, and of the others the largest that leave so much, each whole. */
 function chosen(free, keptSats) {
-	let sats = sum(free) - keptSats;
-	return [...free].sort((a, b) => b.valueSats - a.valueSats).filter(({ valueSats }) => {
-		const goes = valueSats <= sats;
-		if (goes) sats -= valueSats;
+	let sats = sum(free.filter(pays)) - keptSats;
+	return [...free].sort((a, b) => b.valueSats - a.valueSats).filter((coin) => {
+		if (!pays(coin)) return true;
+		const goes = coin.valueSats <= sats;
+		if (goes) sats -= coin.valueSats;
 		return goes;
 	});
 }
@@ -68,8 +71,10 @@ class Out {
 			const coins = chosen(free, channels * KEPT_SATS);
 			const debitSats = sum(coins);
 			const left = free.filter((coin) => !coins.includes(coin));
-			const stays = { ...stay, sats: sum(left), channels, sells: stay.sells || left.some(({ valueSats }) => valueSats >= leastSats) };
-			if (!coins.length) throw httpError(409, 'NO_COINS', ['Nothing can go' + (staysOf(stays).length ? ' now.' : ': there is no bitcoin in it.'), ...staysOf(stays)].join(' '));
+			// A wallet can change with what waits for its block too.
+			const sells = stay.sells || (stay.comingSats > 0 && stay.comingSats >= leastSats) || left.some(({ valueSats }) => valueSats >= leastSats);
+			const stays = { ...stay, sats: sum(left), channels, takes: coins.some(pays), sells };
+			if (!coins.length) throw httpError(409, 'NO_COINS', ['Nothing can go' + (staysOf(stays).length ? ' now.' : ': no bitcoin is free in it.'), ...staysOf(stays)].join(' '));
 			const satsPerVbyte = await this._rate(rec);
 			const requestId = crypto.randomUUID();
 			this.exchange._save(rec, { sending: { id: requestId, stays } });
@@ -91,9 +96,9 @@ class Out {
 				throw httpError(409, code, `${why} Look at it again.`);
 			};
 			if (Date.now() - sweep.createdAt > LOOK_MS) await again('REVIEW_OLD', 'This is older than ten minutes.');
-			// Its own coins are held, so what is free now is what stays.
+			// Its own coins are held, so what is free now is what stays. One that takes nothing of that leaves a channel no less.
 			const { free, channels } = await this._there(rec);
-			if (sum(free) < channels * KEPT_SATS) await again('MORE_STAYS', 'More has to stay now than when you looked.');
+			if (rec.sending.stays.takes && sum(free.filter(pays)) < channels * KEPT_SATS) await again('MORE_STAYS', 'More has to stay now than when you looked.');
 			const sent = await this._submit(rec, LOST);
 			// The engine may refuse after it has sent. Its record says which.
 			if (!sent.ok && (await this._sweep(rec, LOST))?.status === 'prepared') await this._refused(id, sent);
@@ -151,11 +156,17 @@ class Out {
 		return this._call(rec, 'POST', SWEEP + '/submit', { requestId: rec.sending.id }, lost);
 	}
 
-	/** Gives back what is held for the last one. */
+	/**
+	 * Gives back what is held for the last one. One that the engine does not know may still stand in its queue, where a read
+	 * does not stand. A cancel comes after it there, so only its answer says that nothing is held.
+	 */
 	async _release(rec) {
-		const { status = 'cancelled' } = (await this._sweep(rec)) ?? {};
+		if (!rec.sending) return;
+		const status = (await this._sweep(rec))?.status;
 		if (status === 'submitted') throw httpError(409, 'ALREADY_SENDING', 'The last payment out is not confirmed yet. More can go once it is.');
-		if (status !== 'cancelled' && status !== 'confirmed') await this._said(rec, 'POST', SWEEP + '/cancel', { requestId: rec.sending.id });
+		if (status === 'cancelled' || status === 'confirmed') return;
+		const { ok, error } = await this._call(rec, 'POST', SWEEP + '/cancel', { requestId: rec.sending.id });
+		if (!ok && error?.code !== 'NOT_FOUND') throw httpError(409, 'NO_ANSWER', 'The exchange did not answer. Try again in a minute.');
 	}
 
 	async _refused(id, { error }) {

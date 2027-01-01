@@ -5,8 +5,10 @@
  * One is a signed transaction that takes the coins that it was given, each whole. The
  * states, refusals and freezes are those of src/cli/onchain-sweep.ts of 0.47.15. Each
  * step is in the world's file before it is answered for, so a daemon that was killed
- * knows it again. In says.json, `unheard` is a network that takes nothing, and `age`
- * how long ago the next one seems to have been signed.
+ * knows it again. What changes one stands in a queue, as the engine's sends do, and a
+ * read does not. In says.json, `busy` is something else at the head of that queue,
+ * `unheard` is a network that takes nothing, and `age` how long ago the next one seems
+ * to have been signed.
  */
 const crypto = require('node:crypto');
 
@@ -23,8 +25,16 @@ function sweeps({ act, wallet, says }) {
 		return sweep ? step(world, sweep) ?? shown(world, sweep) : refusal(404, 'NOT_FOUND', 'Sweep not found');
 	});
 	const look = of(() => {});
-	return {
-		'GET /onchain/sweep': (_, query) => look({ requestId: query.get('requestId') }),
+	let last = Promise.resolve();
+	const queued = (step) => (asked) => {
+		const done = last.then(async () => {
+			while (says().busy) await new Promise((resolve) => setTimeout(resolve, 20));
+			return step(asked);
+		});
+		last = done.catch(() => {});
+		return done;
+	};
+	const sends = {
 		'POST /onchain/sweep/prepare': ({ requestId, address, satsPerVbyte, inputOutpoints: inputs, debitSats, maxFeeSats }) => act((world) => {
 			if (own(world)[requestId]) return shown(world, own(world)[requestId]);
 			const coins = coinsOf(world, inputs);
@@ -56,6 +66,10 @@ function sweeps({ act, wallet, says }) {
 			hold(world, sweep.inputs, false);
 			sweep.status = 'cancelled';
 		})
+	};
+	return {
+		'GET /onchain/sweep': (_, query) => look({ requestId: query.get('requestId') }),
+		...Object.fromEntries(Object.entries(sends).map(([route, step]) => [route, queued(step)]))
 	};
 }
 

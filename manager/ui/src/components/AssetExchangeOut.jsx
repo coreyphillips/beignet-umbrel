@@ -59,7 +59,7 @@ export function SendBitcoin({ id, state: { sending }, busy, error, act, onBack }
 					</DetailRow>
 					{/* The engine says what the signed payment came to, which is no whole number. */}
 					<DetailRow label="Network fee">{`${sats(feeSats)} (${Number(satsPerVbyte.toFixed(1))} sat/vB)`}</DetailRow>
-					<Row label="Stays" lines={stays.length ? stays : ['Nothing stays in it.']} short={[]} />
+					<Row label="Stays" lines={stays.length ? stays : ['No free bitcoin stays in it.']} short={[]} />
 				</div>
 				{warning && note(warning, 'error-note')}
 				{note('While this stands here, the exchange cannot use this bitcoin, for ten minutes at most.')}
