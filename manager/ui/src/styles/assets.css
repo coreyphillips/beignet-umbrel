@@ -386,6 +386,14 @@
 	margin-top: 0;
 }
 
+.take-back {
+	margin-top: 12px;
+}
+
+.note-with-action .take-back {
+	margin-top: 0;
+}
+
 .progress-head {
 	display: flex;
 	align-items: center;

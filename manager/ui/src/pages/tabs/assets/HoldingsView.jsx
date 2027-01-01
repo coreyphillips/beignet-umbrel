@@ -7,7 +7,7 @@ import { describeSplit, fullName, isFailed, isPending, refusedNote } from '../..
 import { givenUp, headline, kindWord, noticeOf, proofUnpublished, statusOf } from '../../../lib/asset-progress.js';
 import { timeAgo } from '../../../lib/backup.js';
 import { shortId } from '../../../lib/format.js';
-import { AssetTransferDetail, LimitsList, ProofLateNote, RowNotice, RowTimeline, plainClick, useRowDetail } from './shared.jsx';
+import { AssetTransferDetail, LimitsList, NotTakenNote, ProofLateNote, RowNotice, RowTimeline, plainClick, useRowDetail } from './shared.jsx';
 
 // Three faces for the empty state, so the first thing a new wallet shows of
 // assets is what one looks like. They are nobody's: the seeds are made up.
@@ -92,6 +92,7 @@ function ProgressItem({ row, network, host, onDetails, onRetry, retrying }) {
 			) : (
 				<RowTimeline row={row} network={network} host={host} compact />
 			)}
+			<NotTakenNote row={row} />
 			<RowNotice row={row} />
 			<ProofLateNote row={row} host={host} onRetry={() => onRetry(row)} busy={retrying === row.id} />
 		</li>

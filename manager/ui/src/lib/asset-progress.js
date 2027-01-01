@@ -104,7 +104,22 @@ export function heldUnsent(row) {
 }
 
 /** A send or a burn that was given up, and says all there is to say about it: nothing was spent, or what overtook it. */
-export const givenUp = (row) => isFailed(row) && ['OLD_FORMAT', 'OVERTAKEN'].includes(row.failure?.code);
+export const givenUp = (row) => isFailed(row) && ['OLD_FORMAT', 'OVERTAKEN', 'FEE_TOO_LOW', 'INPUT_GONE', 'TAKEN_BACK'].includes(row.failure?.code);
+
+/**
+ * A mint, a send or a burn that the network does not take now: it pays less
+ * than it asks, or the coin for its fee is gone. The wallet sends it again
+ * on every pass, and says in the row's failure what there is to do.
+ */
+export function notTaken(row) {
+	return !!row && ['mint', 'send', 'burn'].includes(row.kind) && row.state === 'broadcast' && !isFailed(row) && ['FEE_TOO_LOW', 'INPUT_GONE'].includes(row.failure?.code);
+}
+
+/** Such a send or burn can be taken back, which frees its units and its bitcoin. A mint is only sent again. */
+export const canTakeBack = (row) => notTaken(row) && row.kind !== 'mint';
+
+/** Whether the wallet knows of a transaction that nobody has it: it is not taken, or it reached nobody at the press. It is sent again. */
+export const notOut = (row) => notTaken(row) || (isPending(row) && row.state === 'broadcast' && row.failure?.code === 'BROADCAST_FAILED');
 
 /**
  * A mint that finished, whose issuance proof the proof server has not taken
@@ -126,7 +141,7 @@ export function unwatched(row) {
 
 /** A transaction that was broadcast and has no block yet: the one thing that can be sent to the network again. */
 export function canRebroadcast(row) {
-	return !!row && ['mint', 'send', 'burn'].includes(row.kind) && row.state === 'broadcast' && !isFailed(row) && !heldUnsent(row);
+	return !!row && ['mint', 'send', 'burn'].includes(row.kind) && row.state === 'broadcast' && !isFailed(row) && !heldUnsent(row) && !notTaken(row);
 }
 
 /** "BUSD", "BUSD and Club Points", "3 assets". */
@@ -240,7 +255,7 @@ export function mintSteps(row, { network } = {}) {
 			key: 'broadcast',
 			label: 'Broadcast',
 			at: row.at?.broadcast,
-			current: 'Sending it to the network…',
+			current: () => (notTaken(row) ? failureText(row) : 'Sending it to the network…'),
 			done: () => ({ text: null, txid: row.txid }),
 			failed: () => failureText(row, 'The network did not take the transaction.')
 		},
@@ -265,7 +280,7 @@ export function mintSteps(row, { network } = {}) {
 
 	let reached = 0;
 	if (row.txid || past('broadcast', 'confirming', 'proofs', 'complete')) reached = 1;
-	if (past('broadcast', 'confirming', 'proofs', 'complete')) reached = 2;
+	if (past('broadcast', 'confirming', 'proofs', 'complete') && !notTaken(row)) reached = 2;
 	if (conf >= 1 || past('confirming', 'proofs', 'complete')) reached = 3;
 	if (need > 1 && (conf >= need || past('proofs', 'complete'))) reached = 4;
 	return layout(steps, reached, row);
@@ -354,7 +369,7 @@ export function sendSteps(row, { network, host } = {}) {
 			key: 'broadcast',
 			label: 'Broadcast',
 			at: row.at?.broadcast,
-			current: () => (heldUnsent(row) ? failureText(row) : 'Sending it to the network…'),
+			current: () => (neverOut(row) ? failureText(row) : 'Sending it to the network…'),
 			done: () => ({ text: null, txid: row.txid }),
 			failed: () => (givenUp(row) ? failureText(row) : `Nothing was sent: ${failureText(row, 'the network did not take the transaction.')}`)
 		},
@@ -394,8 +409,8 @@ export function sendSteps(row, { network, host } = {}) {
 	return layout(steps, neverOut(row) ? 0 : reachedOut(row, conf, past, row.at?.proof || byHand), row);
 }
 
-/** Whether a send or a burn was not sent, whatever state it was left in: held back, or given up as that. */
-const neverOut = (row) => heldUnsent(row) || (givenUp(row) && row.failure.code === 'OLD_FORMAT');
+/** Whether a send or a burn is not out, whatever state it was left in: held back or not out yet, or given up as held back. */
+const neverOut = (row) => heldUnsent(row) || notOut(row) || (givenUp(row) && row.failure.code === 'OLD_FORMAT');
 
 /** How many steps of a send or a burn are behind us: broadcast, confirmed, and for a send its proof. */
 function reachedOut(row, conf, past, proof) {
@@ -414,7 +429,7 @@ export function burnSteps(row, { network } = {}) {
 			key: 'broadcast',
 			label: 'Broadcast',
 			at: row.at?.broadcast,
-			current: () => (heldUnsent(row) ? failureText(row) : 'Sending it to the network…'),
+			current: () => (neverOut(row) ? failureText(row) : 'Sending it to the network…'),
 			done: () => ({ text: null, txid: row.txid }),
 			failed: () => (givenUp(row) ? failureText(row) : `Nothing was burned: ${failureText(row, 'the network did not take the transaction.')}`)
 		},
@@ -473,6 +488,7 @@ export function headline(row, { network } = {}) {
 			if (proofUnpublished(row)) return `Minted ${what}: the proof server has not taken its proof yet`;
 			if (s === 'complete') return `Minted ${what}`;
 			if (s === 'pending') return `Minting ${names}: building the transaction`;
+			if (notTaken(row)) return `Minting ${names}: the network does not take it now`;
 			if (s === 'broadcast') return `Minting ${names}: waiting for a block`;
 			if (s === 'confirming') return `Minting ${names}: ${confirmationsSoFar(row, network)}`;
 			return `Minting ${names}: writing the proofs`;
@@ -489,8 +505,10 @@ export function headline(row, { network } = {}) {
 			if (failed) return `Sending ${what} failed`;
 			if (notAccepted(row)) return `Sent ${what}: ${noticeWords(noticeOf(row))[0]}`;
 			if (heldUnsent(row)) return `Sending ${what}: not sent`;
+			if (notTaken(row)) return `Sending ${what}: the network does not take it now`;
 			if (s === 'complete') return `Sent ${what}`;
 			if (s === 'pending') return `Sending ${what}: broadcasting`;
+			if (notOut(row)) return `Sending ${what}: not out yet`;
 			if (s === 'broadcast') return `Sending ${what}: waiting for a block`;
 			if (handedOver(row)) return `Sent ${what}: its proof was handed over as a file`;
 			if (proofRefused(row)) return `Sending ${what}: the proof server did not take the proof`;
@@ -499,8 +517,10 @@ export function headline(row, { network } = {}) {
 			if (failed) return `Burning ${what} failed`;
 			if (notAccepted(row)) return `Burned ${what}: no wallet accepts what it left`;
 			if (heldUnsent(row)) return `Burning ${what}: not sent`;
+			if (notTaken(row)) return `Burning ${what}: the network does not take it now`;
 			if (s === 'complete') return `Burned ${what}`;
 			if (s === 'pending') return `Burning ${what}: broadcasting`;
+			if (notOut(row)) return `Burning ${what}: not out yet`;
 			return `Burning ${what}: waiting for a block`;
 		case 'ln-receive':
 			if (invoiceLost(row)) return `Lightning invoice for ${what}: taken back on the chain, nothing received`;
@@ -527,9 +547,11 @@ export function statusOf(row, { network } = {}) {
 	if (row.state === 'complete') return { text: 'complete', tone: 'green' };
 	if (unwatched(row)) return { text: 'not checked', tone: 'muted' };
 	if (heldUnsent(row)) return { text: 'not sent', tone: 'yellow' };
+	if (notTaken(row)) return { text: 'not taken', tone: 'yellow' };
 	if (refusedReceipt(row)) return { text: 'proof refused', tone: 'red' };
 	if (row.state === 'waiting') return { text: 'waiting', tone: 'muted' };
 	if (row.state === 'pending') return { text: 'starting', tone: 'yellow' };
+	if (notOut(row)) return { text: 'not out yet', tone: 'yellow' };
 	if (row.state === 'broadcast') return { text: 'in mempool', tone: 'yellow' };
 	if (row.state === 'confirming') {
 		const need = confirmationsNeeded(row, network);
@@ -575,7 +597,7 @@ const STUCK_AFTER_MS = 30 * 60 * 1000;
  * which the page offers beside it (canRebroadcast).
  */
 export function stuckNote(row, fees, now = Date.now()) {
-	if (!row || row.state !== 'broadcast' || (Number(row.confirmations) || 0) > 0 || heldUnsent(row)) return null;
+	if (!row || row.state !== 'broadcast' || (Number(row.confirmations) || 0) > 0 || heldUnsent(row) || notTaken(row)) return null;
 	const since = Number(row.at && row.at.broadcast);
 	const waited = Number.isFinite(since) && since > 0 ? now - since : 0;
 	const stuck = row.stuck === true || (row.stuck === undefined && waited > STUCK_AFTER_MS);

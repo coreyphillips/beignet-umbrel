@@ -19,8 +19,8 @@ test.beforeEach(() => sessionStorage.clear());
 const PRICED_MS = 800;
 
 /** The burn dialog of one of the main wallet's assets, opened from its page. */
-async function burning(backend, pick) {
-	const r = await mountAssets(backend, 'demo-main', { at: {} });
+async function burning(backend, pick, options) {
+	const r = await mountAssets(backend, 'demo-main', { at: {}, ...options });
 	await follow(pick(r));
 	await click(r.test('asset-action-burn'));
 	await settle(50);
@@ -83,6 +83,69 @@ test("a burn is asked for twice: an amount the wallet has priced, then the asset
 		assert.match(burn.textContent, /100\.00/);
 	} finally {
 		await r.unmount();
+	}
+});
+
+test('a burn that the network refuses for its fee says so, and can be made again at a higher one', async () => {
+	const backend = assetsBackend();
+	backend.mock.setFeeFloor('demo-main', 20);
+	const r = await burning(backend, firstRow);
+	const press = async () => {
+		await settle(PRICED_MS);
+		await click(r.test('asset-burn-confirm'));
+		await settle(300);
+	};
+	try {
+		await type(r.test('asset-burn-amount'), '100');
+		await type(r.test('asset-burn-name'), 'BUSD');
+		await press();
+		assert.match(r.test('asset-burn').textContent, /Not burned: the network takes nothing at 18 sat\/vB now\. Choose a higher fee rate and burn it again\. Only one of the two can go through\./);
+		assert.deepEqual([r.toasts(), r.test('asset-burn-confirm').disabled], [[], false]);
+
+		await type(r.test('asset-burn').querySelector('.amount-input:not([data-testid])'), '21');
+		assert.doesNotMatch(r.test('asset-burn').textContent, /takes nothing at 18/);
+		await press();
+		assert.deepEqual([r.toasts(), !!r.test('asset-burn')], [['Burn broadcast'], false]);
+	} finally {
+		await r.unmount();
+	}
+});
+
+test('a burn that is not out at the press is not called broadcast', async () => {
+	const waits = { code: 'FEE_TOO_LOW', message: 'The network does not take its fee now. It is sent again until it is taken, or until you take it back.', retrying: true };
+	const over = { code: 'FEE_TOO_LOW', message: 'Not burned: the network did not take its fee. If it goes through later after all, it stands here as burned.', retrying: false };
+	const gone = Object.assign(new Error('Not burned: the bitcoin that was to pay its fee is gone. Burn it again.'), { code: 'INPUT_GONE', status: 409 });
+	for (const [change, toast, note] of [
+		[{ failure: waits }, `Not out yet. ${waits.message}`, null],
+		[{ state: 'failed', failed: true, failure: over }, null, over.message],
+		[gone, null, gone.message]
+	]) {
+		const backend = assetsBackend();
+		const real = backend.api('demo-main');
+		const api = {
+			...real,
+			post: async (path, body, options) => {
+				if (path !== '/x/assets/burn/commit') return real.post(path, body, options);
+				if (change instanceof Error) throw change;
+				return { row: { ...(await real.post(path, body, options)).row, ...change } };
+			}
+		};
+		const r = await burning(backend, firstRow, { api });
+		try {
+			await type(r.test('asset-burn-amount'), '100');
+			await type(r.test('asset-burn-name'), 'BUSD');
+			await settle(PRICED_MS);
+			await click(r.test('asset-burn-confirm'));
+			await settle(300);
+			assert.deepEqual(r.$$('.toast').map((one) => [one.className, one.textContent]), toast ? [['toast info', toast]] : []);
+			if (!note) assert.ok(!r.test('asset-burn'), 'the dialog is put away');
+			else {
+				assert.equal([...r.test('asset-burn').querySelectorAll('[role="alert"]')].at(-1).textContent, note);
+				assert.deepEqual([backend.posted('/burn/prepare').length, r.test('asset-burn-confirm').disabled], [2, false], 'prepared again');
+			}
+		} finally {
+			await r.unmount();
+		}
 	}
 });
 

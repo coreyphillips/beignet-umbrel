@@ -219,6 +219,7 @@ test('an event is announced when something finishes or fails, with what it was',
 	assert.equal(describeAssetEvent('assets:transfer', done('burn')).text, 'Burned 1,000,000.00 BUSD');
 	const failed = { row: { kind: 'mint', state: 'failed', failed: true, failure: { message: 'no usable coins.' }, assets: [asset] } };
 	assert.deepEqual(describeAssetEvent('assets:mint', failed), { text: 'Minting BUSD failed: no usable coins', tone: 'error', duration: 9000 });
+	for (const code of ['FEE_TOO_LOW', 'TAKEN_BACK']) assert.equal(describeAssetEvent('assets:transfer', { row: { ...done('send').row, state: 'failed', failed: true, failure: { code, message: 'x', retrying: false } } }), null, 'the page says it where it was pressed');
 	// Every confirmation is an event; only the end of the story is news.
 	assert.equal(describeAssetEvent('assets:mint', { row: { kind: 'mint', state: 'confirming', assets: [asset] } }), null);
 	assert.equal(describeAssetEvent('assets:balance', {}), null);

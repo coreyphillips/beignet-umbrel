@@ -7,13 +7,14 @@ import { useAssetPreview } from '../../../hooks/useAssetPreview.js';
 import { useAssetsApi } from '../../../hooks/useAssets.js';
 import { REFUSAL_HOLD_MS, useSettledRefusal } from '../../../hooks/useSettledRefusal.js';
 import { fmtAsset, fmtUnits, isZero } from '../../../lib/asset-amount.js';
+import { isFailed, notOut } from '../../../lib/asset-progress.js';
 import { isRefusal, ownSatsLine, proofServerWait, sendRefusal, sentence, submitOnce, tapPrefix } from '../../../lib/assets.js';
 import { idempotencyKey } from '../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../lib/fees.js';
 import { fmtSats, shortId } from '../../../lib/format.js';
 import { parsePayment } from '../../../lib/payment-uri.js';
 import PayInvoice from './lightning/PayInvoice.jsx';
-import { FeePresets, NoBumpNote, ProofLateNote, RowTimeline } from './shared.jsx';
+import { FeePresets, NoBumpNote, ProofLateNote, RowTimeline, TakeBackButton } from './shared.jsx';
 
 /** The form as it starts, and as a finished send leaves it. */
 export const EMPTY_SEND = { input: '', feeRate: '', sent: null };
@@ -140,6 +141,12 @@ export default function SendView({ api, state, patch, holdings, rows, network, f
 	const waits = proofServerWait(proofServer, 'send', decoded?.courier?.host);
 	const canSend = !!preview && !pending && !refusal && !busy;
 
+	// What is said of the last press is about the fee that it was made at.
+	const setFee = (v) => {
+		setFailure(null);
+		patch({ feeRate: v });
+	};
+
 	const send = async () => {
 		if (sending.current) return;
 		sending.current = true;
@@ -147,14 +154,20 @@ export default function SendView({ api, state, patch, holdings, rows, network, f
 		setFailure(null);
 		const key = idempotencyKey();
 		try {
-			const answer = await submitOnce(
+			const { row } = await submitOnce(
 				(k) => assets.commitSend(preview.previewId, k),
 				key,
 				async (k) => (await assets.activity({ limit: 20, kind: 'send' })).rows.find((r) => r.clientRef === k) || null
 			);
 			consume();
-			toast('Send broadcast', 'success');
-			patch({ input: '', sent: { rowId: answer.row.id, row: answer.row } });
+			if (isFailed(row)) {
+				// Refused and taken back, and the answer that said so was lost.
+				setFailure(sentence(row.failure?.message || 'The send could not be broadcast'));
+				refresh();
+			} else {
+				if (!row.failure) toast('Send broadcast', 'success');
+				patch({ input: '', sent: { rowId: row.id, row } });
+			}
 			bump();
 		} catch (e) {
 			if (e.code === 'PREVIEW_EXPIRED') {
@@ -164,6 +177,7 @@ export default function SendView({ api, state, patch, holdings, rows, network, f
 				setFailure('No answer came back from the wallet, so it is not known whether this was sent. Look under Holdings, In progress, before trying again.');
 			} else {
 				setFailure(sentence(e.message || 'The send could not be broadcast'));
+				if (e.code === 'FEE_TOO_LOW' || e.code === 'INPUT_GONE') refresh();
 			}
 		} finally {
 			sending.current = false;
@@ -311,11 +325,11 @@ export default function SendView({ api, state, patch, holdings, rows, network, f
 						<FeeField
 							label="Fee rate (sat/vB)"
 							value={feeRate}
-							onChange={(v) => patch({ feeRate: v })}
+							onChange={setFee}
 							rate={rate}
 							max={Math.max(10, (fees?.fast || 10) * FEE_CAP_MULTIPLE)}
 						/>
-						<FeePresets fees={fees} onPick={(v) => patch({ feeRate: v })} />
+						<FeePresets fees={fees} onPick={setFee} />
 						<NoBumpNote what="send" />
 						{pending && !preview && !error && <div className="wallet-meta">Preparing the transaction…</div>}
 						{preview && (
@@ -356,16 +370,19 @@ export default function SendView({ api, state, patch, holdings, rows, network, f
 			</Card>
 
 			{sentRow && (
-				<Card title="Sent">
+				<Card title={isFailed(sentRow) ? 'Not sent' : notOut(sentRow) ? 'Not out yet' : 'Sent'}>
 					<div data-testid="asset-send-status" data-state={sentRow.state}>
 						<RowTimeline row={sentRow} network={network} host={sentRow.courier} />
+						<TakeBackButton row={sentRow} />
 					</div>
 					{/* A proof the server has not taken: what it means, and the file to hand over instead. */}
 					<ProofLateNote row={sentRow} host={sentRow.courier} />
-					<div className="field-hint" style={{ marginTop: 12 }}>
-						The recipient sees it once it has confirmed and their wallet has the proof. You can leave this page: the
-						progress is under Holdings whenever you come back.
-					</div>
+					{!isFailed(sentRow) && (
+						<div className="field-hint" style={{ marginTop: 12 }}>
+							{!notOut(sentRow) && 'The recipient sees it once it has confirmed and their wallet has the proof. '}
+							You can leave this page: the progress is under Holdings whenever you come back.
+						</div>
+					)}
 					<div className="center-actions">
 						<Button
 							data-testid="asset-send-another"

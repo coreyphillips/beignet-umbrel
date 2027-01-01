@@ -608,6 +608,8 @@ export function describeAssetEvent(name, data) {
 	const reason = row.failure?.message ? `: ${String(row.failure.message).replace(/[.\s]+$/, '')}` : '';
 	const done = row.state === 'complete';
 	if (!done && !failed) return null;
+	// Refused at the press, or taken back by the person: the page says so there.
+	if (failed && ['FEE_TOO_LOW', 'TAKEN_BACK'].includes(row.failure?.code)) return null;
 	const what = amountOf(row);
 	// Over, and not what it was meant to be: the row says why.
 	if (done && notAccepted(row) && (name === 'assets:receive' || name === 'assets:transfer')) {
