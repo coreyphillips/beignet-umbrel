@@ -98,6 +98,7 @@ function engine(root, { module = true, refuses = true, mainnet = false, real } =
 		environment: (id) => json(path.join(notes(id), 'environment.json')),
 		asked: (id) => lines(path.join(notes(id), 'asked')),
 		starts: (id) => lines(path.join(notes(id), 'starts')).length,
+		startedAt: (id) => fs.statSync(path.join(notes(id), 'starts')).mtimeMs,
 		/** Has the daemons that start from now on share a world. */
 		world: (options) => lightning.worldOf(path.join(root, 'notes'), options),
 		/** How often a daemon started while another one stood at its folder. */

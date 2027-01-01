@@ -119,10 +119,13 @@ async function record(t, count, { exchange = false } = {}) {
 		for (const seen of [one].flat()) if (seen?.id) known.set(seen.id, seen);
 		return answer.result;
 	};
+	// The app sets the link of a wallet to its primary up again after either has started, a moment after both are healthy.
+	const linked = ({ id, lfbw }) => !lfbw || (lfbw.setup === 'ready' &&
+		[id, lfbw.primaryWalletId].every((one) => !one || standIn.startedAt(one) <= Date.parse(lfbw.setupAt)));
 	// A wallet that was renamed is healthy a moment before the app has read its new node ID.
 	const settled = () => until(async () => {
 		const { body } = await app.call('GET', '/api/wallets');
-		return body.result.every((w) => !w.desiredRunning || (w.healthy && (!w.lfbw || w.lfbw.setup === 'ready') &&
+		return body.result.every((w) => !w.desiredRunning || (w.healthy && linked(w) &&
 			(w.onchainOnly || (w.nodeId === nodeIdOf(w.name) && w.listening !== null)))) && body.result;
 	}, 'the wallets to run');
 	/** The exchange runs from before the first step until after the last one, in one process, and is asked for nothing but itself. */
