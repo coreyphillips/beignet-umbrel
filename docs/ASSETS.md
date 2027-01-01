@@ -189,15 +189,17 @@ The wallet refuses a fee rate above 500 sat/vB or a fee above 250,000 sats for o
 
 **There is no fee bumping for asset transactions yet.** An asset transaction that is stuck in the mempool cannot be replaced or pulled along by a child from this app. The row says when a transaction has waited unusually long, and **Broadcast again** puts the same transaction back out. Choose the fee with that in mind, and prefer a quiet mempool for anything you cannot wait for.
 
+**When the network does not take the fee.** A server whose mempool is full takes nothing below a fee of its own. A send or a burn that it refuses at the press is taken back at once: nothing is sent, and the page says to choose a higher fee and send it again. Only one of the two can go through. Should the first turn up in a block after all, it stands under Holdings as sent, and the second is over. One whose bitcoin for the fee is gone at the press is taken back at once as well. One that was out, and that the mempools have dropped since, is sent again on every pass, and its row says so beside **Take it back**, which frees its units and its bitcoin. The button is there as well for one whose bitcoin for the fee is gone later, which cannot go out. A mint is only sent again. While one that was taken back may still go through, another one of that asset can be refused for about an hour, and the page says that it has to wait.
+
 ## Bitcoin locked with assets
 
 Every asset sits in a bitcoin output, its **anchor**, worth about 1,000 sats. Those sats are yours and they are not spendable as bitcoin while the asset is there: the wallet keeps them out of its balance and out of coin selection, and shows them on the Overview and in the Assets tab as **locked with assets**. Sending or burning an asset moves or releases them.
 
-Creating, sending and burning also need ordinary bitcoin for the miner fee. A wallet that holds an asset and no spendable bitcoin cannot move it, and the Send form says how much is missing.
+**What lies on the units pays for moving them.** The sats on the outputs that a send or a burn spends go to its miner fee and to the 1,000 sats of each new output first. The wallet's own bitcoin pays only what is missing, and what is left over comes back to it. Before the press the page says how much of your bitcoin it takes. That can be nothing: units that came home from a channel closed by force can lie on a lot more than 1,000 sats. One that is short says how much is missing, to the sat.
 
-**The wallet has to hold more than the transaction costs.** An asset transaction is built around a working amount, the fee for 2,000 vbytes at the rate you chose, and what is not spent comes straight back as change. At 2 sat/vB that is about 4,300 sats on hand for a transaction that costs about 1,300; at 50 sat/vB it is over 100,000. A wallet that holds the cost but not the working amount is told both figures.
+**Creating an asset and opening a channel need more on hand than they cost.** Such a transaction is built around a working amount, the fee for 2,000 vbytes at the rate you chose, and what is not spent comes straight back as change. At 2 sat/vB that is about 4,300 sats on hand for a transaction that costs about 1,300; at 50 sat/vB it is over 100,000. A wallet that holds the cost but not the working amount is told both figures.
 
-A **lightning-first** wallet moves its on-chain bitcoin into its channel by itself once it holds 25,000 sats or more ([LFBW.md](LFBW.md)). It can receive assets like any other wallet, and it can pay asset fees only from what it keeps on-chain below that amount. An ordinary Lightning wallet or an on-chain only wallet is the easier home for assets.
+A **lightning-first** wallet moves its on-chain bitcoin into its channel by itself once it holds 25,000 sats or more ([LFBW.md](LFBW.md)). It can receive assets like any other wallet. What an asset transaction takes of its bitcoin can only come from what it keeps on-chain below that amount. An ordinary Lightning wallet or an on-chain only wallet is the easier home for assets.
 
 ## Assets over Lightning
 
@@ -414,10 +416,14 @@ With an asset channel, also:
 12. **Do not downgrade the app with a channel open.** An engine release from before asset channels (older than Beignet 0.43.0) starts the wallet without the channel: it neither runs nor watches it, so nothing answers the peer, enforces a payment's deadline or answers an old state the peer publishes. The channel is whole again once the newer engine is back, but it is unprotected in between. Close every asset channel and wait for the assets to be back on-chain first.
 13. **Going back to app 0.43.0 or earlier with an asset channel open**, whose library neither takes nor sends a payment in parts: first stop paying with assets and wait until no payment of yours is pending, and until every invoice of yours that offered to be paid in parts has expired, since the older library turns back the parts of such an invoice. An invoice that read lost stays on record, and the older library reads it as paid with nothing received.
 
+With an asset exchange:
+
+14. **It lives on this one disk, and it has to be on.** If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, its channels and its units are gone, and the wallets behind it have to close the slow way. Put in only what you can lose. See [An asset exchange](#an-asset-exchange).
+
 With any asset:
 
-14. **Do not go back to app 0.48.0 or earlier.** Those versions make the older proof format, so what they send on mainnet is lost, its change included. If a wallet has to go back all the same, first close its asset channels together and wait until the units are back on-chain, never while a close is under way, and then move no asset with the older app. What it does with what this version left: it does not read a channel that this version opened, so nothing answers that channel's peer meanwhile, and nothing watches the channel. In a wallet that holds units this version moved, its assets part does not start and says "The chain could not be reached". The wallet's bitcoin works. Neither loses anything by itself: with this version back, the units and the channel are there as they were.
-15. **Update before you move an asset or close an asset channel, and see that whoever you deal with has too.** See [The proof format of today](#the-proof-format-of-today).
+15. **Do not go back to app 0.48.0 or earlier.** Those versions make the older proof format, so what they send on mainnet is lost, its change included. If a wallet has to go back all the same, first close its asset channels together and wait until the units are back on-chain, never while a close is under way, and then move no asset with the older app. What it does with what this version left: it does not read a channel that this version opened, so nothing answers that channel's peer meanwhile, and nothing watches the channel. In a wallet that holds units this version moved, its assets part does not start and says "The chain could not be reached". The wallet's bitcoin works. Neither loses anything by itself: with this version back, the units and the channel are there as they were.
+16. **Update before you move an asset or close an asset channel, and see that whoever you deal with has too.** See [The proof format of today](#the-proof-format-of-today).
 
 ## Not covered
 
@@ -492,13 +498,14 @@ Not run through this app: a payment in flight that a wallet of this app, as the 
 
 ## An asset exchange
 
-Settings has a section **Asset exchange** while the app's default network is regtest, the only one that it can be made on, or once there is one. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It trades nothing before you have made it an offer.
+Settings has a section **Asset exchange** while one can be made on the app's default network, or once there is one. That is so on regtest, and on mainnet where the engine in the image names that it makes and runs such wallets there (`mainnetFinalWallets:v1`, in the list of its surfaces). An engine without that makes none and does not start one that is there, and the page says so. An asset exchange is the node that the asset wallets of Chicory connect to, to change bitcoin into an asset and back, and to pay. It trades nothing before you have made it an offer.
 
 It is a wallet of its own and not one in the list. No wallet's setting or feature reaches it (guardians, fees, offline receive, swaps, just-in-time channels, the assets host above), and it takes no part in the backup archive. There is one for each network.
 
 - **It belongs to its disk.** The engine makes it with words of its own (`beignet init --asset-conversion`) and binds it to the very files it made. Copied, moved or restored, it never starts again. Its words bring back the bitcoin that it has on chain, once it is removed and they are imported as a wallet, and no units and no money in channels.
+- **It has to be on.** Nobody else watches its channels. Do not leave this Umbrel or the exchange off for more than a few hours, and never while a payment is under way. The page says both of these before one is made, and at its top for as long as there is one.
 - **It is only reached by its link**, over an Iroh relay. No port of it is open to your network. The relay and its directory, which n0 runs, see this Umbrel's IP address, and the directory lists the exchange's endpoint ID with its relay.
-- **It cannot be turned off or removed while a wallet has a channel with it.** Its page closes one, [together with the wallet or by force](#the-wallets-behind-it). The same goes for its own channel to the network. Nor is it removed while a unit or 1,000 sats are left in it, or while an address for units waits for its payment. One that nobody will pay can be taken off the list, and units that are sent to it once the exchange is removed are lost.
+- **It cannot be turned off or removed while a wallet has a channel with it.** Its page closes one, [together with the wallet or by force](#the-wallets-behind-it). The same goes for its own channel to the network. Nor is it removed while a unit or 1,000 sats are left in it or still come back from a channel that was closed, or while an address for units waits for its payment. One that nobody will pay can be taken off the list, and units that are sent to it once the exchange is removed are lost.
 
 Its record is `asset-exchange.json` in the app's data directory and its files are `asset-exchange/<id>/`. A version of the app from before the exchange leaves both alone and does not run it, so nothing watches its channels meanwhile; a later one starts it again. That older version also takes the exchange's words as a wallet, which this one refuses. The page then names the wallet. A removed exchange leaves its folder on the disk, words included.
 
@@ -516,8 +523,10 @@ One asset at a time, chosen by its whole ID, at the price of bitcoin of the mome
 
 - **What one unit is worth**: a number of dollars, a number of sats, or what USDT trades at.
 - **What you earn** on each trade: 0.5% to 10%, and a little more than that at the least for small wallets. About 355 sats of bitcoin go with each payment in the asset for good, from whoever pays to whoever is paid.
-- **The largest wallet**, in sats. Wallets change one at a time: two of that size wait for each other.
+- **The largest wallet**, in sats. Wallets change one at a time: two of that size wait for each other. With the largest that there can be [on mainnet](#what-mainnet-limits) only the most a day bounds how many change at once.
 - **The most a day**, in sats, for what it sells and for what it buys, each. A day begins at 00:00 UTC, and the page gives the time of your browser. The exchange counts in units, and gets as many as the lowest price of the day buys for that many sats, so whatever the price does, no side trades more sats than you typed. No price lifts that again on the same day, and from one day of trading to the next it grows by a tenth at the most, also when many days without any lie between them. Only a press of yours counts by the price of now, less what was traded before. Once a side has used up its day, nothing more goes that way until the next one, and the page says so.
+
+The form begins with 1%, a largest wallet of 1,000,000 sats and twice that a day. Each can be typed over.
 
 What a wallet needs to come back limits these numbers. A full wallet holds up to one and a half times what it changed, and all of it has to fit into one day, so the form refuses a most a day under 1.65 times the largest wallet. When the price moves so far that a wallet no longer fits, the page says so first of all, with a press that raises the most a day and what that can cost.
 
@@ -534,13 +543,33 @@ Both last over every restart. If the disk does not take one of them, it counts a
 
 After a restart the offer goes on as soon as there is a price. After an update that finds the price in another way nothing is traded until you have looked at the offer again, and the page says so.
 
+### What mainnet limits
+
+On mainnet the library limits what an exchange can have at stake. The page says each limit, with its figure, where it counts. None of them refuses a payment, a change back or a close. Only the last one makes a change and a close wait, for as long as it lasts.
+
+| What | On mainnet |
+| --- | --- |
+| Whom it sells to | Only the wallets that you name, by the ID that the wallet's own app shows, or by its link. Only you see the names. One that you take off the list can no longer change to an asset. It can still pay, be paid and change back, and a press puts it on the list again |
+| What it sells | One asset, which was issued since December 2, 2026 and cannot be re-issued. It makes no address for units of any other |
+| What a wallet changes at once | All that it has, but for a small part that stays in its channel: at least 100,000 and at most 1,000,000 sats. A wallet with too little or too much on its side says so in its row. Before it changes, all of its channel has to fit into what is left of the most a day, also the part that does not change |
+| What all of them hold together | 5,000,000 sats' worth. The page says when four fifths of that are held |
+| How large the channel of a wallet is | 5,000,000 sats at the most, both sides together. The channel to the network has no such limit |
+| When units count | Once they have six blocks. A channel counts after three |
+| When its Electrum server gives no answer, too little to check a block, or no new block for a day | No wallet can change to an asset, and a change or a close that is under way waits. Use another server if it lasts |
+
+Where the network fee of a change is more than a tenth of what the wallet changes, the wallet's app asks its owner to agree to it first. Above 50 sat/vB the exchange splits its bitcoin only into the small coins for the first payments, and above 200 not at all.
+
+On regtest an engine whose settings file has `"mainnetRulesOnRegtest": true` goes by all of these, to try them out. The app does not write that.
+
 ### The wallets behind it
 
-The page lists each by its node, with what it has in its channel and when it was last there. A channel ends in one of three ways:
+The page lists each by its node, with the name that you gave it, what it has in its channel and when it was last there. A channel ends in one of three ways:
 
 - **The wallet changes back to bitcoin.** That is its own way, and the one that costs it least.
 - **Closed together**, on a press on this page, while the wallet is connected. Each side gets its own on the chain. With units in the channel the wallet pays the network fee. Of a channel of bitcoin alone each side makes a closing transaction that it pays for itself, and either can be the one that is mined, so the page says what it can cost you at most. Until both have signed, such a close waits for the wallet and for payments that are on their way. The page says which, and the channel can still be closed by force.
-- **By force**, for a wallet that is gone for good. It cannot be undone, and your side comes back after about a day. Its bitcoin then lies under the units that come with it, and can be used again once a wallet takes those. You pay for bringing your side home: up to about 150 vB, at one and a half times the fee of the moment and at 10 sat/vB at the least. The units of the wallet reach the chain as well, but its app has no button yet to send them on.
+- **By force**, for a wallet that is gone for good. It cannot be undone, and your side comes back after about a day. Its bitcoin then lies under the units that come with it, and can be used again once a wallet takes those. You pay for bringing your side home: up to about 150 vB, on mainnet at the fee of the moment, and elsewhere at one and a half times that and at 10 sat/vB at the least. The closing transaction pays the fee that it was signed with. Where blocks on mainnet cost one and a half times that or more, the exchange adds bitcoin of its own at once, and it adds more if they do not take it: on a channel with units up to 25,000 sats, and 15,000 more for each payment that is open, and on one of bitcoin up to a tenth of its side. Before the press the page counts what goes to it at once, and says the most of it. It needs a coin for it, and where it has none the page says about how much to add. The units of the wallet reach the chain as well, but its app has no button yet to send them on.
+
+After an older copy of the disk was put back, only the wallet can close a channel that has gone on since, and the exchange does not know how much of it is its own. The page says so in place of both ways. Bitcoin comes back once the wallet has closed such a channel.
 
 The routes, under `/api/asset-exchange`, answer only what fronts the app with Umbrel's sign-in and loopback, and only the app's own page (`x-beignet-asset-exchange: 1`, JSON, same origin):
 
@@ -548,14 +577,15 @@ The routes, under `/api/asset-exchange`, answer only what fronts the app with Um
 | --- | --- |
 | `GET /` | `networks` where one can be made, and the `exchanges` with their state |
 | `POST /` | Makes the one of a network: `{ network, electrum }`. Asked again it answers with the one that is there |
-| `GET /:id` | Its state, and once its words are confirmed its `offer`, how it is `trading`, its `price`, what was traded `today`, its `link`, the `wallets` behind it, its `stock`, its `channel` to the network and what it warns of |
+| `GET /:id` | Its state, and once its words are confirmed its `offer`, how it is `trading`, its `price`, what was traded `today`, its `link`, what the network `limits`, the wallets that are `named`, the `wallets` behind it, its `stock`, its `channel` to the network and what it warns of |
 | `PATCH /:id` | Another Electrum server: `{ electrum }`, taken when it answers and is on the exchange's chain |
 | `POST /:id/recovery-phrase`, `POST /:id/phrase-saved` | Shows its words, and confirms that they are written down |
 | `POST /:id/start`, `POST /:id/stop` | Turns it on and off |
 | `DELETE /:id` | Removes it: `{ name }`, its name as it is shown |
+| `POST /:id/named`, `DELETE /:id/named/:nodeId` | Puts a wallet on the list of those that it sells to, or gives one that is there another name: `{ wallet, name }`, with the wallet's ID or its link. Takes one off |
 | `POST /:id/wallets` | For how many wallets its bitcoin has to be enough, and how large the channel of each is: `{ wallets, sats }` |
 | `POST /:id/bitcoin-address` | Its address for bitcoin, the same one until that was paid |
-| `GET /:id/assets` | The assets in units that the wallets here hold, to choose from |
+| `GET /:id/assets` | The assets in units that the wallets here hold, to choose from. Where the network limits what it can sell, each with the `problem` that keeps it from selling that one, or null |
 | `POST /:id/unit-addresses`, `DELETE /:id/unit-addresses/:address` | Addresses for pieces: `{ assetId, units, pieces }`, with `units` as text. Takes one off the list |
 | `POST /:id/offer/numbers` | What a form comes to and what is wrong with it: `{ assetId, worth: { kind, amount }, earn, largest, most }`, all as they were typed, with `typed` for a price that comes with it |
 | `PUT /:id/offer` | Offers it: the same, and what was `shown`: `{ units, revision }`. `sure` for one that is more than a tenth away from the last |
@@ -625,6 +655,7 @@ Every refusal carries a `code` and a sentence that can be shown as it is. The co
 | --- | --- |
 | The wallet cannot use asset channels now | `LIGHTNING_UNAVAILABLE`, `LIGHTNING_NOT_ADVERTISED`, `ASSETS_STARTING`, `ASSETS_STOPPING` |
 | The older proof format | `CHANNEL_OUTDATED` (a payment, a price or an invoice over such a channel), `PEER_OUTDATED` (an open or a close together with a peer that is not updated), `PEER_NOT_SUPPORTED` (an open with a peer that runs Lightning Labs' daemons), `FORCE_LOSES_UNITS`, `OLD_FORMAT` (asked to broadcast such a transfer again) |
+| A send or a burn | `INSUFFICIENT_BTC`, with `missingSats` and, where some is set aside, `keptSats`. `FEE_TOO_LOW` and `INPUT_GONE` (the network took nothing at that fee, or the bitcoin for its fee was gone, and it was taken back), `SENT_ALREADY` (an earlier try of the same went out after all), `EARLIER_TRY_OPEN` (an earlier one of that asset still may). `NOT_REFUSED`, of `POST /transfers/cancel`, which takes back by its `id` one that the network does not take |
 | Opening | `PEER_UNREACHABLE`, `PEER_NO_ASSET_CHANNELS`, `CHANNEL_MODE_UNAVAILABLE`, `FUNDING_INPUTS`, `INSUFFICIENT_BTC`, `CHANNEL_ASSETS`, `NO_PROOF_SERVER`, `FEE_TOO_HIGH`, `FEE_POLICY_REFUSED`, `IDEMPOTENCY_KEY_REQUIRED`, `CHANNEL_CANCELLED`, `CHANNEL_OPEN_INTERRUPTED`, `CHANNEL_OPEN_FAILED` |
 | Closing and taking a funding back | `CHANNEL_NOT_FOUND`, `CHANNEL_OPENING`, `CHANNEL_MISSING`, `CHANNEL_NOT_FUNDED` (a force close of a channel whose funding transaction is not on chain), `CHANNEL_ERRORED`, `PEER_OFFLINE`, `CHANNEL_CLOSE_FAILED` |
 | Asking the peer | `PEER_GAVE_NO_PRICE`, `TOO_MANY_QUOTES`, `QUOTE_EXPIRED`, `QUOTE_CHANGED`, `RATE_TOO_COARSE`, `PEER_OFFLINE` |
