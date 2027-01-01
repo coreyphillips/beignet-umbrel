@@ -93,7 +93,7 @@ function whyNoPrice({ why, waits, last, waitsUntil, sources, fault }) {
 
 /** What keeps the wallets behind it from coming back comes first, then what keeps them from paying, then what keeps others from changing. */
 const ORDER = ['WORDS_IN_USE', 'OFFER_OLD', 'OFFER_NOT_TAKEN', 'OFFER_MISSING', 'PRICE_MISSING', 'PRICE_STALE', 'COUNT_UNREAD', 'UNREAD', 'RECORDS_UNREADABLE',
-	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', null, 'SPARE_COINS_LOW', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
+	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
 	'LIMIT_LOW out', 'UNITS_SHORT', 'HISTORY_LONG', 'NO_UNITS', 'FEW_PIECES', 'BITCOIN_MISSING'];
 const rankOf = ({ code, side }) => {
 	const [own, unknown] = [ORDER.indexOf(side ? `${code} ${side}` : code), ORDER.indexOf(null)];
@@ -167,13 +167,14 @@ function ofOffer(warning, about, primary) {
 
 /** What the module warns of, in words, and what the app itself sees of the offer, the stock and the way to the network. The worst comes first. */
 function warningsOf(primary, about = {}) {
-	const { trading, offer, stock, channel } = about;
+	const { trading, offer, stock, channel, named } = about;
 	const said = new Map();
 	const tell = (one) => said.set(one.message, one);
 	if (trading?.state === 'old')
 		tell({ code: 'OFFER_OLD', message: `Nothing is traded until you have looked at the offer again: this version of the app finds the price in another way than the one before. Wallets that hold ${called(offer)} can neither pay, be paid nor change back until then.`, press: 'offer' });
 	if (trading?.state === 'untaken')
 		tell({ code: 'OFFER_NOT_TAKEN', message: `The exchange has not taken the offer, so nothing is traded.${trading.why ? ` The reason: ${sentence(trading.why)}` : ''} The app tries again.`, press: 'offer' });
+	if (named?.length === 0) tell({ code: 'WALLET_NOT_NAMED', message: 'None yet, so no wallet can change to an asset.', press: 'named' });
 	if (!Array.isArray(primary?.warnings)) tell({ code: 'UNREAD', message: 'What it is short of cannot be read now.' });
 	else {
 		const { keep } = primary.coins ?? {};
@@ -181,6 +182,8 @@ function warningsOf(primary, about = {}) {
 		for (const warning of primary.warnings) {
 			const { code } = warning;
 			if (COINS.has(code) && (isEarly(keep, offer) || (code === 'NO_FREE_COIN' && !lacksCoin(primary)))) continue;
+			// The app says it from the list itself, also before there is an offer and where the list is an empty one.
+			if (code === 'WALLET_NOT_NAMED') continue;
 			const own = ofOffer(warning, about, primary);
 			for (const one of [own].flat()) if (one) tell(one);
 			if (own !== undefined) continue;

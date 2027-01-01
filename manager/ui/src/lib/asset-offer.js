@@ -77,7 +77,9 @@ function stateLine({ ready, reason, trading, offer }, now) {
 	const name = offer && assetName(offer);
 	switch (state) {
 		case 'trades': return `It trades: wallets can change bitcoin to ${name} and back, and pay.`;
-		case 'buys': return until ? `It buys ${name} back, and sells none until ${moment(until, now)}.` : `It buys ${name} back and sells none.`;
+		case 'buys':
+			if (why === 'unnamed') return `It buys ${name} back. It sells none before you have named a wallet.`;
+			return until ? `It buys ${name} back, and sells none until ${moment(until, now)}.` : `It buys ${name} back and sells none.`;
 		case 'sells': return `It sells ${name}, and buys none back until ${moment(until, now)}.`;
 		case 'used-up': return `Nothing is traded until ${moment(until, now)}.`;
 		case 'no-coin': return `No wallet can change bitcoin to ${name} or back now.`;
@@ -195,7 +197,7 @@ export function raiseLine(raise) {
 	return [what, riskLine(raise, price ? typed && 'typed' : 'sats'), far].filter(Boolean).join(' ');
 }
 
-const PRESSES = { offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out' };
+const PRESSES = { offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out', named: 'Name a wallet' };
 
 /** What stands on the press of a warning, or null where there is none. */
 export function pressLabel({ press, raise }) {

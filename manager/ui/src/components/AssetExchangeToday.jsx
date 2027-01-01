@@ -137,8 +137,9 @@ export function Wallets({ wallets, busy, onView }) {
 		<>
 			{!wallets && <div {...WHOLE}>The wallets behind it cannot be read now.</div>}
 			{wallets?.length === 0 && <div {...WHOLE}>No wallet is behind it now.</div>}
-			{wallets?.map(({ nodeId, connected, channel, seenAt, channels }) => (
+			{wallets?.map(({ nodeId, name, named, connected, channel, seenAt, channels }) => (
 				<div key={nodeId} {...WHOLE} data-testid="exchange-wallet">
+					{name && `${name} `}
 					<span className="mono" title={nodeId}>
 						{shortId(nodeId)}
 					</span>{' '}
@@ -154,6 +155,14 @@ export function Wallets({ wallets, busy, onView }) {
 							</Button>
 						</div>
 					))}
+					{channel && named === false && (
+						<div>
+							It is not on your list, so it cannot change to an asset. It can still pay, be paid and change back.{' '}
+							<Button className="sm" disabled={!!busy} onClick={() => onView('named', nodeId)}>
+								Add it to the list
+							</Button>
+						</div>
+					)}
 				</div>
 			))}
 			<div className="field-hint">

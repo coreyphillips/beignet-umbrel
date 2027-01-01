@@ -38,14 +38,15 @@ class Wallets {
 		return Object.keys(seen ?? {}).length > 0;
 	}
 
-	/** Everybody behind it with what is in their channels, by what the engine and the module say now. Null when that cannot be read. */
-	view(id, peers, channels, primary) {
+	/** Everybody behind it with what is in their channels, by what the engine and the module say now. Where wallets are named, whether each is one of them. Null when that cannot be read. */
+	view(id, peers, channels, primary, { named = null } = {}) {
 		const rec = this.exchange.registry.get(id);
 		const own = this.exchange.channel.nodes(rec);
 		const rows = walletsOf(peers, channels, own);
 		if (!rows) return null;
 		const seen = this._note(id, rows);
-		return rows.map((row) => ({ ...row, seenAt: seen.get(row.nodeId) ?? null,
+		const of = (nodeId) => ({ name: rec.names?.[nodeId] ?? null, named: named.some((one) => one.nodeId === nodeId) });
+		return rows.map((row) => ({ ...row, seenAt: seen.get(row.nodeId) ?? null, ...(named && of(row.nodeId)),
 			channels: channels.filter((one) => one.peerPubkey === row.nodeId && behind(one, own)).map((one) => ({ channelId: one.channelId, sats: one.capacitySats, closing: isClosing(one), ...assetIn(one, primary) })) }));
 	}
 

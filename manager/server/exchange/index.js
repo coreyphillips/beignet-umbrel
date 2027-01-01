@@ -24,6 +24,7 @@ const { Registry } = require('../registry');
 const { LEFTOVER_SATS, askChain, endOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
 const { FOLDER, MAKES_ON, NAME, checkDisk, exchangePaths, filesDigest, httpError, makeExchange, remember } = require('./maker');
+const { Named } = require('./named');
 const { NetworkChannel, underWay } = require('./network');
 const { Offer } = require('./offer');
 const { Stock } = require('./stock');
@@ -94,6 +95,7 @@ class AssetExchange {
 		this.channel = new NetworkChannel(this);
 		this.stock = new Stock(this);
 		this.offer = new Offer(this);
+		this.named = new Named(this);
 		this.wallets = new Wallets(this);
 	}
 
@@ -195,10 +197,10 @@ class AssetExchange {
 		return { id, name, network, electrum, phrasePending, createdAt, wanted, running: answers, ready, reason };
 	}
 
-	/** Its state, and once its words are confirmed also what it offers, its link, the wallets behind it, what it holds and what it is short of. */
+	/** Its state, and once its words are confirmed also what it offers, its link, what the network limits, the wallets behind it, what it holds and what it is short of. */
 	async look(id) {
 		const rec = this._record(id);
-		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, wallets: null, warnings: null, stock: null, channel: null };
+		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, limits: null, named: null, wallets: null, warnings: null, stock: null, channel: null };
 		if (rec.phrasePending) return { ...this.state(id), ...unsaid };
 		const twins = this._twins(id);
 		// How it is stopped stands there also while nobody answers.
@@ -208,8 +210,11 @@ class AssetExchange {
 		const channel = this.channel.view(this._record(id), channels);
 		const offer = this.offer.view(id, primary);
 		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
-		return { ...this.state(id), ...offer, ...linkOf(info), wallets: this.wallets.view(id, peers, channels, primary),
-			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise })], stock, channel };
+		// What its module lets be at stake, or null where it limits nothing.
+		const limits = this._live(id).info?.limits ?? null;
+		const named = this.named.view(this._record(id), primary, limits);
+		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { named }),
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, named })], stock, channel };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */

@@ -135,6 +135,8 @@ export const manager = {
 	assetExchangeAssets: (id) => exchange(`/${id}/assets`),
 	assetExchangeUnitAddresses: (id, body) => exchange(`/${id}/unit-addresses`, 'POST', body),
 	forgetAssetExchangeUnitAddress: (id, address) => exchange(`/${id}/unit-addresses/${encodeURIComponent(address)}`, 'DELETE'),
+	nameAssetExchangeWallet: (id, body) => exchange(`/${id}/named`, 'POST', body),
+	dropAssetExchangeWallet: (id, nodeId) => exchange(`/${id}/named/${nodeId}`, 'DELETE'),
 	assetExchangeChannelOffers: (id, sats) => exchange(`/${id}/network-channel?sats=${sats}`),
 	openAssetExchangeChannel: (id, body) => exchange(`/${id}/network-channel`, 'POST', body),
 	evenAssetExchangeChannel: (id, body) => exchange(`/${id}/network-channel/even`, 'POST', body),

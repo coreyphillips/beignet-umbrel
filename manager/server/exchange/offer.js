@@ -577,11 +577,13 @@ function tradingOf({ offer, stoppedAt, refused, soldUntil }, primary) {
 	if (here.price.reason || here.offer.maxUnitsIn === '0' || primary.terms?.reason === 'ROUTING_TERMS_LOW' || today.out.used === null) return { state: 'waits' };
 	const until = nextDay(primary.now);
 	const offered = offer.selling && here.offer.maxUnitsOut !== '0';
-	const sells = offered && today.out.left !== '0';
+	// It sells to the wallets on its list, and where the network limits it to nobody while there is no list.
+	const unnamed = offered && (primary.named ? !primary.named.length : primary.mostWalletsSats != null);
+	const sells = offered && !unnamed && today.out.left !== '0';
 	const buys = today.in.left !== '0';
 	if (!sells && !buys) return { state: 'used-up', until };
 	if (lacksCoin(primary)) return { state: 'no-coin' };
-	if (!sells) return { state: 'buys', ...(offered && { until }) };
+	if (!sells) return { state: 'buys', ...(unnamed ? { why: 'unnamed' } : offered && { until }) };
 	if (units?.switchable === '0') return { state: 'no-units', ...(!buys && { until }) };
 	return buys ? { state: 'trades' } : { state: 'sells', until };
 }

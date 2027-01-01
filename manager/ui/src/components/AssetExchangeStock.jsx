@@ -12,7 +12,7 @@ const PRICE_MS = 30000;
 const ID = /^[0-9a-f]{64}$/;
 
 /** One row: how it stands, what is short, and what can be pressed. */
-function Row({ label, lines, short, empty, children }) {
+export function Row({ label, lines, short, empty, children }) {
 	return (
 		<DetailRow label={label}>
 			{lines.map((line, i) => (
