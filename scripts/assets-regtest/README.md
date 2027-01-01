@@ -168,6 +168,7 @@ takes its own share home.
 ```sh
 node 30-exchange.mjs          # made, reached by a wallet's node through its link, stopped, started, refused, removed, and what its words bring back
 node 31-exchange-offer.mjs    # its offer: wallets change, are paid, pay and change back while the price servers agree, lie and fall silent, over power cuts, both stops and an update, up to the most a day, to the last channel closed
+node 32-exchange-mainnet-rules.mjs  # by the rules of mainnet: what it can sell and to whom, how much can change, over a stop of the app and a silent Electrum server, and two closes by force that need a coin
 ```
 
 It starts the node of an asset wallet from the engine that `BEIGNET_BIN`
@@ -197,13 +198,24 @@ transactions since it began. It takes about a quarter of an hour. The day of the
 exchange begins at 00:00 UTC, and a run over that moment fails at the most a
 day.
 
+`32-exchange-mainnet-rules.mjs` needs the same container with the same price
+servers, and an image whose engine makes an asset wallet on mainnet. It writes
+`"mainnetRulesOnRegtest": true` into the engine's own settings file, for the
+exchange and for each wallet, so all of it stays on regtest: no wallet is made on
+another network. Two Electrum servers of its own stand before that of the stack
+(`electrum-stand-in.mjs`), one for the exchange and one for the wallets, to say
+what blocks cost and to keep the headers of blocks back. The container reaches
+them at `host.docker.internal`. It counts like `31-exchange-offer.mjs`, and takes
+as long.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MANAGER_URL` | `http://127.0.0.1:3900` | The manager |
 | `ASSETS_REGTEST_PROJECT` | `umbrel-assets-regtest` | The compose project the scripts mine and call tapd in |
-| `MANAGER_CONTAINER` | none | The container that the manager runs in, for `30-exchange.mjs` and `31-exchange-offer.mjs` |
-| `PRICES_TOR_PORT` | `19150` | The port of the Tor that `31-exchange-offer.mjs` stands in for |
+| `MANAGER_CONTAINER` | none | The container that the manager runs in, for the scripts of the asset exchange |
+| `PRICES_TOR_PORT` | `19150` | The port of the Tor that `31-exchange-offer.mjs` and `32-exchange-mainnet-rules.mjs` stand in for |
 | `EXCHANGE_OWNER` | `exchange-owner.mjs` | The module that does what the owner of the exchange presses |
+| `EXCHANGE_WALLET` | none | A module whose `appWallet` gives `32-exchange-mainnet-rules.mjs` the asset wallet of an app, in the place of two of its nodes |
 | `PRIMARY_LOCAL_HOST` | `127.0.0.1` | The host one wallet's node reaches the other's on, in the Lightning scripts |
 | `CUT_OPEN_AFTER_MS` | `300` | How long after the open is asked for `24-ln-crash-restore.mjs` kills the opener the first time |
 | `CUT_OPEN_WAIT_MS` | `60000` | How long it waits for both wallets to settle after that cut |

@@ -7,7 +7,7 @@
 #   scripts/assets-regtest/stack.sh up        start it, fund lnd, write env.sh
 #   scripts/assets-regtest/stack.sh upstream  start the upstream peer beside it
 #   scripts/assets-regtest/stack.sh litd      start Lightning Terminal beside it
-#   scripts/assets-regtest/stack.sh prices    write the certificate of 31-exchange-offer.mjs
+#   scripts/assets-regtest/stack.sh prices    write the certificate of the price servers of 31 and 32
 #   scripts/assets-regtest/stack.sh down      stop it and keep its volumes
 #   scripts/assets-regtest/stack.sh wipe      stop it and delete its volumes
 #
@@ -120,7 +120,7 @@ litd)
 	echo "litd up: 127.0.0.1:${ASSETS_LITD_P2P_PORT:-19836}, image $image"
 	;;
 prices)
-	# The exchanges that 31-exchange-offer.mjs stands in for speak TLS under
+	# The exchanges that 31 and 32 stand in for speak TLS under
 	# their real names. Whoever is started with this certificate as
 	# NODE_EXTRA_CA_CERTS believes them, and nobody else does.
 	mkdir -p "$STATE"
