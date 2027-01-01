@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closeLines, compareLine, isAtEdge, meansLines, moment, mostHint, numbersLines, offerLines, pressLabel, priceLine, raiseLine, readWhole, riskLine, said, todayLines, tradingLine, walletLine, when, worthHint, worthOf } from './asset-offer.js';
+import { closeLines, compareLine, isAtEdge, limitLines, meansLines, oneAssetLine, roomLine, moment, mostHint, numbersLines, offerLines, pressLabel, priceLine, raiseLine, readWhole, riskLine, said, todayLines, tradingLine, walletLine, when, worthHint, worthOf } from './asset-offer.js';
 
 const DAY = 86400000;
 /** A time of day in the clock of whoever runs this. */
@@ -42,6 +42,7 @@ test('what it does now is what its module says, and never more', () => {
 	assert.equal(line({ state: 'trades' }), 'It trades: wallets can change bitcoin to USDX and back, and pay.');
 	assert.equal(line({ state: 'buys' }), 'It buys USDX back and sells none.');
 	assert.equal(plain(line({ state: 'buys', until: at(19) })), 'It buys USDX back, and sells none until 7:00 PM.');
+	assert.equal(line({ state: 'buys', why: 'unnamed' }), 'It buys USDX back. It sells none before you have named a wallet.');
 	assert.equal(plain(line({ state: 'sells', until: at(1, 0, 1) })), 'It sells USDX, and buys none back until tomorrow at 1:00 AM.');
 	assert.equal(plain(line({ state: 'used-up', until: at(19) })), 'Nothing is traded until 7:00 PM.');
 	assert.equal(line({ state: 'no-coin' }), 'No wallet can change bitcoin to USDX or back now.');
@@ -95,6 +96,10 @@ test('what numbers come to stands there before the press', () => {
 	assert.match(meansLines({ ...NUMBERS, there: 1 }, { largest: '200000', worth: { kind: 'usdt' } }, at(19), NOON)[0], /^At this price 1 such wallet a day can change to USDX, and 1 can change back\./);
 	const worthSats = meansLines({ ...NUMBERS, spareSats: 0 }, { largest: '200000', worth: { kind: 'sats' } }, at(19), NOON);
 	assert.equal(worthSats.length, 2, 'an asset that is worth sats does not fall');
+	// Where the day alone bounds what is sold at once, two go at the same time.
+	const top = (largest, limits) => meansLines(NUMBERS, { largest, worth: { kind: 'dollars' }, limits }, at(19), NOON);
+	assert.deepEqual(top('1,000,000', LIMITS), [top('1,000,000', null)[0], top('1,000,000', null)[2]]);
+	assert.deepEqual(top('999999', LIMITS), top('999999', null));
 	assert.match(worthSats[0], /^In a day 2 such wallets can change to USDX, and 1 can change back\./, 'and has no price');
 	assert.match(plain(meansLines({ ...NUMBERS, spareSats: 0 }, { largest: '1', worth: { kind: 'dollars' } }, at(19), NOON)[0]), /What wallets pay counts too, so a full wallet can have to wait until 7:00 PM\.$/);
 	for (const [edge, more] of [[true, {}], [false, { back: 2 }], [true, { back: 2, fallPercent: 9 }], [false, { back: 2, fallPercent: 10 }]]) assert.equal(isAtEdge({ ...NUMBERS, ...more }), edge, JSON.stringify(more));
@@ -156,7 +161,7 @@ test('a raise says what it can cost, and every warning has a press with a name',
 	assert.equal(raiseLine(null), 'You can raise the most a day once there is a price.');
 	assert.equal(pressLabel({ press: 'raise', raise }), 'Raise it to 460,000 sats');
 	assert.equal(pressLabel({ press: 'raise', raise: { ...raise, same: true } }), 'Count by the price of now');
-	for (const [press, label] of Object.entries({ offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out' })) assert.equal(pressLabel({ press }), label);
+	for (const [press, label] of Object.entries({ offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out', named: 'Name a wallet', server: 'Use another server' })) assert.equal(pressLabel({ press }), label);
 	assert.equal(pressLabel({ press: 'something new' }), null);
 	assert.equal(pressLabel({ press: 'raise', raise: null }), null);
 });
@@ -168,6 +173,35 @@ test('a wallet is told by what it has, and since when it is away', () => {
 	assert.equal(walletLine({ ...channel, asset: { assetId: null, name: null, decimals: null, units: null, own: null } }), 'A channel of 200,000 sats. What it has of an asset cannot be read now.');
 	assert.equal(walletLine({ ...channel, asset: null, closing: true }), 'A channel of 200,000 sats, which is being closed.');
 	assert.equal(walletLine({ ...channel, asset: { ...channel.asset, decimals: null, name: null } }), 'A channel of 200,000 sats with 29,700 smallest units of ababab…ababab in it. 9,900 of them are on the side of the exchange.');
+});
+
+const LIMITS = { leastSats: 100000, mostSats: 1000000, walletsSats: 5000000, assets: 1, mintedSince: { height: 978493, time: 1796229686000 } };
+
+test('what the network limits stands beside the numbers, before an asset is chosen and before a wallet tries', () => {
+	assert.equal(oneAssetLine(LIMITS), 'It can sell one asset here: one that was issued since December 2, 2026 and cannot be re-issued.');
+	assert.equal(oneAssetLine({ ...LIMITS, mintedSince: { height: 1, time: 0 } }), 'It can sell one asset here: one that cannot be re-issued.');
+	assert.equal(oneAssetLine(null), null);
+	assert.deepEqual(limitLines(LIMITS), [
+		'A wallet changes at once all that it has, but for a small part that stays in its channel: at least 100,000 and at most 1,000,000 sats. With less it has to be paid first, with more it has to pay some out first.',
+		'Before a wallet changes, all of its channel has to fit into what is left of the most a day, also the part that does not change.',
+		"All wallets together can hold 5,000,000 sats' worth. After that none can change until another has changed back.",
+		'Where the network fee is more than a tenth of what a wallet changes, its owner has to agree to it first.'
+	]);
+	assert.deepEqual(limitLines(null), []);
+});
+
+test('a wallet with too little or too much on its side to change says which, and is right on both sides of the edge', () => {
+	const has = (theirSats, more) => roomLine({ channelId: 'c', sats: 1200000, theirSats, closing: false, asset: null, ...more }, LIMITS);
+	assert.equal(has(60000), 'It has 60,000 sats on its side. A change to an asset takes at least 100,000, so it has to be paid first.');
+	assert.equal(has(99999), 'It has 99,999 sats on its side. A change to an asset takes at least 100,000, so it has to be paid first.');
+	// What a change gives is less than that: a hundredth of the channel stays, some for payments, and up to a tenth for the fee.
+	const may = (sats) => `It has ${sats} sats on its side, and a part of that stays in the channel. A change to an asset takes at least 100,000, so it may have to be paid first.`;
+	assert.deepEqual([has(100000), has(135555)], [may('100,000'), may('135,555')]);
+	assert.equal(has(135556), null);
+	assert.equal(has(1000000), null);
+	assert.equal(has(1000001), 'It has 1,000,001 sats on its side, and a part of that stays in the channel. One change takes at most 1,000,000, so it may have to pay some out first.');
+	// Nobody has to be told of one that holds an asset, that closes, or that no rule limits.
+	for (const none of [has(5, { asset: { assetId: ID } }), has(5, { closing: true }), has(undefined), roomLine({ sats: 200000, theirSats: 5, closing: false, asset: null }, null)]) assert.equal(none, null);
 });
 
 test('before a close stands what comes back, what it costs, and what the wallet gets', () => {
@@ -191,6 +225,8 @@ test('before a close stands what comes back, what it costs, and what the wallet 
 		'These sats lie under these units then, and can be used again once a wallet takes the units.',
 		'The units of the wallet reach the chain too, but its app has no button yet to send them on.'
 	]);
+	assert.deepEqual(lines({ force: { ...force, mostMoreSats: 25000 } })[2], 'If blocks cost more by then, the exchange adds up to 25,000 sats of its own bitcoin to get into one.');
+	assert.ok(!lines({ force: { ...force, holdsSats: 0, units: '0', mostMoreSats: 25000 } }).some((line) => /25,000/.test(line)), 'not for a channel that has nothing of its own');
 	assert.deepEqual(lines({ connected: true }).slice(0, 1), ['This wallet is connected now. Ask its owner to change back to bitcoin first, or close together: both cost less.']);
 	for (const connected of [true, false])
 		assert.deepEqual(lines({ connected, closing: true }), ['The two are closing it together already, which costs less. Give that a day first.', ...lines()]);
@@ -199,6 +235,9 @@ test('before a close stands what comes back, what it costs, and what the wallet 
 	assert.equal(lines({ force: { ...force, holdsSats: 1900, units: '0' } })[1], 'You get nothing back: what is yours in it, 1,900 sats, is less than the network fee.');
 	assert.deepEqual(lines({ force: { ...force, holdsSats: 1900 } }).slice(1), ["You get back 99.00 USDX, in about a day. It costs you about 1,900 sats at today's fees.", 'The units of the wallet reach the chain too, but its app has no button yet to send them on.']);
 	assert.equal(closeLines({ connected: true, asset, together: { ...together, holdsSats: 0, units: '0', feeSats: 0 } }).together[0], 'You get nothing back: none of it is yours. The wallet gets its own on the chain.');
+	// Where the exchange cannot end it, nothing is said of what would come back.
+	const cannot = { can: false, why: 'Only the wallet can close this channel.', holdsSats: null, units: null, feeSats: null };
+	assert.deepEqual(closeLines({ connected: true, closing: false, asset: null, together: cannot, force: cannot }), { together: [cannot.why], force: [cannot.why] });
 	const alone = { asset: null, together: { ...together, units: null } };
 	assert.deepEqual(lines({ ...alone, force: { ...force, units: null } }).slice(1), ["You get back about 118,100 sats, in about a day. It costs you about 1,900 sats at today's fees."]);
 	assert.deepEqual(lines({ ...alone, force: { ...force, units: null, feeSats: null } }).slice(1), ['You get back what is left of 120,000 sats, in about a day. What it costs cannot be told now.']);

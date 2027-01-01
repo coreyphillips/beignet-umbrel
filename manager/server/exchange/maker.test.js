@@ -21,6 +21,8 @@ const data = path.join(root, 'data');
 process.env.DATA_DIR = data;
 const { ORDINARY, electrum, engine, layOut, watchWrites } = require('../fixtures/stand-in');
 const standIn = engine(path.join(root, 'engine'));
+/** One that makes such wallets on mainnet too. */
+const open = engine(path.join(root, 'engine-open'), { mainnet: true });
 process.env.BEIGNET_BIN = standIn.bin;
 const { config } = require('../config');
 const { WalletManager } = require('../wallet-manager');
@@ -308,17 +310,25 @@ test('what stands in the way is said before anything is written', async (t) => {
 	}
 });
 
-test('the table of networks is the only place that knows where one can be made', async (t) => {
+test('one can be made on mainnet where the engine names that, and it is told so in the words that it asks for', async (t) => {
 	const { MAKES_ON } = require('./maker');
+	assert.deepEqual(Object.keys(MAKES_ON), ['regtest', 'mainnet'], 'the table of networks is the only place that knows where');
 	assert.deepEqual(app().networks(), ['regtest']);
-	MAKES_ON.mainnet = ['--network', 'mainnet', '--asset-conversion'];
-	t.after(() => { delete MAKES_ON.mainnet; });
+	process.env.BEIGNET_BIN = open.bin;
+	t.after(() => { process.env.BEIGNET_BIN = standIn.bin; });
 	const exchange = app();
 	assert.deepEqual(exchange.networks(), ['regtest', 'mainnet']);
 	const { exchange: { id } } = await exchange.make({ network: 'mainnet', electrum: await electrum(t, { chain: 'mainnet' }) });
+	const [{ args, env }] = open.inits();
+	assert.deepEqual(args, ['--network', 'mainnet', '--asset-conversion', '--accept-device-bound']);
+	delete env.__CF_USER_TEXT_ENCODING;
+	assert.deepEqual(Object.keys(env).sort(), ['BEIGNET_API_TOKEN', 'BEIGNET_DATA_DIR', 'HOME', 'PATH'], 'and nothing else of it goes another way');
+	assert.deepEqual([env.HOME, env.BEIGNET_DATA_DIR], ['engine', 'data'].map((dir) => path.join(folder, id, dir)));
+	oneExchange(exchange, id);
 	assert.equal(records()[0].network, 'mainnet');
 	assert.equal(exchange.environment(records()[0]).BEIGNET_NETWORK, 'mainnet');
 	const other = await exchange.make(input);
+	assert.deepEqual(open.inits()[1].args, ['--network', 'regtest', '--asset-conversion'], 'regtest is told what it was told before');
 	assert.equal(other.made, true, 'and one on another network is another exchange');
 	assert.deepEqual(records().map(({ port }) => port), [config.childPortMax, config.childPortMax - 1]);
 	assert.notEqual(other.exchange.id, id);

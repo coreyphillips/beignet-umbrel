@@ -443,7 +443,7 @@ export function createAssetsMock(ctx) {
 		// Held where it is: a transaction no block takes, an address nobody
 		// looks at, a proof the server said no to. What releases it is being
 		// asked (rebroadcast, check, offer again).
-		if (row._stuck || row._unwatched || row._refused) return;
+		if (row._stuck || row._unwatched || row._refused || row._feeRefused) return;
 		// A seeded row starts its clock the first time its wallet is looked at,
 		// so it is always found at the same point however long the page sat.
 		if (row._lazy != null) {
@@ -665,6 +665,35 @@ export function createAssetsMock(ctx) {
 		return fail(`${said} needs ${Math.max(totalSats, onHandSats)} sats on-chain and the wallet has ${spendableSats}`, 'INSUFFICIENT_BTC', { details });
 	}
 
+	// What the host says of a send or a burn that the network does not take
+	// for its fee, word for word (assets-host/formats.js): at the press, on
+	// the row that it leaves, and on one that was out before.
+	const TAKEN_BACK = {
+		at: (kind, rate) =>
+			`Not ${kind === 'burn' ? 'burned' : 'sent'}: the network takes nothing at ${rate} sat/vB now. Choose a higher fee rate and ${kind} it again. Only one of the two can go through.`,
+		row: (kind) => `Not ${kind === 'burn' ? 'burned' : 'sent'}: the network did not take its fee. If it goes through later after all, it stands here as ${kind === 'burn' ? 'burned' : 'sent'}.`,
+		later: (kind) => `You took it back. If it goes through later after all, it stands here as ${kind === 'burn' ? 'burned' : 'sent'}.`
+	};
+	const NOT_TAKEN = 'The network does not take its fee now. It is sent again until it is taken, or until you take it back.';
+
+	/** The refusal of a commit below what this wallet's network takes (`setFeeFloor`), with the row that it leaves, or null. */
+	function belowFloor(id, kind, preview, key) {
+		const { feeRate, sats } = preview.fee;
+		if (!(feeRate < S(id).feeFloor)) return null;
+		newRow(id, kind, {
+			state: 'failed',
+			failed: true,
+			failure: { code: 'FEE_TOO_LOW', message: TAKEN_BACK.row(kind), retrying: false },
+			assets: [{ ...preview.asset, amount: preview.amount }],
+			feeSats: sats,
+			satsPerVbyte: feeRate,
+			clientRef: key || null,
+			_done: true
+		});
+		save();
+		return fail(TAKEN_BACK.at(kind, feeRate), 'FEE_TOO_LOW', { status: 409 });
+	}
+
 	/* ---------------------------------------------------------- addresses */
 
 	function encodeAddress(id, n, identity, amount) {
@@ -875,6 +904,30 @@ export function createAssetsMock(ctx) {
 				at: { created: t - 2 * HOUR, broadcast: t - 2 * HOUR, confirmed: null, proof: null, completed: null },
 				_t0: t - 2 * HOUR,
 				_stuck: true
+			});
+			return true;
+		},
+		// A send that was out, until the network's pools were full: nothing
+		// takes it at its fee now. It can be taken back.
+		'fee-refused'(id) {
+			const s = S(id);
+			if (s.rows.some((r) => r._feeRefused)) return false;
+			const from = s.rows.find((r) => r.assets.length && r.assets[0].type !== 'collectible');
+			if (!from) return false;
+			const t = now();
+			s.rows.unshift({
+				...newRowFor(id, 'send'),
+				state: 'broadcast',
+				assets: [{ ...from.assets[0], amount: '1' }],
+				txid: derivedHex(`seed-fee-refused:${id}`, 64),
+				feeSats: VSIZE.send,
+				satsPerVbyte: 1,
+				anchorSats: ANCHOR_SATS,
+				courier: proofServer(id).host,
+				failure: { code: 'FEE_TOO_LOW', message: NOT_TAKEN, retrying: true },
+				at: { created: t - 2 * HOUR, broadcast: t - 2 * HOUR, confirmed: null, proof: null, completed: null },
+				_t0: t - 2 * HOUR,
+				_feeRefused: true
 			});
 			return true;
 		},
@@ -1531,10 +1584,17 @@ export function createAssetsMock(ctx) {
 		}
 		const fee = feeFor(kind, feeRate);
 		const anchorSats = kind === 'send' ? ANCHOR_SATS : 0;
-		const totalSats = fee.sats + anchorSats;
+		const change = subUnits(onchain, amount);
+		// The units lie on one output of 1,000 sats, which pay first: what is
+		// sent or burned takes an output of its own, and so does the change,
+		// which a send makes even where nothing is left.
+		const ownSats = fee.sats + (kind === 'burn' && isZero(change) ? 0 : ANCHOR_SATS);
 		const spendableSats = ctx.spendable(id);
-		const short = shortOfBitcoin('This', { totalSats, fee, anchorSats, spendableSats });
-		if (short) throw short;
+		if (spendableSats < ownSats) {
+			throw fail(`This needs ${ownSats - spendableSats} sats more`, 'INSUFFICIENT_BTC', {
+				details: { needed: fee.sats + anchorSats, spendable: spendableSats, feeSats: fee.sats, anchorSats, missingSats: ownSats - spendableSats }
+			});
+		}
 		// One open preview per wallet, whatever it is of: preparing a burn
 		// drops an open send preview, and the reverse.
 		for (const pid of Object.keys(s.previews)) delete s.previews[pid];
@@ -1543,9 +1603,9 @@ export function createAssetsMock(ctx) {
 			expiresAt: now() + PREVIEW_TTL_MS,
 			asset: brief(identity),
 			amount,
-			change: subUnits(onchain, amount),
+			change,
 			fee,
-			btc: { anchorSats, totalSats, spendableSats },
+			btc: { anchorSats, ownSats, totalSats: ownSats, spendableSats },
 			courier: courier || null,
 			warnings: courier && courier.reachable === false ? ['COURIER_UNREACHABLE'] : [],
 			_kind: kind,
@@ -1582,6 +1642,8 @@ export function createAssetsMock(ctx) {
 
 	function commitSend(id, body, key) {
 		const preview = takePreview(id, 'send', body?.previewId);
+		const refused = belowFloor(id, 'send', preview, key);
+		if (refused) throw refused;
 		const s = S(id);
 		const rec = s.assets[preview.asset.key];
 		ctx.spend(id, preview.btc.totalSats);
@@ -1673,6 +1735,8 @@ export function createAssetsMock(ctx) {
 			throw fail('The amount to confirm does not match the amount that was previewed', 'INVALID_PARAMS');
 		}
 		const preview = takePreview(id, 'burn', body?.previewId);
+		const refused = belowFloor(id, 'burn', preview, key);
+		if (refused) throw refused;
 		const rec = s.assets[preview.asset.key];
 		ctx.spend(id, preview.btc.totalSats);
 		rec.onchain = subUnits(rec.onchain, preview.amount);
@@ -2372,6 +2436,16 @@ export function createAssetsMock(ctx) {
 				save();
 				return { row: pubRow(row) };
 			}
+			case '/transfers/cancel': {
+				const row = findRow(id, body?.id);
+				if (row.failure?.code === 'TAKEN_BACK') return { row: pubRow(row) };
+				if (!row._feeRefused) throw fail('The network has this one, so it cannot be taken back.', 'NOT_REFUSED', { status: 409 });
+				delete row._feeRefused;
+				Object.assign(row, { state: 'failed', failed: true, failure: { code: 'TAKEN_BACK', message: TAKEN_BACK.later(row.kind), retrying: false }, _done: true });
+				save();
+				ctx.emit(id, 'assets:transfer', { row: pubRow(row) });
+				return { row: pubRow(row) };
+			}
 			case '/proof-server/test':
 				return testProofServer(id, body);
 			case '/channels/quote':
@@ -2801,7 +2875,11 @@ export function createAssetsMock(ctx) {
 		}),
 		/** For tests and the demo's switch: put a wallet's host in one of HOST_MODES, or null for up. */
 		setHost,
-		/** For tests and the demo's switch: 'stuck', 'proof-refused', 'send-refused' or 'unwatched' on this wallet. */
+		/** For tests: this wallet's network takes no transfer below so many sat/vB. 0 for any. */
+		setFeeFloor(id, rate) {
+			S(id).feeFloor = rate;
+		},
+		/** For tests and the demo's switch: 'stuck', 'fee-refused', 'proof-refused', 'send-refused' or 'unwatched' on this wallet. */
 		seed: putState,
 		/** For the demo daemon: the asset channels the wallet's checkpoint holds, or null. */
 		capsuleAssetChannels,

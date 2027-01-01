@@ -32,6 +32,7 @@ async function ready(t, options) {
 const routesOf = (id) => [['GET', ''], ['POST', '', { network: 'regtest' }], ['GET', '/' + id], ['PATCH', '/' + id, { electrum: { host: 'x', port: 1 } }],
 	['POST', `/${id}/recovery-phrase`], ['POST', `/${id}/phrase-saved`], ['POST', `/${id}/start`], ['POST', `/${id}/stop`],
 	['DELETE', '/' + id, { name: 'Asset exchange' }],
+	['POST', `/${id}/named`, { wallet: '02' + 'ab'.repeat(32), name: 'Anna' }], ['DELETE', `/${id}/named/:nodeId`],
 	['POST', `/${id}/wallets`, { wallets: 1, sats: 100000 }], ['POST', `/${id}/bitcoin-address`], ['GET', `/${id}/assets`],
 	['POST', `/${id}/unit-addresses`, { assetId: 'ab'.repeat(32), units: '1', pieces: 1 }], ['DELETE', `/${id}/unit-addresses/:address`],
 	['POST', `/${id}/offer/numbers`], ['PUT', `/${id}/offer`], ['POST', `/${id}/offer/raise`], ['POST', `/${id}/offer/typed`], ['PUT', `/${id}/offer/price`], ['POST', `/${id}/offer/selling`],
@@ -44,7 +45,7 @@ test('every one of its routes is in this test', () => {
 	const source = fs.readFileSync(path.join(__dirname, 'routes.js'), 'utf8');
 	const known = new Set(routesOf(':id').map(([method, route]) => `${method} ${route || '/'}`));
 	const found = [...source.matchAll(/router\.(get|post|patch|put|delete)\('([^']+)'/g)].map(([, method, route]) => `${method.toUpperCase()} ${route}`);
-	assert.ok(found.length >= 29);
+	assert.ok(found.length >= 31);
 	assert.deepEqual(found.filter((route) => !known.has(route)), []);
 });
 

@@ -139,6 +139,26 @@ test('the installed library knows from which block each chain takes only the cur
 	assert.deepEqual([made('mainnet'), made('testnet'), made('regtest'), made('regtest', { BEIGNET_ASSETS_SPLIT_TREE_HEIGHT: '120' })], [V1, V1, V0, V1]);
 });
 
+test('the library names the refusals of a transfer that the host goes by, and says what lies on its outputs of units', { skip }, () => {
+	const { tap } = loadLibrary(MODULES);
+	assert.deepEqual([tap.WalletErrorCode.FeeTooLow, tap.WalletErrorCode.InputGone], ['ERR_WALLET_FEE_TOO_LOW', 'ERR_WALLET_INPUT_GONE']);
+	assert.deepEqual([tap.tapfreighter.TapfreighterErrorCode.ReservationConflict, tap.tapfreighter.TapfreighterErrorCode.NotCancellable], ['ERR_TAPFREIGHTER_RESERVATION_CONFLICT', 'ERR_TAPFREIGHTER_NOT_CANCELLABLE']);
+	const lib = createLib(tap);
+	// One input, and outputs of 1,000, 1,000 and 7,654 sats. Units lie on the first two, and others that lay with them on the first as well.
+	const out = (sats, key) => `${Buffer.from(new BigUint64Array([BigInt(sats)]).buffer).toString('hex')}225120${key.repeat(32)}`;
+	const signedTx = `0200000001${'cd'.repeat(32)}0000000000ffffffff03${out(1000, 'aa')}${out(1000, 'bb')}${out(7654, 'cc')}00000000`;
+	const pubKey = Buffer.from('0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798', 'hex');
+	const packet = (first, ...more) => {
+		const at = { family: 212, index: 0, pubKey };
+		const made = tap.tappsbt.forInteractiveSend(Buffer.alloc(32, 7), 5n, { pubKey }, 0n, 0n, first, at, 0, 'taprt');
+		for (const index of more) tap.tappsbt.addOutput(made, 5n, { pubKey }, index, at, 0);
+		return tap.tappsbt.encodePacket(made).toString('hex');
+	};
+	const spent = `${'cd'.repeat(32)}:0`;
+	// As it is before it is sent: its proofs are made once it has a block.
+	assert.deepEqual(lib.unitSats({ signedTx, packets: [packet(0, 1), packet(0)], inputs: [{ anchorOutPoint: spent }, { anchorOutPoint: spent }] }), { made: 2000, spent: [spent] });
+});
+
 test('the library\'s own errors come out in the dashboard\'s codes', { skip }, () => {
 	const lib = createLib(loadLibrary(MODULES).tap);
 	for (const text of ['not an address', 'taprt1qqqsqq', 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4']) {

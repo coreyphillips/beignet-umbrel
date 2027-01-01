@@ -50,6 +50,7 @@ test("a burn is asked for twice: an amount the wallet has priced, then the asset
 		await type(r.test('asset-burn-amount'), '100');
 		await settle(PRICED_MS);
 		assert.match(r.test('asset-burn-preview').textContent, /Miner fee: 3,816 sats at 18 sat\/vB over 212 vB\. This is what the transaction pays, not an estimate of it\./);
+		assert.match(r.test('asset-burn-preview').textContent, /This takes 4,816 sats of your bitcoin: 1,000 sats of it stay locked with the units\./);
 		assert.equal(button.textContent, 'Burn 100.00 BUSD', 'the button says exactly what it will destroy');
 		assert.equal(button.disabled, true);
 
@@ -135,12 +136,8 @@ test('without bitcoin for the fee, the burn says what it needs and the button st
 		await type(r.test('asset-burn-amount'), '100');
 		await type(r.test('asset-burn-name'), 'BUSD');
 		await settle(PRICED_MS);
-		// The fee is 3,816 sats, and the wallet has to hold more than the fee to
-		// build the transaction at all. Both figures are said, and which is which.
-		assert.match(
-			r.test('asset-burn').textContent,
-			/Burning costs 3,816 sats, but the wallet has to hold about 39,816 sats on-chain to build the transaction\. What is not spent comes straight back\. This wallet has 500 sats\. Deposit bitcoin on the Receive tab first\./
-		);
+		// The fee is 3,816 sats, and another 1,000 lie on the output of what is left.
+		assert.match(r.test('asset-burn').textContent, /Burning needs 4,316 sats more in bitcoin on-chain\. Deposit at least that much on the Receive tab first\./);
 		assert.equal(r.test('asset-burn-preview').textContent, '', 'no fee is shown for a transaction that was not built');
 		assert.equal(r.test('asset-burn-confirm').disabled, true);
 	} finally {

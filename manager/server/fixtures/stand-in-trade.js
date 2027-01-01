@@ -8,9 +8,11 @@
  * way that wallets would, as much and as often as it lets them.
  *
  * `state` is all that it keeps over a restart. A test may change it, too:
- *   stock    by asset: `{ unit, pieces, wallets }`, as `GET /primary` has them
+ *   stock    by asset: `{ unit, pieces, wallets }`, as `GET /primary` has them, and
+ *            `taken: false` for one that the network's limits do not let it sell
  *   widest   the sats of the largest bitcoin channel behind it
  *   unread   the count of the day cannot be read
+ *   limits   what the network limits, as `GET /info` has it, or null
  */
 const fs = require('node:fs');
 
@@ -20,8 +22,12 @@ const QUOTE_LIVES_MS = 600_000;
 const MOST_UNITS = 2n ** 64n - 1n;
 const FIELDS = { offer: ['assetId', 'spreadPpm', 'maxUnitsOut', 'maxUnitsIn', 'dailyUnits', 'room'], dailyUnits: ['out', 'in'], room: ['sharePpm', 'maxUnits'] };
 const PRIMARY = '/x/assets/primary';
+/** What the module names on mainnet (extension-networks.ts). */
+const LIMITS = { leastSats: 100000, mostSats: 1000000, walletsSats: 5000000, assets: 1, mintedSince: { height: 978493, time: 1796229686000 } };
+const MOST_NAMED = 1000;
 
 const bad = (message) => ({ status: 400, error: { code: 'INVALID_PARAMS', message } });
+const no = (code, message) => ({ status: 409, error: { code, message } });
 const only = (value, fields) => value && typeof value === 'object' && Object.keys(value).sort().join() === [...fields].sort().join();
 const isUnits = (value) => typeof value === 'string' && /^(0|[1-9]\d{0,19})$/.test(value) && BigInt(value) <= MOST_UNITS;
 const isWhole = (value, most) => Number.isSafeInteger(value) && value >= 0 && value <= most;
@@ -29,7 +35,7 @@ const isOffer = (one) => only(one, FIELDS.offer) && only(one.dailyUnits, FIELDS.
 	isWhole(one.spreadPpm, 500000) && isWhole(one.room.sharePpm, 1000000) &&
 	[one.maxUnitsOut, one.maxUnitsIn, one.dailyUnits.out, one.dailyUnits.in, one.room.maxUnits].every(isUnits);
 
-const empty = () => ({ offers: [], stopped: null, used: {}, quotes: [], trades: [], stock: {}, widest: 0, unread: false });
+const empty = () => ({ offers: [], stopped: null, used: {}, quotes: [], trades: [], stock: {}, widest: 0, unread: false, limits: null, named: null });
 
 /** `price` is what the loader gives the module: `(assetId) => Promise<{ rate, time } | null>`. */
 function trader({ state = empty(), price = async () => null, now = Date.now } = {}) {
@@ -41,6 +47,21 @@ function trader({ state = empty(), price = async () => null, now = Date.now } = 
 	const quotedOf = (assetId, side) => live().filter((one) => one.assetId === assetId && one.side === side).reduce((sum, { units }) => sum + BigInt(units), 0n);
 	const mostOf = (offer, side) => BigInt(side === 'out' ? offer.maxUnitsOut : offer.maxUnitsIn);
 	const leftOf = (offer, side) => (mostOf(offer, side) && BigInt(offer.dailyUnits[side]) > usedOf(offer.assetId, side) ? BigInt(offer.dailyUnits[side]) - usedOf(offer.assetId, side) : 0n);
+
+	const sells = (offer) => mostOf(offer, 'out') > 0n;
+	const isTaken = ({ assetId }) => !state.limits || state.stock[assetId]?.taken !== false;
+	const sellsSeveral = (offers) => !!state.limits && offers.filter(sells).length > 1;
+	const sellsTo = (peer) => state.named?.includes(peer) ?? !state.limits;
+	/** What the units of all wallets are worth, in sats. Null without a price for them. */
+	const walletsSats = () => {
+		let sum = 0;
+		for (const [assetId, { wallets = [] }] of Object.entries(state.stock)) {
+			const held = wallets.reduce((all, { units, own = '0' }) => all + BigInt(units) - BigInt(own), 0n);
+			if (held && !prices.has(assetId)) return null;
+			if (held) sum += (Number(held) / prices.get(assetId).rate) * 1e8;
+		}
+		return Math.round(sum);
+	};
 
 	const gapOf = (assetId) => {
 		const last = prices.get(assetId);
@@ -59,12 +80,14 @@ function trader({ state = empty(), price = async () => null, now = Date.now } = 
 	/** Units for one bitcoin at which it sells, or buys. */
 	const rateOf = (offer, side) => prices.get(offer.assetId).rate * (1 + ((side === 'out' ? -1 : 1) * offer.spreadPpm) / 1e6);
 
-	/** Why it gives no quote for this now, or the quote. It holds its units until it is taken or over. */
-	function quote(side, units, { assetId = state.offers[0]?.assetId, livesMs = QUOTE_LIVES_MS } = {}) {
+	/** Why it gives no quote for this now, or the quote. It holds its units until it is taken or over. `peer` is the wallet that asks. */
+	function quote(side, units, { assetId = state.offers[0]?.assetId, livesMs = QUOTE_LIVES_MS, peer } = {}) {
 		const offer = state.offers.find((one) => one.assetId === assetId);
 		if (state.stopped !== null) return 'PRIMARY_STOPPED';
 		if (state.unread) return 'RECORDS_UNREADABLE';
 		if (!offer) return 'NOT_OFFERED';
+		if (side === 'out' && !sellsTo(peer)) return 'WALLET_NOT_NAMED';
+		if (side === 'out' && (!isTaken(offer) || sellsSeveral(state.offers))) return 'LIMIT';
 		if (gapOf(assetId)) return gapOf(assetId).reason;
 		if (BigInt(units) + quotedOf(assetId, side) > mostOf(offer, side)) return 'LIMIT';
 		if (BigInt(units) + quotedOf(assetId, side) > leftOf(offer, side)) return 'CAP';
@@ -106,6 +129,14 @@ function trader({ state = empty(), price = async () => null, now = Date.now } = 
 		}
 		for (const [assetId, { wallets = [] }] of Object.entries(state.stock))
 			if (wallets.length && !state.offers.some((one) => one.assetId === assetId && mostOf(one, 'in'))) warn('OFFER_MISSING', { assetId, direction: 'in' });
+		if (state.limits) {
+			const { walletsSats: needs } = state.limits;
+			const has = walletsSats();
+			for (const offer of state.offers) if (sells(offer) && !isTaken(offer)) warn('ASSET_NOT_TAKEN', { assetId: offer.assetId, direction: 'out' });
+			if (sellsSeveral(state.offers)) warn('ONE_ASSET_ONLY', { direction: 'out' });
+			if (state.named === null && state.offers.some(sells)) warn('WALLET_NOT_NAMED', { direction: 'out' });
+			if (has * 5 >= needs * 4) warn('PRIMARY_FULL', { direction: 'out', has, needs });
+		}
 		if (state.unread) warn('RECORDS_UNREADABLE');
 		return found;
 	}
@@ -119,6 +150,9 @@ function trader({ state = empty(), price = async () => null, now = Date.now } = 
 			now: now(),
 			stopped: state.stopped,
 			day: dayOf(),
+			walletsSats: walletsSats(),
+			mostWalletsSats: state.limits?.walletsSats ?? null,
+			named: state.named,
 			assets: ids.map((assetId) => {
 				const { unit = {}, pieces = [], wallets = [], coming = '0' } = state.stock[assetId] ?? {};
 				const offer = state.offers.find((one) => one.assetId === assetId) ?? null;
@@ -149,9 +183,17 @@ function trader({ state = empty(), price = async () => null, now = Date.now } = 
 			[`GET ${PRIMARY}`]: () => view(rest()),
 			[`POST ${PRIMARY}/offers`]: ({ offers }) => {
 				if (!Array.isArray(offers) || !offers.every(isOffer)) return bad('an offer has no fields but ' + FIELDS.offer.join(', '));
+				// The whole is refused then, and what it had stays.
+				if (sellsSeveral(offers)) return no('ONE_ASSET_ONLY', 'A primary can sell only one asset on this network.');
+				if (offers.some((one) => sells(one) && !isTaken(one))) return no('ASSET_NOT_TAKEN', 'This network takes no asset that has a group, or that was issued before those it takes.');
 				for (const assetId of prices.keys()) if (!offers.some((one) => one.assetId === assetId)) prices.delete(assetId);
 				state.offers = offers;
 				void ask();
+				return view(rest());
+			},
+			[`POST ${PRIMARY}/wallets`]: ({ wallets }) => {
+				if (wallets !== null && !(Array.isArray(wallets) && wallets.length <= MOST_NAMED && wallets.every((one) => /^0[23][0-9a-f]{64}$/.test(one)))) return bad('wallets is the whole list of their node IDs, or null');
+				state.named = wallets && [...new Set(wallets)];
 				return view(rest());
 			},
 			[`POST ${PRIMARY}/stop`]: () => {
@@ -176,8 +218,8 @@ function trader({ state = empty(), price = async () => null, now = Date.now } = 
  * or `{ greedy: true }`, from when on they take whatever they get.
  */
 const WALLETS = 'POST /stand-in/wallets';
-function tradeIn(file, price) {
-	const state = { ...empty(), ...(fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))) };
+function tradeIn(file, price, limits = null) {
+	const state = { ...empty(), ...(fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))), limits };
 	const own = trader({ state, price });
 	let kept = null;
 	const keep = () => {
@@ -215,4 +257,4 @@ function tradeIn(file, price) {
 	};
 }
 
-module.exports = { QUOTE_LIVES_MS, WALLETS, empty, tradeIn, trader };
+module.exports = { LIMITS, QUOTE_LIVES_MS, WALLETS, empty, tradeIn, trader };

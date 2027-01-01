@@ -204,6 +204,24 @@ test('a close that the two have begun says what it waits for, and can still be m
 	assert.equal((await at.look()).stock.bitcoin.closingSats, 308305);
 });
 
+test('a channel of which the exchange has an older copy is closed by the wallet alone, and nobody is told that none of it is his', async () => {
+	const at = behind({ peers: [ANNA, BEN].map((pubkey) => ({ pubkey, state: 'ready' })) });
+	const { wallets } = at.exchange;
+	// The engine says 0 then, because it does not know, and refuses every end of it.
+	const older = { state: 'ERRORED', localDataLoss: true, localBalanceSats: 0, remoteBalanceSats: 0 };
+	at.world.channels = [row('c-anna', ANNA, { auxiliary: true, ...older }), row('c-ben', BEN, older)];
+	at.world.daemon['GET /x/assets/close'] = (body, own, route) => (route.endsWith('=c-anna') ? { can: false, reason: 'CHANNEL_FAILED', gets: null, feeSats: null, warnings: [], close: null } : NO_CHANNEL);
+	const ONLY = 'Only the wallet can close this channel: this exchange has an older copy of it. What of it is yours is not known here.';
+	for (const [channelId, why] of [['c-anna', ONLY], ['c-ben', `${ONLY} It comes back once the wallet has closed it.`]]) {
+		const { together, force } = await wallets.closing(ID, channelId);
+		const none = { can: false, why, holdsSats: null, units: null, feeSats: null };
+		assert.deepEqual([together, force], [none, none], channelId);
+		for (const by of ['together', 'force'])
+			await assert.rejects(wallets.close(ID, channelId, { by, holdsSats: null, units: null, feeSats: null, sure: true }), (err) => err.code === 'CLOSE_UNAVAILABLE' && err.message === `The channel was not closed. ${why}`, `${channelId} ${by}`);
+	}
+	assert.deepEqual(closes(at), []);
+});
+
 test('a channel is closed the way that was pressed, for what was shown, and by force only with the box ticked', async () => {
 	const pressed = async (at, channelId, by, more) => {
 		const { holdsSats, units, feeSats } = (await at.exchange.wallets.closing(ID, channelId))[by];

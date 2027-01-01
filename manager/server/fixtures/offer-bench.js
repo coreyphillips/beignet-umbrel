@@ -16,7 +16,7 @@ const { exchangePaths } = require('../exchange/maker');
 const { createPrices } = require('../price');
 const decimal = require('../price/decimal');
 const { TABLE, handClock } = require('../price/stand-ins');
-const { empty, trader } = require('./stand-in-trade');
+const { LIMITS, empty, trader } = require('./stand-in-trade');
 
 const ID = 'e0000000-0000-0000-0000-000000000000';
 const [ASSET, OTHER] = ['a1', 'b2'].map((two) => two.repeat(32));
@@ -27,7 +27,8 @@ const TERMS = { stated: null, charged: null, reason: null };
 /** The first numbers that the form suggests, for an asset that is worth a dollar. */
 const FORM = { assetId: ASSET, worth: { kind: 'dollars', amount: '1' }, earn: '1', largest: '200000', most: '400000' };
 
-function bench({ clock = handClock(), price = '100000', state = {}, record = {} } = {}) {
+/** `limited`: on a network that limits how much may be at stake. */
+function bench({ clock = handClock(), price = '100000', state = {}, record = {}, limited = false } = {}) {
 	fs.rmSync(path.join(config.dataDir, 'asset-exchange.json'), { force: true });
 	fs.rmSync(exchangePaths(ID).base, { recursive: true, force: true });
 	const world = {
@@ -35,11 +36,11 @@ function bench({ clock = handClock(), price = '100000', state = {}, record = {} 
 		price,
 		/** What the daemon does with a route, by `METHOD /route`: 'silent', or a function in place of the module's own. */
 		daemon: {},
-		coins: COINS, terms: TERMS, peers: [], channels: [], info: { ready: true, role: 'primary' },
+		coins: COINS, terms: TERMS, peers: [], channels: [], info: { ready: true, role: 'primary', limits: limited ? LIMITS : null },
 		/** What the module warns of beside its offers. */
 		warnings: []
 	};
-	const state_ = Object.assign(empty(), { stock: { [ASSET]: { unit: UNIT, pieces: ['50000', '50001'], wallets: [] } } }, state);
+	const state_ = Object.assign(empty(), { stock: { [ASSET]: { unit: UNIT, pieces: ['50000', '50001'], wallets: [] } }, limits: limited ? LIMITS : null }, state);
 	const log = [];
 
 	const asker = {
