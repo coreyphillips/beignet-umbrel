@@ -23,6 +23,9 @@ function exchangeRoutes(exchange) {
 	router.delete('/:id', answer((id, body) => exchange.remove(id, body)));
 	router.post('/:id/wallets', answer((id, body) => exchange.stock.keepFor(id, body)));
 	router.post('/:id/bitcoin-address', answer((id) => exchange.stock.bitcoinAddress(id)));
+	router.post('/:id/sending', answer((id, body) => exchange.out.look(id, body)));
+	router.post('/:id/sending/confirm', answer((id, body) => exchange.out.send(id, body)));
+	router.post('/:id/sending/cancel', answer((id, body) => exchange.out.cancel(id, body)));
 	router.get('/:id/assets', answer((id) => exchange.stock.held(id)));
 	router.post('/:id/unit-addresses', answer((id, body) => exchange.stock.unitAddresses(id, body)));
 	router.delete('/:id/unit-addresses/:address', answer((id, body, { params }) => exchange.stock.forget(id, params.address)));

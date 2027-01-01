@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Taken from chicory-umbrel, server/asset-close.js, at f94a9e2.
+ * Taken from chicory-umbrel, server/asset-close.js, at f94a9e2, and changed.
  *
  * How a channel ended, as the wallet's own Bitcoin server shows it. The engine
  * lists such a channel for ever and never says that it is settled, so the app
@@ -17,6 +17,9 @@ const ANSWER_MS = 5000;
 const ANCHOR_SATS = 330;
 // Less than this is not worth the fee to move it, and nobody waits for it.
 const LEFTOVER_SATS = 1000;
+const SETTLED_BLOCKS = 6;
+// A payment that was on its way when its channel ended can come back for this long.
+const LATE_BLOCKS = 4320;
 
 /** The answers to several questions in their order. Rejects when one is missing. */
 async function askChain(electrum, questions) {
@@ -91,4 +94,11 @@ async function endOf(ask, { fundingTxid, fundingOutputIndex, localBalanceSats },
 	return { alone, depth: all ? Math.min(...came.map(depthOf)) : 0, owedSats: all ? 0 : owedSats, txids: came.map(({ txid }) => txid) };
 }
 
-module.exports = { ANCHOR_SATS, LEFTOVER_SATS, askChain, endOf };
+/** Whether the end of a channel is settled, and whether nothing can come back of it any more. */
+async function ageOf({ electrum }, row, own) {
+	// The bitcoin of an asset channel stays under its units and never comes into the wallet.
+	const { depth } = await endOf((questions) => askChain(electrum, questions), row.auxiliary ? { ...row, localBalanceSats: 0 } : row, own);
+	return { settled: depth >= SETTLED_BLOCKS, past: depth >= LATE_BLOCKS };
+}
+
+module.exports = { ANCHOR_SATS, LEFTOVER_SATS, ageOf, askChain, endOf };
