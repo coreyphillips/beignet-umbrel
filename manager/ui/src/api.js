@@ -8,7 +8,7 @@ if (new URLSearchParams(window.location.search).has('demo')) {
 export const DEMO =
 	import.meta.env.VITE_DEMO === '1' || sessionStorage.getItem('beignet-demo') === '1';
 
-async function request(path, { method = 'GET', body, timeoutMs, headers } = {}) {
+async function request(path, { method = 'GET', body, timeoutMs, headers, keepalive } = {}) {
 	if (DEMO) return (await import('./mock/mockApi.js')).mockRequest(path, { method, body, headers });
 	let res;
 	try {
@@ -16,7 +16,8 @@ async function request(path, { method = 'GET', body, timeoutMs, headers } = {}) 
 			method,
 			headers: body || headers ? { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers } : undefined,
 			body: body ? JSON.stringify(body) : undefined,
-			signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined
+			signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+			keepalive
 		});
 	} catch (e) {
 		if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
@@ -95,8 +96,8 @@ const PAYKIT_PUBLISH_TIMEOUT_MS = 200000;
 const PAYKIT_LOOKUP_TIMEOUT_MS = 100000;
 
 // The manager answers for an asset exchange only to its own page, which says so in a header.
-const exchange = (path, method = 'GET', body = {}, timeoutMs = undefined) =>
-	request(`/api/asset-exchange${path}`, { method, body: method === 'GET' ? undefined : body, timeoutMs, headers: { 'x-beignet-asset-exchange': '1' } });
+const exchange = (path, method = 'GET', body = {}, timeoutMs = undefined, keepalive = undefined) =>
+	request(`/api/asset-exchange${path}`, { method, body: method === 'GET' ? undefined : body, timeoutMs, keepalive, headers: { 'x-beignet-asset-exchange': '1' } });
 // The app answers a stop within a few seconds, also when its exchange does not. After this it has not.
 const STOP_TIMEOUT_MS = 30000;
 
@@ -132,6 +133,10 @@ export const manager = {
 	removeAssetExchange: (id, name) => exchange(`/${id}`, 'DELETE', { name }),
 	assetExchangeWallets: (id, body) => exchange(`/${id}/wallets`, 'POST', body),
 	assetExchangeBitcoinAddress: (id) => exchange(`/${id}/bitcoin-address`, 'POST'),
+	lookAtAssetExchangeSending: (id, address) => exchange(`/${id}/sending`, 'POST', { address }),
+	confirmAssetExchangeSending: (id, requestId) => exchange(`/${id}/sending/confirm`, 'POST', { requestId }),
+	// Also asked while the browser leaves the page.
+	cancelAssetExchangeSending: (id, requestId) => exchange(`/${id}/sending/cancel`, 'POST', { requestId }, undefined, true),
 	assetExchangeAssets: (id) => exchange(`/${id}/assets`),
 	assetExchangeUnitAddresses: (id, body) => exchange(`/${id}/unit-addresses`, 'POST', body),
 	forgetAssetExchangeUnitAddress: (id, address) => exchange(`/${id}/unit-addresses/${encodeURIComponent(address)}`, 'DELETE'),

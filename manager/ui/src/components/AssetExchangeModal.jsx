@@ -5,6 +5,7 @@ import { Button, CopyText, DetailRow, ErrorNote, Field, Modal, QR, SeedWords, Sk
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
 import { NameWallet, NamedRow } from './AssetExchangeNamed.jsx';
 import { Offer, Price } from './AssetExchangeOffer.jsx';
+import { SendBitcoin } from './AssetExchangeOut.jsx';
 import { Bitcoin, CloseChannel, Even, OpenChannel, StockRows, Units } from './AssetExchangeStock.jsx';
 import { CloseWallet, OfferRow, TradeRows, Trading, Wallets, Warnings } from './AssetExchangeToday.jsx';
 import { WARNING, isEmpty, stateLine } from '../lib/asset-exchange.js';
@@ -13,7 +14,7 @@ const POLL_MS = 3000;
 // So long after the last answer, what it said of money counts no more.
 const OLD_MS = 60000;
 const NOTHING_YET = 'It trades nothing before you have made an offer: which asset, at which price, and how much of it a day.';
-const MONEY = { bitcoin: Bitcoin, units: Units, offer: Offer, price: Price, named: NameWallet, open: OpenChannel, even: Even, close: CloseChannel, wallet: CloseWallet };
+const MONEY = { bitcoin: Bitcoin, out: SendBitcoin, units: Units, offer: Offer, price: Price, named: NameWallet, open: OpenChannel, even: Even, close: CloseChannel, wallet: CloseWallet };
 // Those of the app's warnings that stand in a row of the list. The others stand above it.
 const IN_ROWS = new Set(['offer', 'raise', 'bitcoin', 'units', 'named', 'channel', 'even']);
 
@@ -151,8 +152,8 @@ function Removal({ state, lost, busy, error, onRemove, onBack }) {
 						any more.
 					</div>
 					<div className="info-note">
-						It can only be removed when no wallet has a channel with it, its channel to the network is closed, and no units
-						and less than 1,000 sats are left in it.
+						It can only be removed when no wallet has a channel with it, its channel to the network is closed, no units and
+						less than 1,000 sats are left in it, and what it sent out is confirmed.
 					</div>
 				</>
 			)}

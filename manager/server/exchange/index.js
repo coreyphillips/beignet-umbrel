@@ -21,12 +21,13 @@ const { config, publicUniverseServers } = require('../config');
 const { electrumTlsEnv } = require('../electrum-tls');
 const { assetExchangeAvailable, assetWalletsOnMainnet, assetsModulesDir } = require('../engine');
 const { Registry } = require('../registry');
-const { LEFTOVER_SATS, askChain, endOf } = require('./end');
+const { LEFTOVER_SATS, ageOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
 const { FOLDER, MAKES_ON, NAME, checkDisk, exchangePaths, filesDigest, httpError, makeExchange, remember } = require('./maker');
 const { Named } = require('./named');
 const { NetworkChannel, underWay } = require('./network');
 const { Offer } = require('./offer');
+const { Out } = require('./out');
 const { Stock } = require('./stock');
 const { chainFault, linkOf, over, sentence, twin, warningsOf } = require('./view');
 const { Wallets } = require('./wallets');
@@ -55,9 +56,6 @@ const TIMES = {
 };
 const DEVICE_TRIES = 5;
 const STALLS = 3;
-const SETTLED_BLOCKS = 6;
-// A payment that was on its way when its channel ended can come back for this long.
-const LATE_BLOCKS = 4320;
 
 const REASONS = {
 	STOPPED: 'You turned it off.',
@@ -94,6 +92,7 @@ class AssetExchange {
 		this.onMainnet = assetWalletsOnMainnet();
 		this.channel = new NetworkChannel(this);
 		this.stock = new Stock(this);
+		this.out = new Out(this);
 		this.offer = new Offer(this);
 		this.named = new Named(this);
 		this.wallets = new Wallets(this);
@@ -197,15 +196,16 @@ class AssetExchange {
 		return { id, name, network, electrum, phrasePending, createdAt, wanted, running: answers, ready, reason };
 	}
 
-	/** Its state, and once its words are confirmed also what it offers, its link, what the network limits, the wallets behind it, what it holds and what it is short of. */
+	/** Its state, and once its words are confirmed also what it offers, its link, what the network limits, the wallets behind it, what it holds, what it is short of and how its last payment out stands. */
 	async look(id) {
 		const rec = this._record(id);
-		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, limits: null, named: null, wallets: null, warnings: null, stock: null, channel: null };
+		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, limits: null, named: null, wallets: null, warnings: null, stock: null, channel: null, sending: null };
 		if (rec.phrasePending) return { ...this.state(id), ...unsaid };
 		const twins = this._twins(id);
 		// How it is stopped stands there also while nobody answers.
 		if (!this._live(id).ready) return { ...this.state(id), ...unsaid, ...this.offer.view(id, null), warnings: twins.length ? twins : null };
-		const [info, peers, channels, primary, balance] = await Promise.all(['/info', '/peers', '/channels', PRIMARY, '/balance'].map((route) => this._read(rec, route)));
+		const asked = ['/info', '/peers', '/channels', PRIMARY, '/balance'].map((route) => this._read(rec, route));
+		const [sending, info, peers, channels, primary, balance] = await Promise.all([this.out.view(rec), ...asked]);
 		const stock = this.stock.view(id, primary, channels, balance);
 		const channel = this.channel.view(this._record(id), channels);
 		// What its module lets be at stake, or null where it limits nothing.
@@ -214,7 +214,7 @@ class AssetExchange {
 		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
 		const named = this.named.view(this._record(id), primary, limits);
 		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { limits, named }),
-			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named, failing, channels })], stock, channel };
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named, failing, channels })], stock, channel, sending };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */
@@ -307,6 +307,7 @@ class AssetExchange {
 			if (name !== rec.name) throw httpError(400, 'NAME_MISMATCH', `Type "${rec.name}" to remove it.`);
 			if (live.reason?.code !== 'CANNOT_START_HERE') {
 				await this._refuseIfChannels(rec, live, 'removed');
+				await this.out.refuseIfSending(rec);
 				await this._refuseIfMoney(rec);
 				// A wallet may have opened one meanwhile.
 				await this._refuseIfChannels(rec, live, 'removed');
@@ -344,12 +345,10 @@ class AssetExchange {
 		const ended = rows.filter(({ fundingTxid }) => fundingTxid);
 		const own = new Set(ended.length ? (await ask('/transactions')).map(({ txid }) => txid) : []);
 		for (const row of ended) {
-			// The bitcoin of an asset channel stays under its units and never comes into the wallet.
-			const { depth } = await endOf((questions) => askChain(rec.electrum, questions), row.auxiliary ? { ...row, localBalanceSats: 0 } : row, own)
-				.catch(() => { throw unknown(); });
-			if (depth < SETTLED_BLOCKS)
+			const { settled, past } = await ageOf(rec, row, own).catch(() => { throw unknown(); });
+			if (!settled)
 				throw httpError(409, 'CHANNEL_CLOSING', `${cannot} yet: a channel with it was closed, and the Bitcoin chain has to settle that first. That takes from an hour to two weeks.`);
-			if (row.htlcCount && depth < LATE_BLOCKS)
+			if (row.htlcCount && !past)
 				throw httpError(409, 'PAYMENT_LATE', `${cannot} yet: a payment was on its way when a channel with it was closed, and can still come back. That takes up to a month.`);
 		}
 	}
@@ -687,6 +686,7 @@ class AssetExchange {
 				live.keptAt = now;
 				void this._alone(id, () => this._keep(rec, live, proc));
 				void this._alone(id, () => this._behind(id));
+				void this._alone(id, () => this.out.keep(id));
 			}
 			if (underWay(rec) && !live.stepping && now - live.steppedAt >= this.times.step) {
 				Object.assign(live, { stepping: true, steppedAt: now });

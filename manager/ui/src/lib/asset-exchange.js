@@ -113,6 +113,18 @@ export function unitLines({ units, waiting }, limited = false) {
 	return lines;
 }
 
+/** How its last payment out stands. */
+export function sendingLines(sending) {
+	const amount = sats(sending?.amountSats);
+	return {
+		unread: ['Whether a payment out of it is under way cannot be read now.'],
+		review: [`${amount} are held for a payment that was looked at and not sent, for ten minutes at most.`],
+		waiting: [`The network has not taken this payment of ${amount} yet. The app offers the same one again until it does.`],
+		sent: [`${amount} are on their way out and wait for their block. More can go once they have it.`],
+		confirmed: [`The last payment out is confirmed: ${amount}.`]
+	}[sending?.status] ?? [];
+}
+
 /** Its way to the network. */
 export function channelLines({ state, wallet: name, runs, sats: size, here, there, note, half }) {
 	const wallet = name ?? 'a wallet that this app no longer has';
@@ -136,4 +148,4 @@ export function channelLines({ state, wallet: name, runs, sats: size, here, ther
 
 /** What a press costs and does that moves money of a wallet to the exchange. */
 export const STAYS =
-	'What has moved belongs to the exchange from then on. Only "Even it out" can bring some of it back. When the channel is closed, it stays in the exchange, which cannot send bitcoin out yet.';
+	'What has moved belongs to the exchange from then on. Only "Even it out" can bring some of it back. When the channel is closed, it stays in the exchange until you send it out.';

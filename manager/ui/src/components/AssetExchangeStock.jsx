@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { manager } from '../api.js';
 import AssetAmountField from './AssetAmountField.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, QR, Skeleton } from './ui.jsx';
-import { STAYS, assetAmount, assetName, bitcoinLines, channelLines, isEmpty, sats, unitLines } from '../lib/asset-exchange.js';
+import { STAYS, assetAmount, assetName, bitcoinLines, channelLines, isEmpty, sats, sendingLines, unitLines } from '../lib/asset-exchange.js';
 import { oneAssetLine, readWhole } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
@@ -34,7 +34,7 @@ export function Row({ label, lines, short, empty, children }) {
 }
 
 /** What it holds and what it is short of: bitcoin, units, and its way to the network. `children` stand before the last one. */
-export function StockRows({ state: { stock, channel, warnings, limits }, busy, onView, children }) {
+export function StockRows({ state: { stock, channel, warnings, limits, sending }, busy, onView, children }) {
 	// Those that keep a wallet from coming back stand above everything else.
 	const short = (...presses) => (warnings ?? []).filter(({ press, first }) => !first && presses.includes(press));
 	const press = (view, label, primary) => (
@@ -44,12 +44,15 @@ export function StockRows({ state: { stock, channel, warnings, limits }, busy, o
 	);
 	const unread = ['It cannot be read now.'];
 	const { state, even } = channel;
+	const sent = sending?.status === 'confirmed' ? [] : sendingLines(sending);
 	// While nothing has come in, nothing is wrong either, and one thing comes first.
 	const empty = isEmpty({ stock, channel });
 	return (
 		<>
-			<Row label="Bitcoin" lines={stock ? bitcoinLines(stock.bitcoin) : unread} short={short('bitcoin')} empty={empty}>
+			<Row label="Bitcoin" lines={[...(stock ? bitcoinLines(stock.bitcoin) : unread), ...sent]} short={short('bitcoin')} empty={empty}>
+				{['sent', 'waiting'].includes(sending?.status) && <CopyText value={sending.txid} truncate />}
 				{stock && press('bitcoin', 'Add bitcoin', empty || short('bitcoin').length > 0 || (stock.bitcoin.keeps && !stock.bitcoin.keep))}
+				{((stock && stock.bitcoin.freeSats !== 0) || sending) && press('out', 'Send bitcoin out')}
 			</Row>
 			<Row label="Units" lines={stock ? unitLines(stock, !!limits) : unread} short={short('units')} empty={empty}>
 				{stock && press('units', 'Add units', !empty && short('units').length > 0)}
@@ -140,7 +143,6 @@ export function Bitcoin({ id, state, busy, error, act, onBack }) {
 							<div className="field-hint">Send bitcoin to this address once, best in one payment. After that there is a new one here.</div>
 						</div>
 					)}
-					<div className="error-note">This version of the app cannot send bitcoin out again. Only the words can.</div>
 				</>
 			)}
 			<Back onBack={onBack} />
@@ -354,8 +356,7 @@ export function CloseChannel({ id, state: { channel }, busy, error, act, onBack 
 					</div>
 					<div className="error-note">
 						{byExchange && 'About '}
-						{sats(quote.exchangeSats)} go to the exchange, which cannot send bitcoin out yet. Without this channel the wallets behind it can pay only
-						each other.
+						{sats(quote.exchangeSats)} go to the exchange. Without this channel the wallets behind it can pay only each other.
 					</div>
 				</>
 			)}
@@ -375,7 +376,7 @@ export function CloseChannel({ id, state: { channel }, busy, error, act, onBack 
 	);
 }
 
-function Back({ onBack }) {
+export function Back({ onBack }) {
 	return (
 		<div className="center-actions">
 			<Button onClick={onBack}>Back</Button>
@@ -383,7 +384,7 @@ function Back({ onBack }) {
 	);
 }
 
-function Unread({ onBack }) {
+export function Unread({ onBack }) {
 	return (
 		<>
 			<div className="info-note">That cannot be read now.</div>
