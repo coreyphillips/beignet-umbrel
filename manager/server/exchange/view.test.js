@@ -3,6 +3,7 @@
 /** Run with: npm test (from manager/). What the owner reads of an exchange that runs. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { LIMITS } = require('../fixtures/stand-in-trade');
 const { linkOf, shortOf, waitOf, walletsOf, warningsOf } = require('./view');
 
 const URI = '02ab@iroh:ab?relay=https%3A%2F%2Frelay.example%2F';
@@ -105,6 +106,12 @@ test('each warning of an offer says since when and why, and what ends it', () =>
 	const nearly = (needs) => [`Near today's limit for selling. At the limit no wallet can change to "USDX" or be paid in it until ${until}.`, 'raise', { for: 'out', needs }];
 	assert.deepEqual([sold('19800', '19799'), sold('5000', '7920')], [[nearly('19800'), tooLarge], [nearly('5000'), tooLarge]]);
 	assert.deepEqual([sold('19800', '19800'), sold('5000', '7921'), sold('19800', null)], [[tooLarge], [tooLarge], [tooLarge]]);
+	// Where the module limits each change, and the largest wallet is as large as that lets it be, only the day is in the way of a large channel.
+	const top = { ...about.offer, largestSats: LIMITS.mostSats, mostSats: 2000000 };
+	const byDay = (units, more) => said({ code: 'LIMIT_LOW', direction: 'out', has: '39600', needs: '99000' }, { limits: LIMITS, offer: top, today: { ...about.today, out: { used: '1', left: units } }, ...more });
+	const tooWide = ['A wallet behind it has a channel that is too large to change to "USDX" while the most a day is 2,000,000 sats.', 'raise', { for: 'out', needs: '99000' }];
+	assert.deepEqual([byDay('39600'), byDay('19799')], [[tooWide], [nearly('99000'), tooWide]], 'and one raise ends both');
+	assert.deepEqual(byDay('39600', { offer: { ...top, largestSats: LIMITS.mostSats - 1 } }), [['A wallet behind it has a channel that is too large to change to "USDX": the largest wallet is 999,999 sats.', 'offer']]);
 	// The module reckons with a bitcoin channel that is wider than the largest wallet, and the owner is told of those that hold the asset.
 	const behind = (...units) => ({ wallets: units.map((all) => ({ units: all })) });
 	const wide = { code: 'LIMIT_LOW', direction: 'in', has: '39600', needs: '109890' };
@@ -144,6 +151,40 @@ test('each warning of an offer says since when and why, and what ends it', () =>
 	assert.equal(one({ code: 'PRICE_STALE', since: NOON }, { price: { ...about.price, market: null, fault: 'x' } })[1], undefined, 'an asset that is worth sats has no price to type');
 	for (const state of ['stopped', 'stopping', 'old', 'untaken']) assert.equal(said({ code: 'PRICE_MISSING', since: NOON }, { trading: { state } }).filter(([message]) => /No price/.test(message)).length, 0, state);
 	assert.deepEqual(said({ code: 'PRICE_MISSING', since: NOON }, { price: null, trading: { state: 'none' } }), [], 'nor where nothing is offered from here');
+});
+
+test('what the network limits is said with its figures and with what ends it', () => {
+	const ID = 'ab'.repeat(32);
+	const NOON = Date.UTC(2026, 11, 30, 12);
+	const assets = [{ assetId: ID, unit: { ticker: 'USDX', decimals: 2 }, offer: { dailyUnits: { out: '1', in: '1' } }, wallets: [] }];
+	const about = { trading: { state: 'trades' }, offer: { assetId: ID, name: 'USDX', decimals: 2, largestSats: 1000000, mostSats: 2000000, missing: null }, price: { market: 'usd', why: null, sources: [], fault: null },
+		limits: LIMITS, named: [{ nodeId: 'x', name: 'Anna' }] };
+	const said = (warnings, more) => warningsOf({ assets, coins: { keep: null }, warnings: [].concat(warnings) }, { ...about, ...more }).map(({ message, press, first }) => [message, press, first]);
+	const warning = (code, more) => ({ code, assetId: null, direction: 'out', since: null, has: null, needs: null, ...more });
+
+	assert.deepEqual(said(warning('PRIMARY_FULL', { has: 4200000, needs: 5000000 })), [["The wallets behind it hold 4,200,000 sats' worth of assets together, and 5,000,000 is the most. One that would go above that cannot change until another has changed back. They can all still pay, be paid and change back.", undefined, false]]);
+	assert.deepEqual(said(warning('ONE_ASSET_ONLY')), [['It can sell only one asset here, and more than one is on offer, so it sells none. Offer the one that it is to sell.', 'offer', false]]);
+	const notTaken = (since) => said(warning('ASSET_NOT_TAKEN', { assetId: ID }), { limits: { ...LIMITS, mintedSince: since } });
+	assert.deepEqual(notTaken(LIMITS.mintedSince), [['"USDX" is not sold: this exchange can sell only an asset that was issued since December 2, 2026 and cannot be re-issued. Press "Stop selling", so that it goes on buying it back.', undefined, false]]);
+	assert.deepEqual(notTaken({ height: 1, time: 0 }), [['"USDX" is not sold: this exchange can sell only an asset that cannot be re-issued. Press "Stop selling", so that it goes on buying it back.', undefined, false]], 'without a date there is none to say');
+
+	// What wallets hold and nobody offers has no price either, and is said once.
+	const held = [warning('OFFER_MISSING', { assetId: ID, direction: 'in' }), warning('PRICE_MISSING', { assetId: ID, direction: null })];
+	assert.deepEqual(said(held).map(([message]) => message), ['Nothing is offered for "USDX", and wallets hold it: they can neither pay, be paid nor change back.']);
+
+	// The chain that its module cannot read.
+	const fails = (...failing) => said([], { failing });
+	const SINCE = `Since {{${NOON}}} its Electrum server has not answered, or has given too little to check a block. Until that ends no wallet can change to an asset, and a change or a close that is under way waits. If it lasts an hour, use another server.`;
+	assert.deepEqual(fails({ step: 'blocks', code: 'CHAIN_NO_ANSWER', since: NOON }), [[SINCE, 'server', true]]);
+	assert.deepEqual(fails({ step: 'payouts', code: 'CHAIN_NO_ANSWER', since: NOON + 1 }, { step: 'blocks', code: 'CHAIN_NO_ANSWER', since: NOON }, { step: 'x', code: 'CHAIN_SILENT', since: NOON + 2 }).map(([message]) => message), [SINCE], 'once, since it began');
+	assert.deepEqual(fails({ step: 'blocks', code: 'CHAIN_SILENT', since: NOON }), [['The newest block from its Electrum server is more than a day old. Until a new one comes no wallet can change to an asset, and a change or a close that is under way waits. If it lasts an hour, use another server.', 'server', true]]);
+	assert.deepEqual(fails({ step: 'offers', code: 'WALLET_ERROR', since: NOON }), []);
+	assert.deepEqual(said([], { limits: null, failing: [{ step: 'blocks', code: 'CHAIN_NO_ANSWER', since: NOON }] }), [], 'only there it stands in the way of a change');
+
+	// That nobody is named is said by the list alone.
+	assert.deepEqual(said(warning('WALLET_NOT_NAMED')), []);
+	assert.deepEqual(said(warning('WALLET_NOT_NAMED'), { named: [] }), [['None yet, so no wallet can change to an asset.', 'named', false]]);
+	assert.deepEqual(said([], { named: null }), [], 'where it sells to everybody');
 });
 
 test('the worst comes first, and what keeps a wallet from coming back stands above everything else on the page', () => {

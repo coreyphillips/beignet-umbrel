@@ -349,12 +349,13 @@ test('what lasts is told from what passes', async (t) => {
 
 	await t.test('another network is not tried again, on whichever network it is', async () => {
 		for (const said of ['Final wallet requires regtest, encrypted local SQLite and full database backup',
+			'Final wallet requires regtest, signet or testnet3, encrypted local SQLite and full database backup',
 			'Expected the enrolled signet final wallet identity', 'This final wallet generation requires mainnet', 'Final wallet binding does not match'])
 			assert.deepEqual(await make().fails(said), ['WRONG_NETWORK', null], said);
 	});
 
 	await t.test('nor is a module that says so itself', async () => {
-		for (const code of ['ENGINE_UNSUPPORTED', 'NETWORK_UNSUPPORTED', 'OLDER_RECORDS']) {
+		for (const code of ['ENGINE_UNSUPPORTED', 'NETWORK_UNSUPPORTED', 'OLDER_RECORDS', 'WALLET_UNSUPPORTED']) {
 			const { fails, live } = make();
 			assert.deepEqual(await fails(`Extension "assets" failed: attach: ${code}: It cannot.`), ['MODULE_REFUSED', null], code);
 			assert.deepEqual([live.reason.retrying, live.reason.message], [false, 'The part that trades assets cannot run here. The reason: It cannot.']);

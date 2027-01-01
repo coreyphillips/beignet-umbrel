@@ -19,8 +19,13 @@ const { atomicSave, atomicWrite, syncFolder } = require('../atomic-save');
 const { seedDigest } = require('../backup');
 const { config } = require('../config');
 
-// Where this app makes one, and what the engine is told for it.
-const MAKES_ON = { regtest: ['--network', 'regtest', '--asset-conversion'] };
+// Where this app makes one, and what the engine is told for it. On mainnet it
+// wants to hear that whoever makes it knows that no copy of it works elsewhere,
+// which the page says before the press.
+const MAKES_ON = {
+	regtest: ['--network', 'regtest', '--asset-conversion'],
+	mainnet: ['--network', 'mainnet', '--asset-conversion', '--accept-device-bound']
+};
 
 const NAME = 'Asset exchange';
 const HOME = path.resolve(config.dataDir);

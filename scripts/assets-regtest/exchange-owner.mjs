@@ -31,6 +31,11 @@ export function owner(id) {
 			await ask('/offer/raise', { mostSats, units, revision });
 			return mostSats;
 		},
+		/** Puts a wallet on the list of those that it sells to, by its ID or its link, or takes one off. */
+		name: (wallet, name) => ask('/named', { wallet, name }),
+		unname: (nodeId) => ask(`/named/${nodeId}`, {}, 'DELETE'),
+		/** Another Electrum server. */
+		server: (electrum) => ask('', { electrum }, 'PATCH'),
 		/** Ends the channel of a wallet, 'together' or by 'force', for what is said of it before. */
 		async close(channelId, by) {
 			const said = (await ask(`/wallet-channels/${channelId}/closing`, undefined, 'GET'))[by];

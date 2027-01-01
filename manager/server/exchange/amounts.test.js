@@ -92,6 +92,20 @@ test('what is posted for the first numbers, and what "Stop selling" leaves of it
 	assert.deepEqual(termsOf(offered({ selling: false })), { ...termsOf(offered()), maxUnitsOut: '0' });
 });
 
+test('with the largest wallet that the network lets in, only the day bounds what one channel can be for', () => {
+	const limits = { leastSats: 100000, mostSats: 1000000 };
+	const top = offered({ largestSats: 1000000, mostSats: 2000000 });
+	const { maxUnitsOut: own, ...rest } = termsOf(top);
+	assert.deepEqual([own, rest.dailyUnits.out, rest.room.maxUnits], ['108900', '198000', '54450']);
+	assert.deepEqual(termsOf(top, limits), { ...rest, maxUnitsOut: '198000' }, 'and nothing else is another');
+	assert.deepEqual(termsOf({ ...top, selling: false }, limits), { ...rest, maxUnitsOut: '0' });
+	// A smaller one that was typed stays the bound, as it is where the network limits nothing.
+	const below = offered({ largestSats: 999999, mostSats: 2000000 });
+	assert.deepEqual(termsOf(below, limits), termsOf(below));
+	assert.deepEqual(termsOf(top, null), termsOf(top));
+	assert.equal(termsOf(offered({ largestSats: 3000000, mostSats: 6000000 }), limits).maxUnitsOut, '594000', 'also one from before there were limits');
+});
+
 test('of any typed numbers no limit comes to more than was typed, and the module can read all of them', () => {
 	const { between, chance } = dice(7);
 	for (let i = 0; i < 5000; i++) {

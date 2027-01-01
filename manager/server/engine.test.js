@@ -327,3 +327,29 @@ test('asset channels need the Lightning half of both the engine contract and the
 	}
 	assert.equal(assetChannelsAvailable(undefined), false);
 });
+
+test('only an engine that names it in its own list makes asset wallets on mainnet', () => {
+	const { assetWalletsOnMainnet } = require('./engine');
+	const NAME = 'mainnetFinalWallets:v1';
+	const says = (api) => `exports.AUXILIARY_CHANNELS_API = ${JSON.stringify(api)};`;
+	for (const [what, text, makes] of [
+		['no file', null, false],
+		['one that does not load', `throw new Error('${NAME}');`, false],
+		['one from before there was a list', `// ${NAME}`, false],
+		['one whose list is something else', says({ version: 1, surfaces: NAME }), false],
+		['one that names it beside the list', `// ${NAME}\n` + says({ version: 1, surfaces: ['assetClose:v1'], declared: [NAME] }), false],
+		['another version of it', says({ version: 1, surfaces: ['mainnetFinalWallets:v2'] }), false],
+		['one that names it', says({ version: 1, surfaces: ['assetClose:v1', NAME] }), true]
+	]) {
+		const { root, bin } = fakeInstall('0.48.0');
+		const file = path.join(path.dirname(bin), '../lightning/channel/auxiliary-api.js');
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		if (text !== null) fs.writeFileSync(file, text);
+		try {
+			assert.equal(assetWalletsOnMainnet(bin), makes, what);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	}
+	assert.equal(assetWalletsOnMainnet(undefined), false);
+});

@@ -132,6 +132,15 @@ function createLib(tap) {
 		decodeGenesis: (text) => tap.asset.decodeGenesis(unhex(text)),
 		batchFee: (batch) => feeOf(tap.tapgarden.batchFee(batch)),
 		parcelFee: (parcel) => feeOf(tap.tapfreighter.parcelFee(parcel)),
+		/** The sats that a signed transfer puts on its outputs of units, and the outputs of units that it spends. Its proofs are not made before its block. */
+		unitSats(parcel) {
+			const tx = tap.proof.decodeTx(unhex(parcel.signedTx));
+			const outputs = new Set(parcel.packets.flatMap((p) => tap.tappsbt.decodePacket(unhex(p)).outputs.map((out) => out.anchorOutputIndex)));
+			return {
+				made: tx.txOut.reduce((sum, out, i) => (outputs.has(i) ? sum + Number(out.value) : sum), 0),
+				spent: [...new Set(parcel.inputs.map((input) => input.anchorOutPoint))]
+			};
+		},
 		/** The assets a funded batch will create, in the order it creates them. */
 		batchAssets(batch) {
 			const encoded = (batch.genesis && batch.genesis.assets) || [];

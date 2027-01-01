@@ -285,8 +285,23 @@ function assetExchangeAvailable(bin = process.env.BEIGNET_BIN) {
 		&& probe(bin, '../lightning/channel/auxiliary-api.js', ['finalProviderRequired']);
 }
 
+/**
+ * True when the engine makes and runs a wallet that switches a channel to an
+ * asset on mainnet. It names that in its own list, which is loaded and not
+ * searched for the name: a comment or a type would do for a search.
+ */
+function assetWalletsOnMainnet(bin = process.env.BEIGNET_BIN) {
+	try {
+		const { surfaces } = require(path.resolve(path.dirname(bin), '../lightning/channel/auxiliary-api.js')).AUXILIARY_CHANNELS_API;
+		return Array.isArray(surfaces) && surfaces.includes('mainnetFinalWallets:v1');
+	} catch (_) {
+		return false;
+	}
+}
+
 module.exports = {
 	assetExchangeAvailable,
+	assetWalletsOnMainnet,
 	extensionsAvailable,
 	assetsAvailable,
 	assetChannelsAvailable,

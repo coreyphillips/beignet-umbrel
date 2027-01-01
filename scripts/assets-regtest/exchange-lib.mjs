@@ -66,8 +66,19 @@ export async function deposit(id, sats) {
 	});
 }
 
-/** The node of an asset wallet, in the module's own role for one. */
-export async function walletNode(primary) {
+/** Has an engine that keeps its settings in this file go by the rules of mainnet on regtest. It reads that at each start, and neither the app nor the engine writes it. */
+const withRules = (file) =>
+	`const fs = require('fs'); const file = ${JSON.stringify(file)}; fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), mainnetRulesOnRegtest: true }));`;
+/** The same for an exchange that no wallet has a channel with yet. */
+export async function byMainnetsRules(id) {
+	await exchange(`/${id}/stop`, 'POST');
+	inside('node', '-e', withRules(`${CONTAINER ? '/data' : DATA}/asset-exchange/${id}/engine/.beignet/config.json`));
+	await exchange(`/${id}/start`, 'POST');
+	await ready(id);
+}
+
+/** The node of an asset wallet, in the module's own role for one. With `rules` it goes by those of mainnet. */
+export async function walletNode(primary, { rules = false, electrum = { host: process.env.DEFAULT_ELECTRUM_HOST || '127.0.0.1', port: process.env.DEFAULT_ELECTRUM_PORT || '60501' } } = {}) {
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'exchange-wallet-'));
 	const server = net.createServer().listen(0, '0.0.0.0');
 	const port = await new Promise((resolve) => server.on('listening', () => resolve(server.address().port)));
@@ -77,10 +88,11 @@ export async function walletNode(primary) {
 	fs.writeFileSync(loader, `exports.beignetExtension = require(${JSON.stringify(library)}).createAssetExtension({ role: 'wallet', primaryPeer: () => '${primary}', backup: 'app' });`, { mode: 0o600 });
 	const env = {
 		PATH: process.env.PATH, HOME: home, BEIGNET_DATA_DIR: path.join(home, 'data'), BEIGNET_API_TOKEN: 'regtest', BEIGNET_NETWORK: 'regtest',
-		BEIGNET_DAEMON_HOST: '127.0.0.1', BEIGNET_DAEMON_PORT: String(port), BEIGNET_ELECTRUM_HOST: process.env.DEFAULT_ELECTRUM_HOST || '127.0.0.1',
-		BEIGNET_ELECTRUM_PORT: process.env.DEFAULT_ELECTRUM_PORT || '60501', BEIGNET_ELECTRUM_TLS: 'false', BEIGNET_IROH: 'true'
+		BEIGNET_DAEMON_HOST: '127.0.0.1', BEIGNET_DAEMON_PORT: String(port), BEIGNET_ELECTRUM_HOST: electrum.host,
+		BEIGNET_ELECTRUM_PORT: String(electrum.port), BEIGNET_ELECTRUM_TLS: 'false', BEIGNET_IROH: 'true'
 	};
 	execFileSync(process.execPath, [BIN, 'init', '--network', 'regtest', '--asset-conversion'], { env, stdio: 'ignore' });
+	if (rules) execFileSync(process.execPath, ['-e', withRules(path.join(home, '.beignet/config.json'))]);
 	const ask = (route, method = 'GET', body) => raw(`http://127.0.0.1:${port}${route}`, { method, body, headers: { Authorization: 'Bearer regtest' } });
 	let proc;
 	process.on('exit', () => proc?.kill('SIGKILL'));
@@ -89,8 +101,9 @@ export async function walletNode(primary) {
 		await waitFor("the wallet's module runs", async () => (await ask('/x/assets/info')).ready);
 	};
 	await start();
+	const { nodeId } = await ask('/info');
 	return {
-		ask, start, stop: () => proc.kill('SIGKILL'), pause: () => proc.kill('SIGSTOP'), primary: async () => (await ask('/x/assets/info')).primary,
+		nodeId, ask, start, stop: () => proc.kill('SIGKILL'), pause: () => proc.kill('SIGSTOP'), primary: async () => (await ask('/x/assets/info')).primary,
 		end: () => { proc.kill('SIGKILL'); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }); }
 	};
 }

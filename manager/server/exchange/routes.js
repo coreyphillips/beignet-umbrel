@@ -26,6 +26,8 @@ function exchangeRoutes(exchange) {
 	router.get('/:id/assets', answer((id) => exchange.stock.held(id)));
 	router.post('/:id/unit-addresses', answer((id, body) => exchange.stock.unitAddresses(id, body)));
 	router.delete('/:id/unit-addresses/:address', answer((id, body, { params }) => exchange.stock.forget(id, params.address)));
+	router.post('/:id/named', answer((id, body) => exchange.named.add(id, body)));
+	router.delete('/:id/named/:nodeId', answer((id, body, { params }) => exchange.named.drop(id, params.nodeId)));
 	router.post('/:id/offer/numbers', answer((id, body) => exchange.offer.numbers(id, body)));
 	router.put('/:id/offer', answer((id, body) => exchange.offer.set(id, body)));
 	router.post('/:id/offer/raise', answer((id, body) => exchange.offer.raise(id, body)));

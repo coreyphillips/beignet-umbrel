@@ -3,6 +3,7 @@ import { manager } from '../api.js';
 import { useToast } from './Toast.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, Modal, QR, SeedWords, Skeleton } from './ui.jsx';
 import ElectrumFields, { electrumBody } from './ElectrumFields.jsx';
+import { NameWallet, NamedRow } from './AssetExchangeNamed.jsx';
 import { Offer, Price } from './AssetExchangeOffer.jsx';
 import { Bitcoin, CloseChannel, Even, OpenChannel, StockRows, Units } from './AssetExchangeStock.jsx';
 import { CloseWallet, OfferRow, TradeRows, Trading, Wallets, Warnings } from './AssetExchangeToday.jsx';
@@ -12,9 +13,9 @@ const POLL_MS = 3000;
 // So long after the last answer, what it said of money counts no more.
 const OLD_MS = 60000;
 const NOTHING_YET = 'It trades nothing before you have made an offer: which asset, at which price, and how much of it a day.';
-const MONEY = { bitcoin: Bitcoin, units: Units, offer: Offer, price: Price, open: OpenChannel, even: Even, close: CloseChannel, wallet: CloseWallet };
+const MONEY = { bitcoin: Bitcoin, units: Units, offer: Offer, price: Price, named: NameWallet, open: OpenChannel, even: Even, close: CloseChannel, wallet: CloseWallet };
 // Those of the app's warnings that stand in a row of the list. The others stand above it.
-const IN_ROWS = new Set(['offer', 'raise', 'bitcoin', 'units', 'channel', 'even']);
+const IN_ROWS = new Set(['offer', 'raise', 'bitcoin', 'units', 'named', 'channel', 'even']);
 
 /** What the app says of the exchange, asked again and again, and of an act what that one answered. */
 function useExchange(id) {
@@ -211,13 +212,22 @@ function Overview({ state, old, busy, halting, error, onStart, onStop, onView, t
 			<Warnings list={warnings.filter(({ press, first }) => first || !IN_ROWS.has(press))} {...acts} />
 			<Link {...state} />
 			{rows && isEmpty(state) && (
-				<div className="info-note">Four things to do, from the top: bitcoin, units, an offer, a channel to the network.</div>
+				<div className="info-note">
+					{state.named
+						? 'Five things to do, from the top: bitcoin, units, an offer, the wallets it sells to, a channel to the network.'
+						: 'Four things to do, from the top: bitcoin, units, an offer, a channel to the network.'}
+				</div>
 			)}
 			{!lost && (
 				<div className="detail">
 					{rows && offer && <TradeRows state={state} warnings={inRow('raise')} {...acts} />}
 					{rows && offer && offers}
-					{rows && <StockRows state={state} busy={busy} onView={onView}>{!offer && offers}</StockRows>}
+					{rows && (
+						<StockRows state={state} busy={busy} onView={onView}>
+							{!offer && offers}
+							{state.named && <NamedRow state={state} busy={busy} onView={onView} onDrop={trade.drop} />}
+						</StockRows>
+					)}
 					{ready && (
 						<DetailRow label="Wallets behind it">
 							<Wallets {...state} busy={busy} onView={onView} />
@@ -321,6 +331,7 @@ export default function AssetExchangeModal({ id: given, network, config, origin,
 		stop: halt('all', () => manager.stopAssetExchangeTrading(id)),
 		start: () => money('start-trading', () => manager.startAssetExchangeTrading(id)),
 		selling: (selling) => (selling ? money('sell', () => manager.assetExchangeSelling(id, true)) : halt('sales', () => manager.assetExchangeSelling(id, false))()),
+		drop: (nodeId) => money('drop', () => manager.dropAssetExchangeWallet(id, nodeId)),
 		raise: ({ mostSats, units, revision, far }) => money('raise', () => manager.raiseAssetExchangeOffer(id, { mostSats, units, revision, ...(far && { sure: true }) }))
 	};
 	const remove = act('remove', async (tell, name) => {

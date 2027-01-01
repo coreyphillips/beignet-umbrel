@@ -9,6 +9,7 @@ export const DOBERGE_DIR = process.env.DOBERGE_DIR || '';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(...a);
+export const written = (n) => Number(n).toLocaleString('en-US');
 
 let failures = 0;
 export const check = (name, ok, extra = '') => {
@@ -103,6 +104,39 @@ export const transactionsAfter = (start) => {
 	return all.split(/^(?=\{)/m).filter(Boolean).flatMap((block) => JSON.parse(block).tx);
 };
 export const sendTo = (address, sats) => miner('sendtoaddress', address, (sats / 1e8).toFixed(8));
+/**
+ * Sats that come in from now on, and what becomes of them. `put` sends some to an
+ * address, one deposit for each. `follow` walks every transaction since, and says
+ * which outputs are `left` of them, what `spent` each of the others, as the fee
+ * and the outputs of that transaction, and what all the `fees` come to.
+ */
+export function deposits() {
+	const start = height();
+	const sent = new Map();
+	return {
+		put: (address, sats) => (sent.set(address, sats), sendTo(address, sats)),
+		follow() {
+			const left = new Map();
+			const spent = new Map();
+			let fees = 0;
+			for (const { txid, vsize, vin, vout } of transactionsAfter(start)) {
+				const points = vin.map((input) => `${input.txid}:${input.vout}`).filter((point) => left.has(point));
+				if (points.length && points.length !== vin.length) check('nobody else pays into a transaction of ours', false, txid);
+				const made = vout.map(({ n, value, scriptPubKey: { address } }) => ({ point: `${txid}:${n}`, sats: Math.round(value * 1e8), address })).filter(({ sats, address }) => sats && (points.length || sent.has(address)));
+				if (points.length) {
+					const fee = points.reduce((sum, point) => sum + left.get(point), 0) - made.reduce((sum, { sats }) => sum + sats, 0);
+					fees += fee;
+					log(`     ${txid.slice(0, 8)} ${vsize} vB, fee ${written(fee)}: ${points.map((point) => `${point.slice(0, 8)}:${point.split(':')[1]} ${written(left.get(point))}`).join(' + ')} -> ${made.map(({ sats }) => written(sats)).join(' + ')}`);
+					for (const point of points) (left.delete(point), spent.set(point, { txid, fee, made }));
+				}
+				for (const { point, sats } of made) left.set(point, sats);
+			}
+			const total = [...sent.values()].reduce((sum, sats) => sum + sats, 0);
+			check('what was put in is what is there and the fees', total === fees + [...left.values()].reduce((sum, sats) => sum + sats, 0), `${written(total)}, ${written(fees)} of it for fees`);
+			return { left, spent, fees };
+		}
+	};
+}
 export const mempool = () => JSON.parse(btc('getrawmempool'));
 export const inMempool = (txid) => mempool().includes(txid);
 export const txConfirmations = (txid) => {

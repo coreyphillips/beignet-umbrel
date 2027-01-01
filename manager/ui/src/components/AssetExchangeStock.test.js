@@ -9,11 +9,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { act } from 'react';
+import { createRequire } from 'node:module';
 import { click, render, settle, type } from '../../test/render.mjs';
 import { manager } from '../api.js';
 import { ToastProvider } from './Toast.jsx';
 import AssetExchangeModal from './AssetExchangeModal.jsx';
 
+const { SUGGESTED } = createRequire(import.meta.url)('../../../server/exchange/limits.js');
 const ID = 'ab'.repeat(32);
 const OTHER = 'cd'.repeat(32);
 const SERVER = { host: '10.0.0.2', port: 60401, tls: false };
@@ -143,6 +145,16 @@ test('for how many wallets comes first, then the address, which is another one a
 	page.silent('bcrt1qfirst');
 	page.says('311,234 sats more wait for their block.');
 	assert.equal(page.asked('address').length, 2);
+});
+
+test('the forms begin with two wallets of the suggested size, and with a channel to the network for both', async (t) => {
+	const page = await open(t);
+	await page.press('Add bitcoin');
+	assert.deepEqual(['exchange-wallets', 'exchange-size'].map((id) => page.field(id).value), ['2', String(SUGGESTED.walletSats)]);
+	await page.press('Back');
+	await page.press('Open one');
+	const size = Number(page.field('exchange-channel-size').value);
+	assert.deepEqual([SUGGESTED.walletSats, size], [1000000, 2 * 2 * SUGGESTED.walletSats], 'twice all wallets, as it is once their number is saved');
 });
 
 test('a comma between other than thousands is no whole number, in every field that takes one', async (t) => {

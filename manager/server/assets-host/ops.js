@@ -27,6 +27,7 @@ const { NETWORKS, parseCourier, restFor } = require('./config');
 const { refusal, mapError, isFenced, isNotYet, isCourierTrouble, isProofInvalid, plainMessage, codeOf, workingSats } = require('./errors');
 const views = require('./views');
 const formats = require('./formats');
+const { refusedFor, notTaken, refusedAtOnce, notRefused, secondTry } = require('./refused');
 const { QUOTE_ID } = require('./service');
 
 const MAX_UNITS = (1n << 64n) - 1n;
@@ -294,6 +295,12 @@ async function prepareSeedlings(host, list) {
 	return out;
 }
 
+/** What the row of a transaction says that was signed and did not reach the network. */
+function whyNotOut(err, kind) {
+	const code = refusedFor(err);
+	return code ? notTaken(code, kind) : { code: 'BROADCAST_FAILED', message: plainMessage(err, 'The network did not take the transaction'), retrying: true };
+}
+
 /** Cancel a batch this request made, and whatever is still queued. */
 async function abandonBatch(host, batchId) {
 	const tries = [];
@@ -417,7 +424,7 @@ async function mint(host, body, key) {
 			}
 			// A signed transaction may have reached the network. It is kept,
 			// and the loop sends it again until the network has it.
-			host.mem.failures.set(rowId, { code: 'BROADCAST_FAILED', message: plainMessage(err, 'The network did not take the transaction'), retrying: true });
+			host.mem.failures.set(rowId, whyNotOut(err, 'mint'));
 		}
 		const stored = await host.refreshMint(batchId);
 		host.markDirty();
@@ -745,10 +752,35 @@ function insufficientAsset(needed, held) {
 }
 
 /**
+ * What a transfer that is ready takes of the wallet's own bitcoin: its fee and
+ * what it puts on units, less what lay on the units that it spends. Below 0
+ * where that is more, and null where it cannot be read.
+ */
+async function ownSatsOf(host, parcel, feeSats) {
+	try {
+		const { made, spent } = host.lib.unitSats(parcel);
+		let values = host.mem.anchorValues;
+		// Those of the last pass do not know units that have moved since.
+		if (!values || !spent.every((outPoint) => values.has(outPoint))) {
+			values = new Map();
+			for (const [outPoint, sats] of await host.tap.tapAnchorValues()) values.set(String(outPoint), Number(sats));
+		}
+		const own = spent.reduce((sum, outPoint) => sum - values.get(outPoint), feeSats + made);
+		return Number.isFinite(own) ? own : null;
+	} catch (err) {
+		if (isFenced(err)) throw err;
+		return null;
+	}
+}
+
+/**
  * Fund and sign a transfer without sending it, and keep it as the wallet's
  * one open preview. The caller holds the lock and has dropped the last one.
+ * It is tried a second time where the library has found meanwhile that an
+ * earlier one is out after all, which holds its units from then on.
  */
-async function buildPreview(host, { kind, route, key, body, queue, asset, amount, feeRate, anchorSats, courier, onchain, extra }) {
+async function buildPreview(host, what, second = false) {
+	const { kind, route, key, body, queue, asset, amount, feeRate, anchorSats, courier, onchain, extra } = what;
 	const { cfg, tap, lib } = host;
 	const spendableSats = await host.settledSpendable();
 	const guess = Math.ceil(SEND_VBYTES_GUESS * feeRate);
@@ -764,6 +796,7 @@ async function buildPreview(host, { kind, route, key, body, queue, asset, amount
 				maxFeeSats: cfg.limits.maxFeeSats
 			});
 		}
+		const ownSats = await ownSatsOf(host, ready, fee.sats);
 		const expiresAt = host.now() + cfg.previewTtlMs;
 		const answer = {
 			previewId: crypto.randomBytes(12).toString('hex'),
@@ -772,7 +805,7 @@ async function buildPreview(host, { kind, route, key, body, queue, asset, amount
 			amount: amount.toString(),
 			change: (onchain > amount ? onchain - amount : 0n).toString(),
 			fee: { sats: fee.sats, vbytes: fee.vbytes, feeRate },
-			btc: { anchorSats, totalSats: fee.sats + anchorSats, spendableSats },
+			btc: { anchorSats, ownSats, totalSats: ownSats === null ? fee.sats + anchorSats : Math.max(0, ownSats), spendableSats },
 			courier: courier || null,
 			warnings: courier && courier.reachable === false ? ['COURIER_UNREACHABLE'] : []
 		};
@@ -792,7 +825,10 @@ async function buildPreview(host, { kind, route, key, body, queue, asset, amount
 				host.say('warn', `assets: a preview that failed could not be cancelled: ${plainMessage(cancelErr)}`);
 			}
 		}
-		throw mapError(err, { spendable: spendableSats, needed: guess + anchorSats, feeSats: guess, anchorSats, feeRate });
+		const why = await secondTry(host, err, kind, asset.assetId, extra.address);
+		const again = why && why.extensionCode === 'PREVIEW_EXPIRED';
+		if (again && !second) return buildPreview(host, what, true);
+		throw (!again && why) || mapError(err, { spendable: spendableSats, needed: guess + anchorSats, feeSats: guess, anchorSats, feeRate });
 	}
 }
 
@@ -934,6 +970,7 @@ async function commit(host, kind, body, key) {
 			host.rows.del('preview');
 		});
 		host.disarmPreview();
+		let over = null;
 		try {
 			await tap.freighter.advance(parcelId, S.WaitTxConf);
 		} catch (err) {
@@ -957,14 +994,33 @@ async function commit(host, kind, body, key) {
 					if (key) host.rows.del(journalKey(route, key));
 					host.rows.del(`row/${rowId}`);
 				});
-				throw mapError(err, { spendable: host.spendable(), needed: answer.btc.totalSats, feeSats: answer.fee.sats, anchorSats: answer.btc.anchorSats, feeRate: answer.fee.feeRate });
+				throw (
+					(await secondTry(host, err, kind, answer.asset.assetId, preview.address)) ||
+					mapError(err, { spendable: host.spendable(), needed: answer.btc.totalSats, feeSats: answer.fee.sats, anchorSats: answer.btc.anchorSats, feeRate: answer.fee.feeRate })
+				);
 			}
-			host.mem.failures.set(rowId, { code: 'BROADCAST_FAILED', message: plainMessage(err, 'The network did not take the transaction'), retrying: true });
+			host.mem.failures.set(rowId, whyNotOut(err, kind));
+			// Nobody has it, so it is taken back at once, and the person can
+			// make it again at another fee or with another coin. Where that
+			// cannot be done now, it is sent again like any other that is not out.
+			const refusedBy = refusedFor(err);
+			if (refusedBy && now.state === S.Broadcast) {
+				try {
+					await host.giveUp(parcelId, refusedBy);
+					over = refusedAtOnce(refusedBy, kind, answer.fee.feeRate);
+					const { extensionCode: code, message, status } = over;
+					journal(host, route, key, body, { refusal: { code, message, status } });
+				} catch (cancelErr) {
+					if (isFenced(cancelErr)) throw cancelErr;
+					host.say('warn', `assets: ${rowId} was refused (${refusedBy}) and could not be taken back: ${plainMessage(cancelErr)}`);
+				}
+			}
 		}
 		const stored = await host.refreshTransfer(parcelId, kind);
 		host.markDirty();
 		host.emitEvent('balance', { key: answer.asset.key });
 		host.nudge();
+		if (over) throw over;
 		return { row: host.view(stored) };
 	});
 }
@@ -1020,6 +1076,29 @@ async function rebroadcast(host, body) {
 		const next = { ...row, seenHeight: host.tip(), sentAgainAt: host.now() };
 		host.rows.put(`row/${row.id}`, next);
 		host.emitRow(next);
+		host.nudge();
+		return { row: host.view(next) };
+	});
+}
+
+/** Take back a send or a burn that the network does not take. Its units and its bitcoin are free then. */
+async function takeBack(host, body) {
+	return host.lock.run(async () => {
+		host.requireReady();
+		const row = host.findRow(body.id);
+		const moves = row.kind === 'send' || row.kind === 'burn';
+		if (moves && row.state === 'failed') return { row: host.view(row) };
+		if (!moves || !row.failure || !['FEE_TOO_LOW', 'INPUT_GONE'].includes(row.failure.code)) throw notRefused(row.kind);
+		try {
+			await host.giveUp(row.ref, 'takenBack');
+		} catch (err) {
+			if (isFenced(err)) throw err;
+			if (codeOf(err) === 'ERR_TAPFREIGHTER_NOT_CANCELLABLE') throw notRefused(row.kind);
+			throw refusal('NOT_TAKEN_BACK', `It could not be taken back: ${plainMessage(err, 'the chain could not be asked')}. Try again in a moment.`, 502);
+		}
+		const next = await host.refreshTransfer(row.ref, row.kind);
+		host.markDirty();
+		host.emitEvent('balance', { key: row.assets[0].key });
 		host.nudge();
 		return { row: host.view(next) };
 	});
@@ -1082,6 +1161,7 @@ module.exports = {
 	commit,
 	cancelPreview,
 	rebroadcast,
+	takeBack,
 	testProofServer,
 	exportBackup,
 	importBackup

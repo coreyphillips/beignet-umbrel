@@ -144,6 +144,30 @@ export function onHandShortage(details, what) {
 	return `${what} costs ${fmtSats(d.needed)}, but the wallet has to hold about ${fmtSats(d.onHandSats)} on-chain to build the transaction. What is not spent comes straight back.${has} Deposit bitcoin on the Receive tab first.`;
 }
 
+/** What a send or a burn is short of in bitcoin, or null when the refusal does not name it. */
+export function missingLine(details, what) {
+	const { missingSats, keptSats } = details || {};
+	if (!(missingSats > 0)) return null;
+	const kept = keptSats > 0 ? ` Another ${fmtSats(keptSats)} are set aside by the wallet and cannot pay for it.` : '';
+	return `${what} needs ${fmtSats(missingSats)} more in bitcoin on-chain. Deposit at least that much on the Receive tab first.${kept}`;
+}
+
+/**
+ * What a prepared send or burn takes of the wallet's own bitcoin. The sats
+ * that lie on the units it spends pay first, and what is left of them comes
+ * back. Null when the wallet does not say.
+ */
+export function ownSatsLine(preview) {
+	const own = preview?.btc?.ownSats;
+	if (!Number.isFinite(own)) return null;
+	if (own <= 0) return `This takes none of your bitcoin: what lies on the units pays for it${own < 0 ? `, and ${fmtSats(-own)} come back to you` : ''}.`;
+	const cost = preview.fee.sats + preview.btc.anchorSats;
+	if (own < cost) return `This takes ${fmtSats(own)} of your bitcoin. What lies on the units pays the rest.`;
+	// A burn of a part: what is left of the units has to lie on an output too.
+	if (own > cost) return `This takes ${fmtSats(own)} of your bitcoin: ${fmtSats(own - cost)} of it stay locked with the units.`;
+	return `This takes ${fmtSats(own)} of your bitcoin.`;
+}
+
 /**
  * What the assets host says is wrong with the wallet's asset channels, one
  * note each: { code, tone, text }, the sentence being the host's own. A
@@ -223,16 +247,17 @@ export function assetWarnings({ status, rec, info, health, btc, holdings, rows, 
 	const spendable = btc?.spendableSats ?? info?.onchainBalanceSats;
 	if (spendable === 0 && !settling) {
 		const lfbw = !!rec?.lfbw?.enabled;
+		const takes = 'Creating an asset takes some. So does sending or burning one, unless enough lies on its units: the form says so before you press.';
 		out.push({
 			code: lfbw ? 'NO_SATS_LFBW' : 'NO_SATS',
 			// With nothing held, nothing is blocked that the reader has tried to
-			// do, so it is said as a fact. With assets held it is the reason
+			// do, so it is said as a fact. With assets held it can be the reason
 			// they cannot be moved, and it is said as one.
 			tone: holds ? 'error' : 'info',
 			parts: [
 				lfbw
-					? 'A lightning-first wallet keeps its bitcoin in its channel, so there is nothing on-chain to pay asset fees with. Receiving an asset still works.'
-					: 'This wallet has no bitcoin on-chain. Creating, sending and burning an asset each pay a miner fee in bitcoin, so deposit some on the Receive tab first.'
+					? `A lightning-first wallet keeps its bitcoin in its channel, so there is none on-chain. ${takes} Receiving an asset still works.`
+					: `This wallet has no bitcoin on-chain. ${takes}`
 			]
 		});
 	}
@@ -490,8 +515,8 @@ export function sendRefusal({ decoded, holdings, error } = {}) {
 	if (error) {
 		if (error.code === 'INSUFFICIENT_BTC') {
 			const d = error.details || {};
-			const held = onHandShortage(d, 'Sending');
-			if (held) return { code: 'INSUFFICIENT_SATS', text: held };
+			const short = missingLine(d, 'Sending') || onHandShortage(d, 'Sending');
+			if (short) return { code: 'INSUFFICIENT_SATS', text: short };
 			const split =
 				d.feeSats != null && d.anchorSats != null
 					? ` (${fmtSatsAgain(d.feeSats)} for the miner fee and ${fmtSatsAgain(d.anchorSats)} that travel with the asset)`
@@ -583,6 +608,8 @@ export function describeAssetEvent(name, data) {
 	const reason = row.failure?.message ? `: ${String(row.failure.message).replace(/[.\s]+$/, '')}` : '';
 	const done = row.state === 'complete';
 	if (!done && !failed) return null;
+	// Refused at the press, or taken back by the person: the page says so there.
+	if (failed && ['FEE_TOO_LOW', 'TAKEN_BACK'].includes(row.failure?.code)) return null;
 	const what = amountOf(row);
 	// Over, and not what it was meant to be: the row says why.
 	if (done && notAccepted(row) && (name === 'assets:receive' || name === 'assets:transfer')) {

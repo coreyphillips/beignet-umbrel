@@ -14,7 +14,7 @@ import { ToastProvider } from './Toast.jsx';
 import AssetExchangeModal from './AssetExchangeModal.jsx';
 
 const WARNING =
-	"Everything here lives on this Umbrel's disk alone. If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, your units and all money in channels are gone. The words bring back only bitcoin on the chain. The wallets behind it then have to close the slow way. Put in only what you can lose.";
+	'Its channels and its units live on this one disk. If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, they are gone, and the wallets behind it have to close the slow way. The words bring back only bitcoin on the chain. Do not leave this Umbrel or the exchange off for more than a few hours, and never while a payment is under way. Never put an older copy of the disk back while a channel is open. Put in only what you can lose.';
 const WORDS = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
 const NODE = '02' + 'ab'.repeat(31) + 'cd';
 const LINK = `${NODE}@iroh:${'ab'.repeat(32)}?relay=https%3A%2F%2Frelay.example%2F`;
@@ -128,6 +128,15 @@ test('without one it says what it is, and makes it with the server that is typed
 	assert.deepEqual(r.app.done.at(-1), ['make', { network: 'regtest', electrum: { ...SERVER, host: '10.0.0.9' } }]);
 	assert.ok(r.button('Show the words'), 'then its words come first');
 	assert.ok(!r.$('[role="alert"]'));
+});
+
+test('on mainnet the warning is read first, and then one press makes it', async (t) => {
+	const r = await open(t, null, { network: 'mainnet' });
+	assert.match(r.text(), /Asset exchange \(mainnet\)/);
+	assert.equal(r.$('[data-testid="exchange-warning"]').textContent, WARNING);
+	assert.deepEqual(r.$$('input[type="checkbox"]').map((box) => box.closest('label').textContent.trim()), ['Use TLS'], 'nothing to tick but how its server is reached');
+	await r.press('Make it');
+	assert.deepEqual(r.app.done, [['make', { network: 'mainnet', electrum: SERVER }]]);
 });
 
 test('while it is being made there is nothing to press twice', async (t) => {

@@ -9,6 +9,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { act } from 'react';
 import { assetsBackend, follow, mountAssets } from '../../../test/assets-backend.mjs';
 import { click, select, settle, type } from '../../../test/render.mjs';
 import { BACKUP_EVENT } from '../../lib/backup.js';
@@ -690,6 +691,48 @@ test('a stuck transaction can be broadcast again, and a refusal is said in the w
 		assert.ok(r2.test('asset-rebroadcast'), 'still stuck, so still offered');
 	} finally {
 		await r2.unmount();
+	}
+});
+
+test('a send that the network does not take for its fee says so on its line, and is taken back with one press', async () => {
+	const backend = assetsBackend();
+	assert.equal(backend.mock.seed('demo-main', 'fee-refused'), true);
+	const { id } = (await backend.api('demo-main').get('/x/assets/activity')).rows.find((x) => x.failure?.code === 'FEE_TOO_LOW');
+	const r = await mountAssets(backend, 'demo-main');
+	try {
+		const item = () => r.tests('asset-progress-item').find((li) => /BUSD/.test(li.textContent) && li.getAttribute('data-kind') === 'send');
+		const note = () => item().querySelector('[data-testid="asset-not-taken"]');
+		// The stylesheet hides what the steps of a line say, so what there is to know stands beside the button.
+		assert.equal(note().querySelector('span').textContent, 'The network does not take its fee now. It is sent again until it is taken, or until you take it back.');
+		await click(item().querySelector('button.sm'));
+		assert.equal(r.test('asset-transfer-detail').querySelector('[data-testid="asset-take-back"]').textContent, 'Take it back', 'also where its details are');
+		await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+		await settle(400);
+
+		await click(note().querySelector('[data-testid="asset-take-back"]'));
+		await settle();
+		assert.deepEqual(backend.posted('/transfers/cancel', 'demo-main').map((c) => c.body), [{ id }]);
+		await r.refresh();
+		assert.equal(item().getAttribute('data-state'), 'failed');
+		assert.match(item().querySelector('.error-note').textContent.trim(), /^You took it back\. If it goes through later after all, it stands here as sent\.$/);
+		assert.deepEqual([!!note(), !!r.test('asset-take-back')], [false, false]);
+	} finally {
+		await r.unmount();
+	}
+});
+
+test('a mint that the network does not take says that it is sent again, and has nothing to press', async () => {
+	const backend = assetsBackend();
+	const ask = backend.api('demo-main');
+	const message = 'The network does not take its fee now. It is sent again until it is taken.';
+	const waits = (row) => (row.kind === 'mint' ? { ...row, state: 'broadcast', failure: { code: 'FEE_TOO_LOW', message, retrying: true } } : row);
+	const api = { ...ask, get: async (path) => (path.startsWith('/x/assets/activity') ? (({ rows, ...rest }) => ({ ...rest, rows: rows.map(waits) }))(await ask.get(path)) : ask.get(path)) };
+	const r = await mountAssets(backend, 'demo-main', { api });
+	try {
+		const note = r.tests('asset-progress-item').find((li) => li.getAttribute('data-kind') === 'mint').querySelector('[data-testid="asset-not-taken"]');
+		assert.deepEqual([note.textContent, !!note.querySelector('button')], [message, false]);
+	} finally {
+		await r.unmount();
 	}
 });
 

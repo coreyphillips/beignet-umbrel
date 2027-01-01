@@ -32,6 +32,7 @@ import {
 	tapPrefix,
 	universeToForm,
 	onHandShortage,
+	ownSatsLine,
 	proofFileBytes,
 	proofTaken,
 	MAX_PROOF_FILE_BYTES
@@ -101,8 +102,12 @@ test('having no bitcoin is a fact for an empty wallet and the reason for a full 
 	assert.deepEqual(empty.map((w) => [w.code, w.tone]), [['NO_SATS', 'info']]);
 	const lfbw = assetWarnings({ status: { ...STATUS, backup: null }, rec: { lfbw: { enabled: true } }, btc: { spendableSats: 0 }, holdings: [BUSD], now: NOW });
 	assert.deepEqual(lfbw.map((w) => [w.code, w.tone]), [['NO_SATS_LFBW', 'error']]);
-	assert.match(limitText(lfbw[0]), /keeps its bitcoin in its channel/);
-	assert.match(limitText(lfbw[0]), /Receiving an asset still works/);
+	// What lies on the units can pay for moving them, so neither says that nothing can be sent.
+	const takes = 'Creating an asset takes some. So does sending or burning one, unless enough lies on its units: the form says so before you press.';
+	assert.deepEqual([empty, lfbw].map(([w]) => limitText(w)), [
+		`This wallet has no bitcoin on-chain. ${takes}`,
+		`A lightning-first wallet keeps its bitcoin in its channel, so there is none on-chain. ${takes} Receiving an asset still works.`
+	]);
 });
 
 test('the count beside the tab is everything still going', () => {
@@ -158,6 +163,22 @@ test('a wallet that holds the cost but not enough to build the transaction is to
 	for (const plain of [undefined, {}, { needed: 5590, spendable: 1200 }, { needed: 5000, onHandSats: 5000 }, { onHandSats: 4308 }]) assert.equal(onHandShortage(plain, 'Sending'), null);
 });
 
+test('what a send or a burn takes of the wallet\'s own bitcoin is one line, and what is missing another', () => {
+	const takes = (ownSats, anchorSats = 1000) => ownSatsLine({ fee: { sats: 306 }, btc: { anchorSats, ownSats } });
+	assert.equal(takes(1306), 'This takes 1,306 sats of your bitcoin.');
+	assert.equal(takes(306), 'This takes 306 sats of your bitcoin. What lies on the units pays the rest.');
+	assert.equal(takes(0), 'This takes none of your bitcoin: what lies on the units pays for it.');
+	assert.equal(takes(-117694), 'This takes none of your bitcoin: what lies on the units pays for it, and 117,694 sats come back to you.');
+	// A burn of a part: what is burned and what is left lie on an output each.
+	assert.equal(takes(1306, 0), 'This takes 1,306 sats of your bitcoin: 1,000 sats of it stay locked with the units.');
+	assert.deepEqual([takes(null), ownSatsLine(null)], [null, null], 'nothing where the wallet cannot say');
+
+	const short = (details) => sendRefusal({ decoded: { assetId: BUSD.assetId, groupKey: 'g1', amount: '10000', own: false }, holdings: [BUSD], error: { code: 'INSUFFICIENT_BTC', details: { needed: 1306, spendable: 72, feeSats: 306, anchorSats: 1000, ...details } } });
+	const more = 'Sending needs 1,234 sats more in bitcoin on-chain. Deposit at least that much on the Receive tab first.';
+	assert.deepEqual(short({ missingSats: 1234 }), { code: 'INSUFFICIENT_SATS', text: more });
+	assert.equal(short({ missingSats: 1234, keptSats: 5000 }).text, `${more} Another 5,000 sats are set aside by the wallet and cannot pay for it.`);
+});
+
 test("the wallet's own refusal of a send is put in the reader's terms", () => {
 	const decoded = { assetId: BUSD.assetId, groupKey: 'g1', amount: '10000', own: false };
 	const short = sendRefusal({
@@ -198,6 +219,7 @@ test('an event is announced when something finishes or fails, with what it was',
 	assert.equal(describeAssetEvent('assets:transfer', done('burn')).text, 'Burned 1,000,000.00 BUSD');
 	const failed = { row: { kind: 'mint', state: 'failed', failed: true, failure: { message: 'no usable coins.' }, assets: [asset] } };
 	assert.deepEqual(describeAssetEvent('assets:mint', failed), { text: 'Minting BUSD failed: no usable coins', tone: 'error', duration: 9000 });
+	for (const code of ['FEE_TOO_LOW', 'TAKEN_BACK']) assert.equal(describeAssetEvent('assets:transfer', { row: { ...done('send').row, state: 'failed', failed: true, failure: { code, message: 'x', retrying: false } } }), null, 'the page says it where it was pressed');
 	// Every confirmation is an event; only the end of the story is news.
 	assert.equal(describeAssetEvent('assets:mint', { row: { kind: 'mint', state: 'confirming', assets: [asset] } }), null);
 	assert.equal(describeAssetEvent('assets:balance', {}), null);

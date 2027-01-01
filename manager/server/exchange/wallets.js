@@ -5,7 +5,7 @@
  * was last there, and the two ways in which the owner can end that channel. The
  * engine knows only who is connected now, so the app notes it, in the record.
  */
-const { CLAIM_RATE_TENTHS, CLAIM_VBYTES, CLOSE_VBYTES, DEARER_TENTHS, LEAST_CLAIM_RATE } = require('./limits');
+const { CLAIM_RATE_TENTHS, CLAIM_VBYTES, CLOSE_VBYTES, DEARER_TENTHS, LEAST_CLAIM_RATE, RAISE_FROM_TENTHS, RAISE_PART, RAISE_SATS, RAISE_VBYTES, SIGNED_ONCE_RATE } = require('./limits');
 const { httpError } = require('./maker');
 const { isClosing, over, sentence, walletsOf } = require('./view');
 
@@ -24,8 +24,21 @@ const CANNOT = {
 	CLOSE_FEE_SHORT: 'The side that opened the channel has too little bitcoin in it for the network fee.',
 	CHANNEL_HELD: 'The channel is held because of a switch, and only a close by force ends it.',
 	CHANNEL_FAILED: 'The channel has failed, and only a close by force ends it.',
+	CHAIN_NO_ANSWER: 'Its Electrum server does not answer, or gives too little to check a block.',
+	CHAIN_SILENT: 'The newest block from its Electrum server is more than a day old.',
+	EXIT_COIN_SHORT: 'It waits for bitcoin to pay its fee. Add some to the exchange.',
+	EXIT_FEES_HIGH: 'Blocks cost much now, and it waits until they cost less.',
 	RECORDS_UNREADABLE: 'Its records cannot be read.'
 };
+
+/** A way to close a channel that is not open to the exchange now, with why. */
+const cannot = (why) => ({ can: false, why, holdsSats: null, units: null, feeSats: null });
+/**
+ * Of a channel whose data here is older than the wallet's the engine closes none and
+ * knows no balance: it says 0. Bitcoin comes home from it by itself once the wallet has
+ * closed it. Of one with units nobody here can say what becomes of the exchange's part.
+ */
+const byWalletAlone = ({ auxiliary }) => cannot(`Only the wallet can close this channel: this exchange has an older copy of it. What of it is yours is not known here.${auxiliary ? '' : ' It comes back once the wallet has closed it.'}`);
 
 class Wallets {
 	constructor(exchange) {
@@ -38,15 +51,16 @@ class Wallets {
 		return Object.keys(seen ?? {}).length > 0;
 	}
 
-	/** Everybody behind it with what is in their channels, by what the engine and the module say now. Null when that cannot be read. */
-	view(id, peers, channels, primary) {
+	/** Everybody behind it with what is in their channels, by what the engine and the module say now. Where wallets are named, whether each is one of them, and where the network limits a change, what one that could make it has for that. Null when that cannot be read. */
+	view(id, peers, channels, primary, { limits = null, named = null } = {}) {
 		const rec = this.exchange.registry.get(id);
 		const own = this.exchange.channel.nodes(rec);
 		const rows = walletsOf(peers, channels, own);
 		if (!rows) return null;
 		const seen = this._note(id, rows);
-		return rows.map((row) => ({ ...row, seenAt: seen.get(row.nodeId) ?? null,
-			channels: channels.filter((one) => one.peerPubkey === row.nodeId && behind(one, own)).map((one) => ({ channelId: one.channelId, sats: one.capacitySats, closing: isClosing(one), ...assetIn(one, primary) })) }));
+		const of = (nodeId) => ({ name: rec.names?.[nodeId] ?? null, named: named.some((one) => one.nodeId === nodeId) });
+		return rows.map((row) => ({ ...row, seenAt: seen.get(row.nodeId) ?? null, ...(named && of(row.nodeId)),
+			channels: channels.filter((one) => one.peerPubkey === row.nodeId && behind(one, own)).map((one) => ({ channelId: one.channelId, sats: one.capacitySats, closing: isClosing(one), ...assetIn(one, primary), ...(limits && !one.auxiliary && !one.localDataLoss && { theirSats: one.remoteBalanceSats }) })) }));
 	}
 
 	/** Notes who is there. It is written down when one goes away, and now and then, so that after a restart it is at most an hour too old, and never too new. */
@@ -81,8 +95,10 @@ class Wallets {
 	/**
 	 * What a channel holds for the exchange and what its end costs it, when the two
 	 * close it together and when the exchange does it alone, each as `{ can, why,
-	 * holdsSats, units, feeSats }`. What comes back is what it holds less the fee,
-	 * and can be more than that with `atMost`.
+	 * holdsSats, units, feeSats }`, all of it null but `why` where it cannot be closed
+	 * that way. What comes back is what it holds less the fee, and can be more than
+	 * that with `atMost`. `mostMoreSats` is what the exchange adds at the most to have
+	 * a close by force taken into a block.
 	 */
 	async closing(id, channelId) {
 		const rec = this.exchange.ready(id);
@@ -92,8 +108,8 @@ class Wallets {
 		const row = channels.find((one) => one.channelId === channelId && behind(one, this.exchange.channel.nodes(rec)));
 		if (!row) throw httpError(409, 'NO_CHANNEL', 'That channel is not there any more.');
 		const { asset } = assetIn(row, primary);
-		const rate = Math.max(LEAST_CLAIM_RATE, Math.ceil((fees?.normal * CLAIM_RATE_TENTHS) / 10));
 		const connected = peers.some(({ pubkey, state }) => pubkey === row.peerPubkey && state === 'ready');
+		const older = row.localDataLoss ? byWalletAlone(row) : null;
 		return {
 			channelId,
 			nodeId: row.peerPubkey,
@@ -101,8 +117,8 @@ class Wallets {
 			closing: isClosing(row),
 			auxiliary: !!row.auxiliary,
 			asset,
-			together: await this._together(rec, row, connected, fees?.normal),
-			force: { can: true, why: null, holdsSats: row.localBalanceSats, units: asset && asset.own, feeSats: Number.isFinite(rate) ? rate * CLAIM_VBYTES[asset ? 'asset' : 'bitcoin'] : null }
+			together: older ?? (await this._together(rec, row, connected, fees?.normal)),
+			force: older ?? { can: true, why: null, holdsSats: row.localBalanceSats, units: asset && asset.own, ...forceCosts(row, fees?.normal, this.exchange._live(id).info?.limits) }
 		};
 	}
 
@@ -110,24 +126,23 @@ class Wallets {
 	async _together(rec, row, connected, rate) {
 		const { channelId, auxiliary, localBalanceSats } = row;
 		const { act } = this.exchange.times;
-		const none = (why) => ({ can: false, why, holdsSats: null, units: null, feeSats: null });
-		const begun = (waitsFor) => none(['The two are closing it together already.', ...(Object.hasOwn(CANNOT, waitsFor ?? '') ? [CANNOT[waitsFor]] : [])].join(' '));
+		const begun = (waitsFor) => cannot(['The two are closing it together already.', ...(Object.hasOwn(CANNOT, waitsFor ?? '') ? [CANNOT[waitsFor]] : [])].join(' '));
 		const said = await this.exchange._read(rec, `${CLOSE}?channelId=${channelId}`, act);
-		if (!said) return none('What that comes to cannot be read now. Try again in a minute.');
+		if (!said) return cannot('What that comes to cannot be read now. Try again in a minute.');
 		const { can, reason, gets, feeSats, close } = said;
 		if (auxiliary || reason !== 'NO_CHANNEL') {
 			if (reason === 'CHANNEL_CLOSING') return begun(close?.reason);
-			if (!can) return none(Object.hasOwn(CANNOT, reason ?? '') ? CANNOT[reason] : `The exchange gives a reason that this version of the app has no words for: ${reason}.`);
+			if (!can) return cannot(Object.hasOwn(CANNOT, reason ?? '') ? CANNOT[reason] : `The exchange gives a reason that this version of the app has no words for: ${reason}.`);
 			return { can: true, why: null, holdsSats: gets.sats + feeSats, units: gets.units, feeSats };
 		}
 		if (isClosing(row)) return begun(connected ? null : 'PEER_UNREACHABLE');
-		if (!connected) return none(CANNOT.PEER_UNREACHABLE);
+		if (!connected) return cannot(CANNOT.PEER_UNREACHABLE);
 		const quote = await this.exchange.call(rec, 'POST', '/channel/close-quote', act, { channelId }).catch(() => null);
 		if (quote?.ok) return { can: true, why: null, holdsSats: quote.result.amountSats + quote.result.feeSats, units: null, feeSats: quote.result.feeSats };
-		if (!quote) return none('The exchange did not answer. Try again in a minute.');
+		if (!quote) return cannot('The exchange did not answer. Try again in a minute.');
 		// This engine lists a channel that can switch, and closes it, but quotes none: to its quote there is no such channel.
-		if (!/^channel not found/i.test(quote.error?.message)) return none(sentence(quote.error?.message));
-		if (row.state !== 'NORMAL') return none(CANNOT.CHANNEL_SETTLING);
+		if (!/^channel not found/i.test(quote.error?.message)) return cannot(sentence(quote.error?.message));
+		if (row.state !== 'NORMAL') return cannot(CANNOT.CHANNEL_SETTLING);
 		// Each of the two has a closing transaction of its own then and pays for that one, if it can. Either can be mined.
 		return { can: true, why: null, holdsSats: localBalanceSats, units: null, feeSats: Number.isFinite(rate) ? Math.min(Math.ceil(rate * CLOSE_VBYTES), localBalanceSats) : null, atMost: true };
 	}
@@ -157,6 +172,22 @@ class Wallets {
 
 /** Whether a channel is one of a wallet behind the exchange, and not over. One with a node of this app is the way to the network, unless it holds an asset. */
 const behind = (row, own) => !over(row) && (!!row.auxiliary || !own.has(row.peerPubkey));
+
+/**
+ * What a close by force costs the exchange: the claim of its own side, and where
+ * the network limits it, what it adds to the closing transaction: at once, where
+ * blocks cost more now than that was signed with, and at the most.
+ */
+function forceCosts({ auxiliary, localBalanceSats, htlcCount, feeratePerKw }, estimate, limits) {
+	const claim = (rate) => (Number.isFinite(rate) ? Math.ceil(rate * CLAIM_VBYTES[auxiliary ? 'asset' : 'bitcoin']) : null);
+	if (!limits) return { feeSats: claim(Math.max(LEAST_CLAIM_RATE, Math.ceil((estimate * CLAIM_RATE_TENTHS) / 10))) };
+	const payments = htlcCount ?? 0;
+	const mostMoreSats = auxiliary ? Math.min(RAISE_SATS.most, RAISE_SATS.asset + RAISE_SATS.payment * payments) : Math.floor(localBalanceSats / RAISE_PART);
+	const claimSats = claim(auxiliary ? estimate + SIGNED_ONCE_RATE : estimate);
+	const [signed, size] = [feeratePerKw / 250, RAISE_VBYTES.closing + RAISE_VBYTES.payment * payments];
+	const addedSats = estimate * 10 >= signed * RAISE_FROM_TENTHS ? Math.min(mostMoreSats, Math.ceil((size + RAISE_VBYTES.added) * estimate - size * signed)) : 0;
+	return { feeSats: claimSats === null ? null : claimSats + addedSats, mostMoreSats };
+}
 
 /** The units in a channel: all of them, and those of the exchange's own side. `asset` is null for one that holds bitcoin alone, and its units null where they do not read. */
 function assetIn({ channelId, auxiliary }, primary) {

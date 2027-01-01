@@ -97,6 +97,7 @@ test('the routes: these and no others', () => {
 		'POST /burn/commit',
 		'POST /burn/cancel',
 		'POST /transfers/rebroadcast',
+		'POST /transfers/cancel',
 		'POST /proof-server/test',
 		'POST /backup/export',
 		'POST /backup/import',

@@ -48,7 +48,7 @@
  *
  *   Preview { previewId, expiresAt, asset, amount, change,
  *             fee: { sats, vbytes, feeRate },
- *             btc: { anchorSats, totalSats, spendableSats },
+ *             btc: { anchorSats, ownSats, totalSats, spendableSats },
  *             courier: { uri, host, reachable }, warnings: [code] }
  */
 
@@ -148,6 +148,8 @@ export function assetsApi(api) {
 		/* -------------------------------------------------------- transfers */
 		/** Put a transfer's transaction out again when the network has not shown it. */
 		rebroadcast: (id) => post('/transfers/rebroadcast', { id }),
+		/** { row } of a send or a burn that the network does not take, which is over then. NOT_REFUSED means that it has it. */
+		takeBack: (id) => post('/transfers/cancel', { id }),
 
 		/* --------------------------------------------------------- settings */
 		/** { reachable, network, ms, error } for a proof server's REST address. */

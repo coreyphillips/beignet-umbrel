@@ -157,7 +157,7 @@ test('the real library takes these options', { skip: !PREFIX && 'set ASSETS_ENGI
 	const { id, api, routes } = beignetExtension({ network: 'regtest', env });
 	assert.deepEqual([id, api], ['assets', 1]);
 	const known = routes.map(({ method, path: route }) => `${method} ${route}`);
-	for (const route of ['GET /info', 'GET /primary', 'POST /primary/coins', 'POST /primary/address', 'POST /primary/offers', 'POST /primary/stop', 'POST /primary/resume', 'GET /close', 'POST /close']) assert.ok(known.includes(route), route);
+	for (const route of ['GET /info', 'GET /primary', 'POST /primary/coins', 'POST /primary/address', 'POST /primary/offers', 'POST /primary/wallets', 'POST /primary/stop', 'POST /primary/resume', 'GET /close', 'POST /close']) assert.ok(known.includes(route), route);
 });
 
 test('the module runs in the engine that the image installs', { skip: !PREFIX && 'set ASSETS_ENGINE_PREFIX', timeout: 180000 }, () => {

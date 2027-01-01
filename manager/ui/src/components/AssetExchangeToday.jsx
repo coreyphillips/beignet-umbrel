@@ -3,7 +3,7 @@ import { manager } from '../api.js';
 import { useAsked } from './AssetExchangeStock.jsx';
 import { Button, DetailRow, ErrorNote, Skeleton } from './ui.jsx';
 import { assetName } from '../lib/asset-exchange.js';
-import { STOP_ALL, STOP_SELLING, closeLines, offerLines, pressLabel, priceLine, raiseLine, said, todayLines, tradingLine, walletLine, when } from '../lib/asset-offer.js';
+import { STOP_ALL, STOP_SELLING, closeLines, offerLines, pressLabel, priceLine, raiseLine, roomLine, said, todayLines, tradingLine, walletLine, when } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const WHOLE = { style: { flexBasis: '100%' } };
@@ -132,13 +132,14 @@ export function TradeRows({ state: { offer, price, today }, warnings, ...acts })
 }
 
 /** Who is behind it, with what, and what a channel means for the owner. That stands there before the first wallet comes. */
-export function Wallets({ wallets, busy, onView }) {
+export function Wallets({ wallets, limits, busy, onView }) {
 	return (
 		<>
 			{!wallets && <div {...WHOLE}>The wallets behind it cannot be read now.</div>}
 			{wallets?.length === 0 && <div {...WHOLE}>No wallet is behind it now.</div>}
-			{wallets?.map(({ nodeId, connected, channel, seenAt, channels }) => (
+			{wallets?.map(({ nodeId, name, named, connected, channel, seenAt, channels }) => (
 				<div key={nodeId} {...WHOLE} data-testid="exchange-wallet">
+					{name && `${name} `}
 					<span className="mono" title={nodeId}>
 						{shortId(nodeId)}
 					</span>{' '}
@@ -149,11 +150,20 @@ export function Wallets({ wallets, busy, onView }) {
 					{channels.map((one) => (
 						<div key={one.channelId}>
 							<div>{walletLine(one)}</div>
+							{named && roomLine(one, limits) && <div>{roomLine(one, limits)}</div>}
 							<Button className="sm" disabled={!!busy} onClick={() => onView('wallet', one.channelId)}>
 								{one.closing ? 'What it waits for' : 'Close this channel'}
 							</Button>
 						</div>
 					))}
+					{channel && named === false && (
+						<div>
+							It is not on your list, so it cannot change to an asset. It can still pay, be paid and change back.{' '}
+							<Button className="sm" disabled={!!busy} onClick={() => onView('named', nodeId)}>
+								Add it to the list
+							</Button>
+						</div>
+					)}
 				</div>
 			))}
 			<div className="field-hint">
@@ -164,11 +174,12 @@ export function Wallets({ wallets, busy, onView }) {
 	);
 }
 
-/** The end of one wallet's channel: together with it, or by force on a view of its own, with a box to tick before the press. */
+/** The end of one wallet's channel: together with it, or by force on a view of its own, with a box to tick before the press. What the exchange cannot do is not offered. */
 export function CloseWallet({ id, given: channelId, busy, error, act, onBack }) {
-	const [byForce, setByForce] = useState(false);
+	const [forced, setForced] = useState(false);
 	const [sure, setSure] = useState(false);
 	const { answer, error: none } = useAsked(() => manager.assetExchangeWalletClosing(id, channelId), [id, channelId, error], true);
+	const byForce = forced && answer?.force.can !== false;
 	const lines = answer && closeLines(answer);
 	const close = (by) => {
 		const { holdsSats, units, feeSats } = answer[by];
@@ -200,8 +211,8 @@ export function CloseWallet({ id, given: channelId, busy, error, act, onBack }) 
 						Close it together
 					</Button>
 				)}
-				{answer && !byForce && (
-					<Button disabled={!!busy} onClick={() => setByForce(true)}>
+				{answer && !byForce && answer.force.can && (
+					<Button disabled={!!busy} onClick={() => setForced(true)}>
 						By force instead
 					</Button>
 				)}

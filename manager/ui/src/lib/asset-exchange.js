@@ -3,7 +3,7 @@ import { fmtUnits, unitOf } from './asset-amount.js';
 import { shortId } from './format.js';
 
 export const WARNING =
-	"Everything here lives on this Umbrel's disk alone. If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, your units and all money in channels are gone. The words bring back only bitcoin on the chain. The wallets behind it then have to close the slow way. Put in only what you can lose.";
+	'Its channels and its units live on this one disk. If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, they are gone, and the wallets behind it have to close the slow way. The words bring back only bitcoin on the chain. Do not leave this Umbrel or the exchange off for more than a few hours, and never while a payment is under way. Never put an older copy of the disk back while a channel is open. Put in only what you can lose.';
 
 /** Its state in one line. */
 export function stateLine({ phrasePending, ready, reason }) {
@@ -60,7 +60,7 @@ export function isEmpty({ stock, channel }) {
 const UNDER_A_PIECE = 1000;
 
 /** Its bitcoin. What is missing stands in the exchange's warnings. */
-export function bitcoinLines({ freeSats, comingSats, closingSats, underUnits, keeps, keep }) {
+export function bitcoinLines({ freeSats, comingSats, closingSats, closingWaits, underUnits, keeps, keep }) {
 	const lines = [];
 	if (keep && !(keep.missingSats > 0)) {
 		const all = `${many(keep.wallets, 'wallet', 'wallets')} of ${sats(keep.sats)}`;
@@ -72,6 +72,7 @@ export function bitcoinLines({ freeSats, comingSats, closingSats, underUnits, ke
 	if (comingSats > 0) lines.push(`${sats(comingSats)} more wait for their block.`);
 	if (underUnits?.sats > underUnits?.count * UNDER_A_PIECE) lines.push(`${sats(underUnits.sats)} more lie under its units. They can be used again once a wallet takes those.`);
 	if (closingSats > 0) lines.push(`${sats(closingSats)} more are on their way back from channels that are closing. After a close by force that takes about a day.`);
+	if (closingWaits) lines.push('Blocks cost much now, so what comes back from a close by force waits until they cost less.');
 	// What it takes is said for one payment, so a sum of several says nothing.
 	if (keep?.missingSats > 0 && keep.needsSats && freeSats + comingSats >= keep.needsSats) lines.push('That would be enough in one coin. It lies in smaller ones, and they are never joined.');
 	if (keep?.missingSats === 0 && keep.enoughFor !== null && keep.enoughFor < keep.wallets && !keep.split && !keep.waits) lines.push('They are split into coins of the right size next.');
@@ -86,8 +87,8 @@ export function bitcoinLines({ freeSats, comingSats, closingSats, underUnits, ke
 	return lines;
 }
 
-/** Its units, and what still waits for some. */
-export function unitLines({ units, waiting }) {
+/** Its units, and what still waits for some. `limited`: by the rules of mainnet, where units count once they are as deep as a proof of them has to be. */
+export function unitLines({ units, waiting }, limited = false) {
 	const lines = [];
 	for (const one of units) {
 		const { pieces, worn, coming, inChannels, onChain, asked } = one;
@@ -106,7 +107,7 @@ export function unitLines({ units, waiting }) {
 		}
 		if (worn) lines.push(`${many(worn, 'more piece', 'more pieces')} of ${called} went through too many hands for a switch.`);
 		if (inChannels && inChannels !== '0') lines.push(`${assetAmount(inChannels, one)} are in channels with wallets.`);
-		if (coming && coming !== '0') lines.push(`${assetAmount(coming, one)} are on their way back to it.`);
+		if (coming && coming !== '0') lines.push(`${assetAmount(coming, one)} are on their way to it.${limited ? ' They count once they have six blocks, in about an hour.' : ''}`);
 	}
 	if (waiting.length) lines.push(waiting.length === 1 ? 'One address waits for units.' : `${number(waiting.length)} addresses wait for units.`);
 	return lines;

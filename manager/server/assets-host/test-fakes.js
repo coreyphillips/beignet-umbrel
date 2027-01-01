@@ -94,6 +94,8 @@ function fakeLib() {
 		decodeGenesis: (text) => ({ assetId: String(text).slice(2) }),
 		batchFee: (b) => (b.genesis && b.genesis.fee ? { sats: b.genesis.fee, vbytes: b.genesis.vsize } : null),
 		parcelFee: (p) => (p.fee ? { sats: p.fee, vbytes: p.vsize } : null),
+		// Its new outputs of units hold 1,000 sats each: the recipient's or the burned ones', and that of the change, which a send makes even where nothing is left.
+		unitSats: (p) => ({ made: p.unitOutputs * 1000, spent: [...new Set(p.inputs.map((r) => r.anchorOutPoint))] }),
 		batchAssets: (b) => (b.genesis ? b.genesis.assets : []),
 		decodeTx: (text) => text,
 		txid: (text) => text,
@@ -122,7 +124,13 @@ function fakeLib() {
  * The fake adapter. `opts` switches failures on: mintFee, parcelFee,
  * fundFails, mintBroadcastFails, storeFails, sendBroadcastFails,
  * courierDown, courierRefuses (the server's words), proofMissing, notBuried,
- * serverDown (the wallet's server does not answer).
+ * serverDown (the wallet's server does not answer), feeFloor (the server
+ * takes no transfer and no mint below so many sat/vB), coinGone (the coin
+ * that pays for a transfer is spent). `fundFails` can name what is missing
+ * and what is frozen, as the library's `details` do, `unitSats` is what an
+ * unspent output of units holds, and `conflict` is asked before a transfer
+ * takes its units and before it goes out: the `details` of the library's
+ * refusal where an earlier one that was cancelled may be paid beside it.
  * `chain.confirm(txid, height)` puts a transaction in a block.
  *
  * `opts.formatHeight` is the block from which the chain takes a transfer in
@@ -134,7 +142,7 @@ function fakeLib() {
  */
 function fakeTap({ now = () => Date.now(), wallet } = {}) {
 	const calls = [];
-	const opts = { mintFee: 306, parcelFee: 500, formatHeight: null, serverDown: false };
+	const opts = { mintFee: 306, parcelFee: 500, formatHeight: null, serverDown: false, feeFloor: 0, coinGone: false, unitSats: 1000, conflict: () => null };
 	const batches = new Map();
 	const parcels = new Map();
 	const receives = new Map();
@@ -175,6 +183,24 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 	};
 	/** The transfer in a block that spent what `p` spends, so that `p` never can be in one. */
 	const overtakenBy = (p) => (p.state > 7 ? undefined : [...parcels.values()].find((x) => x !== p && x.block && heights.has(x.signedTx) && (x.inputs || []).some((r) => (p.inputs || []).includes(r))));
+	/** Nothing is handed to a server that refuses it. One that it shows is out, whatever it paid. */
+	const hand = (p) => {
+		if (shown(p.signedTx)) return;
+		const code = opts.coinGone ? 'ERR_WALLET_INPUT_GONE' : p.feeRate < opts.feeFloor ? 'ERR_WALLET_FEE_TOO_LOW' : null;
+		if (!code) return void delete p.refusedWith;
+		p.refusedWith = code;
+		throw Object.assign(tapError(code, `the network does not take transfer ${p.id}`), { details: { id: p.id } });
+	};
+	/** An earlier transfer that was cancelled may be paid beside `p`. Where the library can name it, it cancels `p` itself. */
+	const conflict = (p) => {
+		const details = opts.conflict(p);
+		if (!details) return;
+		if (details.by || details.cancelled) {
+			p.state = 11;
+			for (const r of records) if (r.reservedBy === p.id) r.reservedBy = undefined;
+		}
+		throw Object.assign(tapError('ERR_TAPFREIGHTER_RESERVATION_CONFLICT', p.id), Object.keys(details).length ? { details } : {});
+	};
 	const tap = { calls, opts, batches, parcels, receives, records, groups, proofPublisher: null };
 
 	tap.chain = {
@@ -255,6 +281,7 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 				} else if (b.state === 2) {
 					b.genesis.signedTx = b.genesis.signedTx || sha256Hex(`tx:${b.id}`);
 					if (opts.mintBroadcastFails) throw tapError('ERR_BEIGNET_WALLET', 'electrum is not connected');
+					if (b.feeRate < opts.feeFloor) throw tapError('ERR_WALLET_FEE_TOO_LOW', 'the network does not take it at its fee now');
 					b.state = 3;
 				} else if (b.state === 3) {
 					if (!heights.has(b.genesis.signedTx)) throw tapError('ERR_BEIGNET_TIMEOUT', 'confirmation wait timed out');
@@ -340,25 +367,30 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 					const want = wanted(p, lib);
 					const coins = records.filter((r) => r.assetId === want.assetId && spendable(r));
 					if (coins.reduce((sum, r) => sum + BigInt(r.amount), 0n) < want.amount) throw tapError('ERR_TAPFREIGHTER_INSUFFICIENT_BALANCE');
-					if (opts.fundFails) throw tapError('ERR_BEIGNET_FUNDING', 'wallet has no spendable fee input');
+					conflict(p);
+					if (opts.fundFails) throw Object.assign(tapError('ERR_BEIGNET_FUNDING', 'wallet has no spendable fee input'), opts.fundFails === true ? {} : { details: opts.fundFails });
 					for (const r of coins) r.reservedBy = p.id;
-					Object.assign(p, { fee: opts.parcelFee, vsize: 250, signedTx: sha256Hex(`tx:${p.id}`), packets: [opts.formatHeight === null ? 'old' : 'new'], inputs: coins, state: 5 });
+					const whole = coins.reduce((sum, r) => sum + BigInt(r.amount), 0n) === want.amount;
+					Object.assign(p, { fee: opts.parcelFee, vsize: 250, unitOutputs: whole && p.burn ? 1 : 2, signedTx: sha256Hex(`tx:${p.id}`), packets: [opts.formatHeight === null ? 'old' : 'new'], inputs: coins, state: 5 });
 				} else if (p.state >= 6 && overtakenBy(p)) {
 					throw Object.assign(tapError('ERR_TAPFREIGHTER_PARCEL_OVERTAKEN', `${parcelId} never can be in a block`), { details: { by: overtakenBy(p).id } });
 				} else if ((await outdated(p)) === 'unsent') {
 					throw tapError(OLD_FORMAT, 'the split tree of this transfer is of the older version');
 				} else if (p.state === 5) {
+					conflict(p);
 					if (opts.storeFails) throw tapError('ERR_BEIGNET_WALLET', 'the wallet could not sign the transaction');
 					p.state = 6;
 				} else if (p.state === 6) {
 					// One of the older format that is out is followed, and not sent again.
 					if (!(await outdated(p))) {
 						if (opts.sendBroadcastFails) throw tapError('ERR_BEIGNET_WALLET', 'electrum is not connected');
+						hand(p);
 						log('network', p.signedTx);
 						out.add(p.signedTx);
 					}
 					p.state = 7;
 				} else if (p.state === 7) {
+					hand(p);
 					if (!heights.has(p.signedTx)) throw tapError('ERR_BEIGNET_TIMEOUT', 'confirmation wait timed out');
 					p.block = { height: heights.get(p.signedTx) };
 					p.state = 8;
@@ -395,9 +427,10 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 			log('freighter.cancel', parcelId);
 			const p = await this.getParcel(parcelId);
 			// Past the network's door, only one of the older format that is not
-			// out, and one that another transfer overtook. It may be out later.
+			// out, one that the network refused, and one that another transfer
+			// overtook. It may be out later.
 			if (p.state >= 6 && p.state !== 11) {
-				if (!overtakenBy(p) && (await outdated(p)) !== 'unsent') throw tapError('ERR_TAPFREIGHTER_NOT_CANCELLABLE', parcelId);
+				if (!overtakenBy(p) && !(p.refusedWith && !shown(p.signedTx)) && (await outdated(p)) !== 'unsent') throw tapError('ERR_TAPFREIGHTER_NOT_CANCELLABLE', parcelId);
 				p.mayBeOut = true;
 			}
 			p.state = 11;
@@ -453,6 +486,7 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 				if (p.state !== 11 || !p.mayBeOut || !shown(p.signedTx)) continue;
 				p.state = 7;
 				delete p.mayBeOut;
+				delete p.refusedWith;
 				if (p.inputs.every(live)) for (const r of p.inputs) r.reservedBy = p.id;
 			}
 			for (const r of records) if (live(r)) mark(r);
@@ -492,6 +526,7 @@ function fakeTap({ now = () => Date.now(), wallet } = {}) {
 		receives: { listReceives: async () => [...receives.values()], getReceive: async (key) => receives.get(key) },
 		proofs: { getProofFile: async () => undefined }
 	};
+	tap.tapAnchorValues = async () => new Map(records.filter((r) => !r.spent).map((r) => [r.anchorOutPoint, BigInt(opts.unitSats)]));
 	tap.tapLockedSats = async () => BigInt(new Set(records.filter((r) => !r.spent).map((r) => r.anchorOutPoint)).size * 1000);
 	return tap;
 }

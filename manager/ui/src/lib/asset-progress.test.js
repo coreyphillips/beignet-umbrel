@@ -12,8 +12,10 @@ import assert from 'node:assert/strict';
 import {
 	amountOf,
 	burnSteps,
+	canTakeBack,
 	confirmationsNeeded,
 	etaText,
+	givenUp,
 	handedOver,
 	headline,
 	invoiceLost,
@@ -22,6 +24,7 @@ import {
 	kindWord,
 	mintSteps,
 	namesOf,
+	notOut,
 	railOf,
 	receiveSteps,
 	sendSteps,
@@ -255,6 +258,39 @@ test('a transaction left in the mempool is explained, with nothing to press', ()
 	assert.match(note, /cannot be fee-bumped yet/);
 	assert.equal(stuckNote({ ...old, confirmations: 1 }, { fast: 18 }, now), null, 'a confirmed one is not stuck');
 	assert.equal(stuckNote({ ...fresh, stuck: true }, { fast: 18 }, now) !== null, true, 'the wallet saying so is enough');
+});
+
+test('a transfer that the network does not take now is not called broadcast, and can be taken back', () => {
+	const WAITS = 'The network does not take its fee now. It is sent again until it is taken, or until you take it back.';
+	const waits = (kind, code = 'FEE_TOO_LOW') => row(kind, 'broadcast', { txid: TXID, at: { created: 1000, broadcast: 1000 }, failure: { code, message: WAITS, retrying: true } });
+	const held = waits('send');
+	assert.equal(headline(held), 'Sending 100.00 BUSD: the network does not take it now');
+	assert.equal(headline(waits('burn', 'INPUT_GONE')), 'Burning 100.00 BUSD: the network does not take it now');
+	assert.equal(headline(waits('mint')), 'Minting BUSD: the network does not take it now');
+	assert.deepEqual(statusOf(held), { text: 'not taken', tone: 'yellow' });
+	assert.equal(states(sendSteps(held)), 'broadcast:current confirmed:pending proof:pending complete:pending');
+	assert.equal(states(burnSteps(waits('burn'))), 'broadcast:current confirmed:pending complete:pending');
+	assert.equal(states(mintSteps(waits('mint'), { network: 'mainnet' })), 'prepared:done broadcast:current first:pending confirmations:pending ready:pending');
+	for (const steps of [sendSteps(held), burnSteps(waits('burn')), mintSteps(waits('mint')).slice(1)]) assert.equal(steps[0].detail, WAITS);
+	assert.equal(stuckNote({ ...held, stuck: true }, { fast: 18 }), null, 'its own line says all there is to say');
+	assert.equal(isPending(held), true);
+	assert.deepEqual([held, waits('burn', 'INPUT_GONE'), waits('mint'), row('send', 'broadcast'), { ...held, failed: true }].map(canTakeBack), [true, true, false, false, false]);
+
+	// One that reached nobody at the press is not out either. Nothing is known of one that was out when its server went away.
+	const unheard = (kind, code) => row(kind, 'broadcast', { txid: TXID, failure: { code, message: 'electrum is not connected', retrying: true } });
+	assert.deepEqual([held, waits('burn', 'INPUT_GONE'), unheard('send', 'BROADCAST_FAILED'), unheard('send', 'RETRYING'), row('send', 'broadcast')].map(notOut), [true, true, true, false, false]);
+	assert.deepEqual([sendSteps, burnSteps].map((steps) => steps(unheard('send', 'BROADCAST_FAILED'))[0]).map(({ state, detail }) => [state, detail]), [['current', 'electrum is not connected.'], ['current', 'electrum is not connected.']]);
+	assert.equal(canTakeBack(unheard('send', 'BROADCAST_FAILED')), false);
+	assert.deepEqual(['send', 'burn'].map((kind) => headline(unheard(kind, 'BROADCAST_FAILED'))), ['Sending 100.00 BUSD: not out yet', 'Burning 100.00 BUSD: not out yet']);
+	assert.deepEqual(statusOf(unheard('send', 'BROADCAST_FAILED')), { text: 'not out yet', tone: 'yellow' });
+	assert.deepEqual([headline(unheard('send', 'RETRYING')), statusOf(unheard('send', 'RETRYING')).text], ['Sending 100.00 BUSD: waiting for a block', 'in mempool']);
+
+	// Taken back, at the press or later: it says all there is to say by itself.
+	const message = 'You took it back. If it goes through later after all, it stands here as sent.';
+	for (const code of ['FEE_TOO_LOW', 'INPUT_GONE', 'TAKEN_BACK']) {
+		const over = row('send', 'failed', { failed: true, failure: { code, message, retrying: false } });
+		assert.deepEqual([givenUp(over), sendSteps(over)[0].detail], [true, message]);
+	}
 });
 
 test('a payment the wallet has a note on is worded by the note, never as paid or failed', async () => {

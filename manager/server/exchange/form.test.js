@@ -77,7 +77,7 @@ test('an offer that could lock a wallet in, cost money by itself or not be kept 
 	assert.equal(refused({}, { assets: wallets('35999'), before }), null, 'and one that still fits');
 	assert.equal(refused({ largest: '300000', most: '600000' }, { keep: { ...KEEP, sats: 300000 }, info: { limits: null } }), null, 'without a bound of the module, that of this app holds');
 	assert.deepEqual(boundsOf({ limits: { leastSats: 1, mostSats: 2e12 } }), { leastSats: 100000, mostSats: 1000000000 }, 'a module can only make them narrower');
-	assert.deepEqual(Object.keys(MAKES_ON), ['regtest'], 'and nothing here opens another network');
+	assert.deepEqual(Object.keys(MAKES_ON), ['regtest', 'mainnet'], 'and nothing here opens another network');
 });
 
 test('with wallets behind it an offer goes on, also when it lacks what a new wallet would take', () => {

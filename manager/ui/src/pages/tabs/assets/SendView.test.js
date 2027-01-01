@@ -69,6 +69,7 @@ test('pasting an address is the whole form: the asset, the amount and the cost a
 		const cost = r.test('asset-send-cost').textContent;
 		assert.match(cost, /Miner fee: 4,590 sats at 18 sat\/vB over 255 vB\. This is what the transaction pays, not an estimate of it\./);
 		assert.match(cost, /Travels with the asset: 1,000 sats/);
+		assert.match(cost, /This takes 5,590 sats of your bitcoin\./);
 		assert.match(cost, /Change: 12,400\.00 BUSD comes back to this wallet/);
 		assert.match(r.test('no-bump-note').textContent, /cannot be fee-bumped/);
 		assert.equal(send.disabled, false);
@@ -159,6 +160,127 @@ test('a prepared transaction that expired is prepared again, not sent blind', as
 	}
 });
 
+test('a fee that the network refuses: nothing is sent, the page says what to do, and a higher one goes', async () => {
+	const backend = assetsBackend();
+	backend.mock.setFeeFloor('demo-main', 20);
+	const address = await addressFrom(backend, 'demo-witness', '10000');
+	const r = await pasted(backend, 'demo-main', address);
+	try {
+		await settle(PRICED_MS);
+		await click(r.test('asset-send-submit'));
+		await settle(50);
+		const note = [...r.test('asset-send').querySelectorAll('[role="alert"]')].at(-1);
+		assert.equal(note.textContent, 'Not sent: the network takes nothing at 18 sat/vB now. Choose a higher fee rate and send it again. Only one of the two can go through.');
+		assert.deepEqual([r.toasts(), !!r.test('asset-send-status'), r.test('asset-send-input').value], [[], false, address]);
+		assert.equal(r.test('asset-send-submit').disabled, false, 'prepared again, for a network that takes it by then');
+
+		await type(r.test('asset-send').querySelector('.amount-input'), '21');
+		await settle(PRICED_MS);
+		assert.match(r.test('asset-send-cost').textContent, /at 21 sat\/vB/);
+		assert.doesNotMatch(r.test('asset-send').textContent, /takes nothing at 18/, 'the former try is not spoken of any more');
+		await click(r.test('asset-send-submit'));
+		await settle(50);
+		assert.deepEqual(r.toasts(), ['Send broadcast']);
+	} finally {
+		await r.unmount();
+	}
+});
+
+/**
+ * The wallet's api where the press of a send comes to this row, or is refused
+ * with this error. `lost`: its answer does not arrive, and the row is found.
+ */
+function comesTo(backend, change, { lost = false } = {}) {
+	const real = backend.api('demo-main');
+	let row = null;
+	return {
+		...real,
+		post: async (path, body, options) => {
+			if (path === '/x/assets/transfers/cancel') return { row: (row = { ...row, state: 'failed', failed: true, failure: TAKEN_BACK }) };
+			if (path !== '/x/assets/send/commit') return real.post(path, body, options);
+			if (change instanceof Error) throw change;
+			row = { ...(await real.post(path, body, options)).row, ...change };
+			if (lost) throw new TypeError('Failed to fetch');
+			return { row };
+		},
+		get: async (path) => {
+			const said = await real.get(path);
+			return row && path.startsWith('/x/assets/activity') ? { ...said, rows: said.rows.map((one) => (one.id === row.id ? row : one)) } : said;
+		},
+		goesOut: () => (row = { ...row, failure: null })
+	};
+}
+const TAKEN_BACK = { code: 'TAKEN_BACK', message: 'You took it back. If it goes through later after all, it stands here as sent.', retrying: false };
+
+/** The Send view after a press that came to this. */
+async function pressed(change, { lost } = {}) {
+	const backend = assetsBackend();
+	const address = await addressFrom(backend, 'demo-witness', '10000');
+	const api = comesTo(backend, change, { lost });
+	const r = await pasted(backend, 'demo-main', address, { api });
+	await settle(PRICED_MS);
+	await click(r.test('asset-send-submit'));
+	await settle(lost ? 1100 : 50);
+	const card = () => r.test('asset-send-status')?.closest('.card') ?? null;
+	return { backend, address, api, r, card, title: () => card()?.querySelector('h3').textContent ?? null };
+}
+
+test('a send that the network does not take, and that could not be taken back at the press, is not called sent, and is taken back on its card', async () => {
+	const message = 'The network does not take its fee now. It is sent again until it is taken, or until you take it back.';
+	const { r, card, title } = await pressed({ failure: { code: 'FEE_TOO_LOW', message, retrying: true } });
+	try {
+		assert.deepEqual([r.toasts(), title(), r.test('asset-send-input').value], [[], 'Not out yet', '']);
+		assert.ok(card().textContent.includes(message));
+		assert.doesNotMatch(card().textContent, /recipient sees it/);
+		await click(card().querySelector('[data-testid="asset-take-back"]'));
+		await settle(50);
+		assert.deepEqual([r.toasts(), title(), !!card().querySelector('[data-testid="asset-take-back"]')], [[], 'Not sent', false]);
+		assert.ok(card().textContent.includes(TAKEN_BACK.message));
+		assert.doesNotMatch(card().textContent, /recipient sees it|progress is under Holdings/);
+	} finally {
+		await r.unmount();
+	}
+});
+
+test('a send that reached nobody at the press is not called sent before it is out', async () => {
+	const { r, api, card, title } = await pressed({ failure: { code: 'BROADCAST_FAILED', message: 'The Electrum server is not connected', retrying: true } });
+	try {
+		assert.deepEqual([r.toasts(), title(), !!card().querySelector('[data-testid="asset-take-back"]')], [[], 'Not out yet', false]);
+		assert.match(card().textContent, /The Electrum server is not connected\..*You can leave this page/s);
+		api.goesOut();
+		await r.refresh();
+		assert.deepEqual([r.toasts(), title()], [[], 'Sent']);
+		assert.match(card().textContent, /The recipient sees it once it has confirmed/);
+	} finally {
+		await r.unmount();
+	}
+});
+
+test('a send that was refused and taken back while its answer was lost is not called sent', async () => {
+	const message = 'Not sent: the network did not take its fee. If it goes through later after all, it stands here as sent.';
+	const { r, backend, address, title } = await pressed({ state: 'failed', failed: true, failure: { code: 'FEE_TOO_LOW', message, retrying: false } }, { lost: true });
+	try {
+		assert.deepEqual([r.toasts(), title(), r.test('asset-send-input').value], [[], null, address]);
+		assert.equal([...r.test('asset-send').querySelectorAll('[role="alert"]')].at(-1).textContent, message);
+		await settle(50);
+		assert.deepEqual([backend.posted('/send/prepare', 'demo-main').length, r.test('asset-send-submit').disabled], [2, false], 'prepared again');
+	} finally {
+		await r.unmount();
+	}
+});
+
+test('a send whose bitcoin for the fee is gone at the press says so, and is prepared again with another coin', async () => {
+	const message = 'Not sent: the bitcoin that was to pay its fee is gone. Send it again.';
+	const { r, backend, title } = await pressed(Object.assign(new Error(message), { code: 'INPUT_GONE', status: 409 }));
+	try {
+		assert.deepEqual([r.toasts(), title()], [[], null]);
+		assert.equal([...r.test('asset-send').querySelectorAll('[role="alert"]')].at(-1).textContent, message);
+		assert.deepEqual([backend.posted('/send/prepare', 'demo-main').length, r.test('asset-send-submit').disabled], [2, false]);
+	} finally {
+		await r.unmount();
+	}
+});
+
 test("this wallet's own address is refused: sending to it would only pay a fee", async () => {
 	const backend = assetsBackend();
 	const own = await addressFrom(backend, 'demo-main', '10000');
@@ -213,7 +335,7 @@ test('without bitcoin for the fee, the refusal says how much is needed and for w
 		assert.deepEqual(refusals(r), ['INSUFFICIENT_SATS']);
 		assert.equal(
 			r.test('asset-send-refusal').textContent,
-			'Sending costs 5,590 sats, but the wallet has to hold about 40,590 sats on-chain to build the transaction. What is not spent comes straight back. This wallet has 1,200 sats. Deposit bitcoin on the Receive tab first.'
+			'Sending needs 4,390 sats more in bitcoin on-chain. Deposit at least that much on the Receive tab first.'
 		);
 		assert.equal(r.test('asset-send-submit').disabled, true);
 		assert.equal(r.test('asset-send-cost'), null, 'no fee is shown for a transaction that was not built');

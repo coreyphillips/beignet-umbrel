@@ -31,6 +31,7 @@ test('bitcoin is counted in wallets, and why more than enough can be too little 
 	assert.equal(bitcoin({}, { comingSats: 5000 })[2], '5,000 sats more wait for their block.');
 	assert.equal(bitcoin({}, { closingSats: 60000 })[2], '60,000 sats more are on their way back from channels that are closing. After a close by force that takes about a day.');
 	for (const none of [0, null]) assert.equal(bitcoin({}, { closingSats: none }).length, 2);
+	assert.equal(bitcoin({}, { closingSats: 60000, closingWaits: true })[3], 'Blocks cost much now, so what comes back from a close by force waits until they cost less.');
 	// About a thousand sats lie under any piece. What a close by force has brought is more, and is not lost.
 	assert.equal(bitcoin({}, { underUnits: { count: 6, sats: 192635 } })[2], '192,635 sats more lie under its units. They can be used again once a wallet takes those.');
 	for (const usual of [{ count: 3, sats: 3000 }, { count: 0, sats: 0 }, null]) assert.equal(bitcoin({}, { underUnits: usual }).length, 2);
@@ -54,7 +55,8 @@ test('units are counted in pieces, without a word about what they are worth', ()
 	assert.deepEqual(lines([{ pieces: ['30000', '30000'] }]), ['2 pieces of BITA, 300.00 each.']);
 	assert.deepEqual(lines([{ pieces: ['30002', '30000'], decimals: null }]), ['2 pieces of BITA, between 30,000 and 30,002 smallest units each.']);
 	assert.deepEqual(lines([{ pieces: ['30000'], worn: 1, inChannels: '500', coming: '7' }]), ['1 piece of BITA: 300.00 BITA.', '1 more piece of BITA went through too many hands for a switch.',
-		'5.00 BITA are in channels with wallets.', '0.07 BITA are on their way back to it.']);
+		'5.00 BITA are in channels with wallets.', '0.07 BITA are on their way to it.']);
+	assert.deepEqual(unitLines({ units: [{ ...none, coming: '1200' }], waiting: [] }, true), ['12.00 BITA are on their way to it. They count once they have six blocks, in about an hour.'], 'by the rules of mainnet');
 	assert.deepEqual(lines([{ pieces: null, coming: null, onChain: null, inChannels: null }]), ['What it has of BITA cannot be read now.']);
 	assert.deepEqual(lines([{ asked: false, onChain: '50000', pieces: ['50000'] }]), ['Not asked for here: 500.00 BITA. It is kept, and nothing is traded with it.']);
 	assert.deepEqual(lines([{ asked: false, onChain: null }]), ['Not asked for here: BITA. It is kept, and nothing is traded with it.']);

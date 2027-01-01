@@ -5,7 +5,8 @@ import { Button, FeeField, Field, Modal } from '../../../components/ui.jsx';
 import { useAssetPreview } from '../../../hooks/useAssetPreview.js';
 import { useAssetsApi } from '../../../hooks/useAssets.js';
 import { cmpUnits, decimalsOf, fmtAsset, isZero, unitsToInput } from '../../../lib/asset-amount.js';
-import { fullName, HELD_BACK, movableOf, onHandShortage, sentence } from '../../../lib/assets.js';
+import { isFailed } from '../../../lib/asset-progress.js';
+import { fullName, HELD_BACK, missingLine, movableOf, onHandShortage, ownSatsLine, sentence } from '../../../lib/assets.js';
 import { idempotencyKey } from '../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../lib/fees.js';
 import { fmtSats } from '../../../lib/format.js';
@@ -34,12 +35,17 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 	const most = movableOf(asset);
 	const [text, setText] = useState(collectible ? '1' : '');
 	const [units, setUnits] = useState(collectible ? '1' : null);
-	const [feeRate, setFeeRate] = useState('');
+	const [feeRate, setRate] = useState('');
 	const [typed, setTyped] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState(null);
 	// One press, one burn.
 	const burning = useRef(false);
+	// What is said of the last press is about the fee that it was made at.
+	const setFeeRate = (v) => {
+		setFailure(null);
+		setRate(v);
+	};
 
 	const rate = parseInt(feeRate, 10) || fees?.fast || null;
 	const isMax = !!units && cmpUnits(units, most) === 0;
@@ -65,16 +71,23 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 		setBusy(true);
 		setFailure(null);
 		try {
-			await assets.commitBurn({ previewId: preview.previewId, confirmAmount: units }, idempotencyKey());
+			const { row } = await assets.commitBurn({ previewId: preview.previewId, confirmAmount: units }, idempotencyKey());
 			consume();
-			toast('Burn broadcast', 'success');
-			onBurned();
+			if (isFailed(row)) {
+				setFailure(sentence(row.failure?.message || 'The burn could not be sent'));
+				refresh();
+			} else {
+				if (row.failure) toast(`Not out yet. ${sentence(row.failure.message)}`, 'info', { duration: 7000 });
+				else toast('Burn broadcast', 'success');
+				onBurned();
+			}
 		} catch (e) {
 			if (e.code === 'PREVIEW_EXPIRED') {
 				setFailure('The prepared transaction expired before it was sent, so it was prepared again. Check the fee and press Burn once more.');
 				refresh();
 			} else {
 				setFailure(sentence(e.message || 'The burn could not be sent'));
+				if (e.code === 'FEE_TOO_LOW' || e.code === 'INPUT_GONE') refresh();
 			}
 		} finally {
 			burning.current = false;
@@ -136,14 +149,15 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 					{preview && (
 						<div className="wallet-meta" style={{ marginBottom: 12 }}>
 							Miner fee: {fmtSats(preview.fee.sats)} at {preview.fee.feeRate} sat/vB over {preview.fee.vbytes} vB. This
-							is what the transaction pays, not an estimate of it.
+							is what the transaction pays, not an estimate of it. {ownSatsLine(preview)}
 						</div>
 					)}
 				</div>
 				{error && ready && (
 					<div className="error-note" role="alert" data-code={error.code}>
 						{error.code === 'INSUFFICIENT_BTC' && error.details
-							? onHandShortage(error.details, 'Burning') ||
+							? missingLine(error.details, 'Burning') ||
+								onHandShortage(error.details, 'Burning') ||
 								`Burning needs ${fmtSats(error.details.needed)} in bitcoin for the miner fee, and this wallet has ${fmtSats(error.details.spendable)} on-chain. Deposit bitcoin on the Receive tab first.`
 							: sentence(error.message || 'The wallet could not prepare this burn')}
 					</div>

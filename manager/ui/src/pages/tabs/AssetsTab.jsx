@@ -12,7 +12,7 @@ import HoldingsView from './assets/HoldingsView.jsx';
 import HostNotice from './assets/HostNotice.jsx';
 import ReceiveView, { EMPTY_RECEIVE } from './assets/ReceiveView.jsx';
 import SendView, { EMPTY_SEND } from './assets/SendView.jsx';
-import { ExplorerNetwork, Parts, ProofFiles, useFees } from './assets/shared.jsx';
+import { ExplorerNetwork, Parts, ProofFiles, TakeBack, useFees } from './assets/shared.jsx';
 
 const VIEWS = [
 	['holdings', 'Holdings'],
@@ -250,6 +250,25 @@ function AssetsTabBody({ id, api, info, health, rec, tick, bump, config, route, 
 		[assets, bump, toast]
 	);
 
+	// A send or a burn that the network does not take. Its line says what became of it.
+	const [takingBack, setTakingBack] = useState(null);
+	const takeBack = useCallback(
+		async (row) => {
+			setTakingBack(row.id);
+			try {
+				await assets.takeBack(row.id);
+			} catch (e) {
+				// NOT_REFUSED is good news said as a refusal: the network has it by now.
+				toast(sentence(e.message || 'It could not be taken back'), e.code === 'NOT_REFUSED' ? 'info' : 'error');
+			} finally {
+				setTakingBack(null);
+				bump();
+			}
+		},
+		[assets, bump, toast]
+	);
+	const back = useMemo(() => ({ take: takeBack, busy: takingBack }), [takeBack, takingBack]);
+
 	// One look at the chain for an address still waiting to be paid.
 	const checkAddress = useCallback(
 		async (row) => {
@@ -401,6 +420,7 @@ function AssetsTabBody({ id, api, info, health, rec, tick, bump, config, route, 
 	return (
 		<ExplorerNetwork.Provider value={explorerNetwork(network, status)}>
 			<ProofFiles.Provider value={ready ? proofFiles : null}>
+			<TakeBack.Provider value={ready ? back : null}>
 			<div className="assets" data-testid="assets-tab" data-view={assetKey ? 'asset' : view} data-host={standing.kind}>
 				{warnings.map((w) => (
 					<div
@@ -470,6 +490,7 @@ function AssetsTabBody({ id, api, info, health, rec, tick, bump, config, route, 
 					/>
 				)}
 			</div>
+			</TakeBack.Provider>
 			</ProofFiles.Provider>
 		</ExplorerNetwork.Provider>
 	);

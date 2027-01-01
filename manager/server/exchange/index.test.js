@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ORDINARY, box, electrum, until } = require('../fixtures/stand-in');
 const { chain: chainOf, locked, ours, transaction } = require('../fixtures/stand-in-chain');
+const { LIMITS } = require('../fixtures/stand-in-trade');
 
 const PEER = '02' + '11'.repeat(32);
 const MODULE = 'GET /x/assets/info';
@@ -63,7 +64,8 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		const saved = (await ask('POST', `/${id}/phrase-saved`)).body.result;
 		const after = await look();
 		assert.equal(after.phrasePending, false);
-		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'trading', 'offer', 'form', 'price', 'today', 'link', 'linkProblem', 'wallets', 'warnings', 'stock', 'channel']);
+		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'trading', 'offer', 'form', 'price', 'today', 'link', 'linkProblem', 'limits', 'named', 'wallets', 'warnings', 'stock', 'channel']);
+		assert.deepEqual([after.limits, after.named], [null, null], 'where nothing is limited, it sells to everybody');
 		assert.deepEqual(saved, after, 'the page shows what an act answers as it shows a look');
 		assert.deepEqual((await own.make()).body.result, { exchange: after, made: false });
 		assert.deepEqual((await ask('PATCH', '/' + id, { electrum: own.endpoint })).body.result, after);
@@ -175,6 +177,36 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		assert.equal((await state(id)).reason.retrying, true);
 		says({});
 		await reaches(id, 'ready');
+	});
+
+	t.test('on mainnet, with an engine that makes one there, it is made, runs and says what the network limits', async (t) => {
+		const own = await (await box(t, { mainnet: true, server: { chain: 'mainnet' } })).run();
+		const { ask, standIn, reaches, endpoint } = own;
+		assert.deepEqual((await ask('GET')).body.result, { networks: ['regtest', 'mainnet'], exchanges: [] });
+		const { body } = await own.make({ network: 'mainnet' });
+		assert.equal(body.ok, true, JSON.stringify(body));
+		const { id } = body.result.exchange;
+		await reaches(id, 'ready');
+		assert.deepEqual(standIn.inits().map(({ args }) => args), [['--network', 'mainnet', '--asset-conversion', '--accept-device-bound']]);
+		const { BEIGNET_NETWORK: network, BEIGNET_IROH_RELAY_ONLY: relayOnly } = standIn.environment(id);
+		assert.deepEqual([network, relayOnly], ['mainnet', 'true']);
+		assert.equal((await ask('GET', '/' + id)).body.result.limits, null, 'nothing before its words');
+		await ask('POST', `/${id}/recovery-phrase`);
+		const { limits, named, link } = (await ask('POST', `/${id}/phrase-saved`)).body.result;
+		assert.deepEqual([limits, named], [LIMITS, []]);
+		assert.match(link, /^02/);
+		assert.deepEqual(code(await ask('PATCH', '/' + id, { electrum: { ...endpoint, host: 'localhost' } })), [200, undefined]);
+
+		// An older image: the engine does not run one there, and the app does not make one.
+		await own.app.stop();
+		const surfaces = path.join(standIn.modules, 'beignet/dist/lightning/channel/auxiliary-api.js');
+		fs.writeFileSync(surfaces, fs.readFileSync(surfaces, 'utf8').replace(/,"mainnetFinalWallets:v1"/, ''));
+		standIn.says({ start: 'Final wallet requires regtest, encrypted local SQLite and full database backup' });
+		await own.run();
+		const shut = await reaches(id, 'WRONG_NETWORK');
+		assert.deepEqual([shut.reason.message, shut.reason.retrying, shut.wanted],
+			['This version of the app cannot run it on this network. Update the app soon: until it runs, nobody watches its channels.', false, true]);
+		assert.deepEqual((await ask('GET')).body.result.networks, ['regtest']);
 	});
 
 	t.test('without the module\'s files it runs on, and says that it cannot trade', async (t) => {
@@ -350,6 +382,12 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		};
 		for (const state of ['NORMAL', 'AWAITING_FUNDING_CONFIRMED', 'SPLICING', 'SHUTTING_DOWN', 'NEGOTIATING_CLOSING', 'AWAITING_REESTABLISH', 'ERRORED'])
 			await both({ 'GET /channels': [row, { ...row, state }] }, 'EXCHANGE_HAS_CHANNELS', state);
+		// The row of that wallet says that only it can close the channel, so nobody is sent there to close it.
+		for (const [localDataLoss, adds] of [[true, ' Of one it has an older copy, and only its wallet can close that.'], [undefined, '']]) {
+			says({ 'GET /channels': [row, { ...row, state: 'ERRORED', localDataLoss }] });
+			for (const answer of [await remove(id), await ask('POST', `/${id}/stop`)])
+				assert.ok(answer.body.error.message.endsWith(`Close it first, on this page, in the row of that wallet.${adds}`), answer.body.error.message);
+		}
 		await both({ 'GET /channels': no }, 'CHANNELS_UNKNOWN', 'no answer');
 		await both({ 'GET /channels': {} }, 'CHANNELS_UNKNOWN', 'no list');
 		await both({ 'GET /channels': [{ ...row, fundingTxid: 'ab'.repeat(32) }] }, 'CHANNELS_UNKNOWN', 'a channel that the chain does not know');
@@ -381,6 +419,10 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 			['HOLDINGS_UNKNOWN', { 'GET /balance': {} }],
 			['HOLDINGS_UNKNOWN', { 'GET /balance': { ...none, onchain: null } }],
 			['HOLDINGS_UNKNOWN', { 'GET /balance': { ...none, assetChannelClosingSats: null } }],
+			['HOLDINGS_UNKNOWN', { 'GET /balance': { ...none, unknownBalanceChannels: 1 } }],
+			['HOLDINGS_UNKNOWN', { 'GET /info': no }],
+			['HOLDINGS_UNKNOWN', { 'GET /info': {} }],
+			['HOLDINGS_UNKNOWN', { 'GET /info': { pendingCloseBalanceSats: null } }],
 			['HOLDINGS_UNKNOWN', { 'GET /x/assets/primary': no }],
 			['HOLDINGS_UNKNOWN', { 'GET /x/assets/primary': { ...primary, assets: null } }],
 			['HOLDINGS_UNKNOWN', { 'GET /x/assets/primary': { ...primary, warnings: [{ code: 'RECORDS_UNREADABLE', assetId: null }] } }],
@@ -391,6 +433,7 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, unsettledSats: 1000 } }],
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, assetChannelClosingSats: 1000 } }],
 			['EXCHANGE_HAS_MONEY', { 'GET /balance': { ...none, onchain: 500, splicingSats: 500 } }],
+			['EXCHANGE_HAS_MONEY', { 'GET /info': { pendingCloseBalanceSats: 1000 } }],
 			['EXCHANGE_HAS_MONEY', units({ inChannels: '1' })],
 			['EXCHANGE_HAS_MONEY', units({ coming: '1' })],
 			['EXCHANGE_HAS_MONEY', units({ onChain: '1' })],
@@ -409,9 +452,28 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		await reaches(id, 'ready');
 		const asked = standIn.asked(id).length;
 		assert.equal((await remove(id)).status, 200);
-		const last = standIn.asked(id).slice(asked).filter((line) => ![MODULE, 'GET /health', 'GET /info'].includes(line));
+		const all = standIn.asked(id).slice(asked);
+		const last = all.filter((line) => ![MODULE, 'GET /health', 'GET /info'].includes(line));
 		assert.deepEqual(last, ['GET /channels', 'POST /wallet/refresh', 'GET /balance', 'GET /x/assets/primary', 'GET /channels'], 'the chain is read before the coins');
+		assert.ok(all.slice(all.indexOf('POST /wallet/refresh'), all.indexOf('GET /balance')).includes('GET /info'), 'and what is on its way before what is there');
 		assert.deepEqual(own.records(), []);
+	});
+
+	t.test('bitcoin that comes back from a channel of which it had an older copy is waited for', async (t) => {
+		const chain = chainOf();
+		const { id, says, remove } = await ready(t, { server: { blocks: chain } });
+		const funding = transaction([{ txid: chain.deposit(200000), vout: 0 }], [[locked('channel'), 100000]]);
+		chain.send(funding);
+		const close = transaction([{ txid: funding.getId(), vout: 0 }], [[locked('the exchange'), 60000], [locked('wallet'), 39000]]);
+		chain.send(close);
+		chain.mine(6);
+		// The engine never knew what of it was its own, so the row goes on saying 0. What the close has for it stands in GET /info alone.
+		const row = { peerPubkey: PEER, state: 'FORCE_CLOSED', localBalanceSats: 0, htlcCount: 0, localDataLoss: true, fundingTxid: funding.getId(), fundingOutputIndex: 0 };
+		const comes = (sats) => says({ 'GET /channels': [row], 'GET /transactions': [], 'GET /info': { pendingCloseBalanceSats: sats } });
+		comes(60000);
+		assert.deepEqual(code(await remove(id)), [409, 'EXCHANGE_HAS_MONEY']);
+		comes(0);
+		assert.equal((await remove(id)).status, 200);
 	});
 
 	t.test('a change that does not reach the disk is none', async (t) => {

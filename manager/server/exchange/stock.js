@@ -9,7 +9,7 @@
 const { askChain, endOf } = require('./end');
 const { boundsOf } = require('./form');
 const { httpError } = require('./maker');
-const { isClosing, sats: written, sentence, waitOf } = require('./view');
+const { called, dayOf, isClosing, sats: written, sentence, waitOf, waitingFor } = require('./view');
 
 const PRIMARY = '/x/assets/primary';
 // What the module takes (POST /primary/coins).
@@ -60,6 +60,8 @@ class Stock {
 			if (!there) throw httpError(409, 'UNITS_UNREAD', 'There is no address now: which units the exchange has cannot be read. Try again in a minute.');
 			const held = (await this._holdings(rec)).get(assetId);
 			if (held?.type === 'collectible') throw httpError(409, 'COLLECTIBLE', 'That is a collectible. An exchange trades only assets that come in units.');
+			const problem = held && this._problem(id, held);
+			if (problem) throw httpError(409, 'ASSET_NOT_TAKEN', problem);
 			const taken = new Set([...there, ...open.filter((one) => one.assetId === assetId).map((one) => one.units)]);
 			for (let next = BigInt(units), left = pieces; left; next++) {
 				const amount = String(next);
@@ -82,10 +84,21 @@ class Stock {
 		return this.exchange._turn(id, (rec) => this.exchange._save(rec, { addresses: (rec.addresses ?? []).filter((one) => one.address !== address) }));
 	}
 
-	/** What the wallets on this Umbrel hold that comes in units. Asked only while the owner chooses. */
+	/** What the wallets on this Umbrel hold that comes in units. Where the network limits what an exchange sells, each with the `problem` that keeps it from selling that one. Asked only while the owner chooses. */
 	async held(id) {
 		const all = [...(await this._holdings(this.exchange.ready(id))).values()];
-		return { assets: all.filter(({ type, units }) => type === 'normal' && units !== '0').map(({ type, ...one }) => one) };
+		const { limits } = this.exchange._live(id).info;
+		return { assets: all.filter(({ type, units }) => type === 'normal' && units !== '0').map(({ type, groupKey, genesis, ...one }) => ({ ...one, ...(limits && { problem: this._problem(id, { ...one, groupKey, genesis }) }) })) };
+	}
+
+	/** Why it could never sell an asset that a wallet here holds, or null. What that wallet does not know of it is no reason: the module looks at it again. */
+	_problem(id, asset) {
+		const since = this.exchange._live(id).info?.limits?.mintedSince;
+		if (!since) return null;
+		const { groupKey, genesis } = asset;
+		const cannot = (why) => `${called(asset)} ${why}, so this exchange cannot sell it. Choose another one.`;
+		if (groupKey) return cannot('can be re-issued');
+		return (genesis?.height ?? Infinity) < since.height || (genesis?.timestamp ?? Infinity) < since.time ? cannot(`was issued before ${dayOf(since.time)}`) : null;
 	}
 
 	async _holdings({ network }) {
@@ -93,9 +106,9 @@ class Stock {
 		const wallets = this.manager.registry.list().filter((one) => one.network === network && this.manager.runtimeState(one.id).healthy);
 		const said = await Promise.all(wallets.map((wallet) => this.exchange.call(wallet, 'GET', '/x/assets/balances', this.exchange.times.act).catch(() => null)));
 		for (const [i, { name: wallet }] of wallets.entries()) {
-			for (const { assetId, name, type, decimalDisplay, balance } of said[i]?.ok && Array.isArray(said[i].result?.assets) ? said[i].result.assets : []) {
+			for (const { assetId, name, type, decimalDisplay, balance, groupKey = null, genesis = null } of said[i]?.ok && Array.isArray(said[i].result?.assets) ? said[i].result.assets : []) {
 				const units = text(balance?.onchain, UNITS) ? balance.onchain : '0';
-				const one = found.get(assetId) ?? { assetId, name, type, decimals: decimalDisplay ?? 0, units: '0', wallets: [] };
+				const one = found.get(assetId) ?? { assetId, name, type, groupKey, genesis, decimals: decimalDisplay ?? 0, units: '0', wallets: [] };
 				found.set(assetId, { ...one, units: String(BigInt(one.units) + BigInt(units)), wallets: units === '0' ? one.wallets : [...one.wallets, wallet] });
 			}
 		}
@@ -129,14 +142,16 @@ class Stock {
 				/* the next look does it */
 			}
 		}
-		return { bitcoin: { ...bitcoinOf(primary), closingSats: this._closing(rec, channels, balance) }, units: unitsOf(primary, rec.assets ?? []), waiting };
+		// By the rules of mainnet a close by force waits for blocks that cost less, where its fee is more than it may be.
+		const waits = this.exchange._live(id).info?.limits && waitingFor(channels, 'fee', 'package').length > 0;
+		return { bitcoin: { ...bitcoinOf(primary), closingSats: this._closing(rec, channels, balance), ...(waits && { closingWaits: true }) }, units: unitsOf(primary, rec.assets ?? []), waiting };
 	}
 
 	/**
 	 * The bitcoin that comes back from closes, until the wallet has it. Of channels with
-	 * units the engine says how much that is. Its sum for the others goes on counting one
-	 * that can switch once it was closed by force, also when its bitcoin is back, so of
-	 * those the chain says whether that is so.
+	 * units the engine says how much that is. Its sum for the others went on counting one
+	 * that can switch once it was closed by force, also when its bitcoin was back, up to
+	 * 0.47.14, so of those the chain says whether that is so.
 	 */
 	_closing(rec, channels, balance) {
 		if (!Array.isArray(channels) || !balance) return null;

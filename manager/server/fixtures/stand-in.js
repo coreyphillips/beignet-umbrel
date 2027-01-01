@@ -26,7 +26,7 @@ const path = require('node:path');
 const markers = require('../engine');
 const lightning = require('./stand-in-lightning');
 const { stock } = require('./stand-in-stock');
-const { tradeIn } = require('./stand-in-trade');
+const { LIMITS, tradeIn } = require('./stand-in-trade');
 
 const SAYS = 'says.json';
 const REGTEST = '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206';
@@ -51,9 +51,10 @@ function lines(file) {
 
 /**
  * The folder of the engine. Without `module` it has no asset library, and without `refuses` it is one that runs units
- * unserved. `real` is the command of a real engine, which then does its `init`.
+ * unserved. With `mainnet` it makes such wallets there too, and says so. `real` is the command of a real engine, which
+ * then does its `init`.
  */
-function engine(root, { module = true, refuses = true, real } = {}) {
+function engine(root, { module = true, refuses = true, mainnet = false, real } = {}) {
 	const write = (file, text) => {
 		fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
 		fs.writeFileSync(path.join(root, file), text);
@@ -70,7 +71,7 @@ function engine(root, { module = true, refuses = true, real } = {}) {
 		'cli/iroh-config.js': 'BEIGNET_IROH_RELAYS',
 		'cli/beignet-node.js': 'listenIroh( irohUri irohRelayOnlyMode',
 		'cli/extension.js': literals(markers.EXTENSION_API_MARKERS, 'auxiliaryChannels'),
-		'lightning/channel/auxiliary-api.js': refuses ? "'finalProviderRequired:v1'" : ''
+		'lightning/channel/auxiliary-api.js': `exports.AUXILIARY_CHANNELS_API = ${JSON.stringify({ surfaces: [...(refuses ? ['finalProviderRequired:v1'] : []), ...(mainnet ? ['mainnetFinalWallets:v1'] : [])] })};`
 	};
 	write(beignet + 'package.json', JSON.stringify({ name: 'beignet', version: '0.47.12' }));
 	for (const [file, text] of Object.entries(files)) write(beignet + 'dist/' + file, text);
@@ -97,6 +98,7 @@ function engine(root, { module = true, refuses = true, real } = {}) {
 		environment: (id) => json(path.join(notes(id), 'environment.json')),
 		asked: (id) => lines(path.join(notes(id), 'asked')),
 		starts: (id) => lines(path.join(notes(id), 'starts')).length,
+		startedAt: (id) => fs.statSync(path.join(notes(id), 'starts')).mtimeMs,
 		/** Has the daemons that start from now on share a world. */
 		world: (options) => lightning.worldOf(path.join(root, 'notes'), options),
 		/** How often a daemon started while another one stood at its folder. */
@@ -148,7 +150,7 @@ function cli({ root, real }) {
 	const held = stock(own, world);
 	const { BEIGNET_EXTENSIONS: loader, EXCHANGE_MODULES: modules } = process.env;
 	// The price comes to it the way it comes to the module: by the app's own loader.
-	const trades = loader && modules && tradeIn(path.join(own, 'trade.json'), require(loader).beignetExtension({ network: process.env.BEIGNET_NETWORK, env: process.env }).options.price);
+	const trades = loader && modules && tradeIn(path.join(own, 'trade.json'), require(loader).beignetExtension({ network: process.env.BEIGNET_NETWORK, env: process.env }).options.price, limitsOf(process.env));
 	http.createServer(async (req, res) => {
 		const { pathname, searchParams } = new URL(req.url, 'http://daemon');
 		const route = req.method + ' ' + pathname;
@@ -180,6 +182,9 @@ function alive(pid) {
 /** The node ID of the daemon of a wallet with this name. */
 const nodeIdOf = (name) => '02' + crypto.createHash('sha256').update(name).digest('hex');
 
+/** What the module limits on a network. */
+const limitsOf = ({ BEIGNET_NETWORK: network }) => (network === 'mainnet' ? LIMITS : null);
+
 /** What a daemon and its module answer when a test says nothing, in the shapes of the engine's and the module's own types. */
 function usual(held, asked, trades) {
 	const { env } = process;
@@ -193,11 +198,11 @@ function usual(held, asked, trades) {
 	return {
 		'GET /health': () => ({ status: 'ready', uptime: 1, blockHeight: 101, electrumConnected: true, peerCount: 0,
 			channelCount: 0, readyChannelCount: 0 }),
-		'GET /info': () => ({ nodeId, alias: env.BEIGNET_ALIAS, network: env.BEIGNET_NETWORK, listening: !!env.BEIGNET_LISTEN_PORT, ...link }),
+		'GET /info': () => ({ nodeId, alias: env.BEIGNET_ALIAS, network: env.BEIGNET_NETWORK, listening: !!env.BEIGNET_LISTEN_PORT, ...(trades && { pendingCloseBalanceSats: 0 }), ...link }),
 		'GET /balance': () => ({ onchain: 0, lightning: 0, total: 0, unsettledSats: 0, splicingSats: 0 }),
 		'POST /address/new': () => held.address(),
 		'GET /x/assets/info': module(() => ({ role: 'primary', ready: true, reason: null, network: env.BEIGNET_NETWORK, converts: true,
-			primary: null, backup: { state: 'missing' }, failing: [], now: 1 })),
+			limits: limitsOf(env), primary: null, backup: { state: 'missing' }, failing: [], now: 1 })),
 		...trades?.routes(rest),
 		'GET /x/assets/primary': module(primary),
 		'POST /x/assets/primary/coins': module(() => {
@@ -217,6 +222,7 @@ function makeWallet(print, refuse) {
 	const pending = path.join(dir, 'final-wallet-init.pending');
 	const databases = [network + '.db', network + '.db.opening-signer'].map((name) => path.join(data, name));
 	if (!process.argv.includes('--asset-conversion')) return refuse('FATAL', 'not a wallet with asset conversion');
+	if (network === 'mainnet' && !process.argv.includes('--accept-device-bound')) return refuse('FATAL', 'on mainnet such a wallet takes --accept-device-bound');
 	if (fs.existsSync(file)) return print({ ok: true, result: { message: 'Config already exists', network } });
 	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const write = (to, text) => {

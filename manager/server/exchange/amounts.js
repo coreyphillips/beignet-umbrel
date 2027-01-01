@@ -132,8 +132,17 @@ function dayAnew(kept, { day, bid, used, quoted }) {
 	return { day, first: String(bid), lowest: String(bid), before: { out: before('out'), in: before('in') } };
 }
 
+/**
+ * Whether only the day bounds what one quote can be for. The module holds
+ * against an offer all that the whole channel of a wallet buys, so by the largest
+ * wallet one with a larger channel could never change, however little it changes.
+ * Where the module limits each change itself (`limits` in GET /info), and the
+ * largest wallet is as large as that lets it be, that one limit is enough.
+ */
+const byDayAlone = ({ largestSats }, limits) => !!limits && largestSats >= limits.mostSats;
+
 /** An offer as the module takes it (POST /primary/offers), for the largest wallet at `bid`, the price of the last posting. */
-function termsOf({ assetId, earnPpm, largestSats, selling, bid, ...offer }) {
+function termsOf({ assetId, earnPpm, largestSats, selling, bid, ...offer }, limits) {
 	const units = (amount) => String(least(amount, MOST_UNITS));
 	const most = unitsFor(BigInt(largestSats) * BigInt(ROOM_TENTHS), bid) / 10n;
 	const [out, back] = [units(capOf(offer, 'out')), units(capOf(offer, 'in'))];
@@ -141,7 +150,7 @@ function termsOf({ assetId, earnPpm, largestSats, selling, bid, ...offer }) {
 		assetId,
 		spreadPpm: earnPpm,
 		dailyUnits: { out, in: back },
-		maxUnitsOut: selling ? units(most) : '0',
+		maxUnitsOut: !selling ? '0' : byDayAlone({ largestSats }, limits) ? out : units(most),
 		// A lower one would save nothing over a day, and could lock a wallet in.
 		maxUnitsIn: back,
 		room: { sharePpm: ROOM_PPM, maxUnits: units(least(most, MOST_UNITS) / 2n) }
@@ -196,4 +205,4 @@ const risksOf = (mostSats) => ({
 	tenfoldSats: 9 * mostSats
 });
 
-module.exports = { MOST_UNITS, NOTHING, bidOf, capOf, dayAfter, dayAnew, fullSats, leastDaySats, leastEarnPpm, numbersOf, raiseTo, readDollars, readPercent, readSats, readWorth, risksOf, satsFor, termsOf, tradedSats, unitsFor };
+module.exports = { MOST_UNITS, NOTHING, bidOf, byDayAlone, capOf, dayAfter, dayAnew, fullSats, leastDaySats, leastEarnPpm, numbersOf, raiseTo, readDollars, readPercent, readSats, readWorth, risksOf, satsFor, termsOf, tradedSats, unitsFor };

@@ -419,6 +419,17 @@ test('each wallet says what it has and since when it is away, and its channel is
 	page.says('The two are closing it together already, which costs less. Give that a day first.');
 });
 
+test('a close by force that the exchange cannot make is not offered, and why stands there', async (t) => {
+	const page = await open(t, { ...TRADES, wallets: WALLETS });
+	const why = 'Only the wallet can close this channel: this exchange has an older copy of it. What of it is yours is not known here.';
+	const cannot = { can: false, why, holdsSats: null, units: null, feeSats: null };
+	page.app.closing = { ...page.app.closing, together: cannot, force: cannot };
+	await page.press('Close this channel');
+	page.says(why);
+	assert.deepEqual([page.can('Close it together'), page.has('By force instead')], [false, false]);
+	page.silent('none of it is yours');
+});
+
 test('by force takes four presses, one of them in a box, and says first what cannot be undone', async (t) => {
 	const page = await open(t, { ...TRADES, wallets: WALLETS });
 	page.app.closing = { ...page.app.closing, connected: false, together: { can: false, why: 'The wallet is not connected now. It has to be.', holdsSats: null, units: null, feeSats: null } };

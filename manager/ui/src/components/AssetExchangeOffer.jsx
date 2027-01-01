@@ -3,7 +3,7 @@ import { manager } from '../api.js';
 import { useAsked } from './AssetExchangeStock.jsx';
 import { Button, DetailRow, ErrorNote, Field } from './ui.jsx';
 import { assetName } from '../lib/asset-exchange.js';
-import { compareLine, isAtEdge, meansLines, mostHint, numbersLines, priceLine, riskLine, sourceLines, worthHint } from '../lib/asset-offer.js';
+import { compareLine, isAtEdge, limitLines, meansLines, mostHint, numbersLines, oneAssetLine, priceLine, riskLine, sourceLines, worthHint } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const PAUSE_MS = 300;
@@ -33,7 +33,7 @@ const Notes = ({ lines, tone = 'info-note', old = false }) => lines.map((line) =
  * and stands there before the press, which takes exactly that.
  */
 export function Offer({ id, state, busy, error, act, onBack }) {
-	const { offer, stock, trading, today } = state;
+	const { offer, stock, trading, today, limits } = state;
 	// What is typed here stays, whatever the app says of the offer meanwhile.
 	const [form, setForm] = useState(state.form);
 	const [typed, setTyped] = useState('');
@@ -55,6 +55,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 	return (
 		<>
 			{!known.length && <div className="info-note">It has no units yet. Press "Add units" first: only an asset that is here can be offered.</div>}
+			{limits && <div className="info-note">{oneAssetLine(limits)}</div>}
 			<Field label="The asset" hint="Choose it by its whole ID. Anybody can give an asset any name.">
 				<select value={assetId ?? ''} data-testid="offer-asset" onChange={write('assetId')}>
 					{!assetId && <option value="">Choose one</option>}
@@ -94,6 +95,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 			<Field label="Most a day, in sats" hint={mostHint(today?.endsAt)}>
 				<input value={form.most} inputMode="numeric" data-testid="offer-most" onChange={write('most')} />
 			</Field>
+			<Notes lines={limitLines(limits)} />
 			{wantsPrice && (
 				<Field label="What one bitcoin costs, in dollars" hint="It counts for 24 hours, and nothing checks it.">
 					<input value={typed} inputMode="decimal" data-testid="offer-price" onChange={(e) => setTyped(e.target.value)} />
@@ -104,7 +106,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 			{numbers && (
 				<details className="field" open={edge} data-testid="offer-means">
 					<summary>What these numbers mean for your wallets</summary>
-					<Notes lines={meansLines(numbers, asked, today?.endsAt)} old={!fresh} />
+					<Notes lines={meansLines(numbers, { ...asked, limits }, today?.endsAt)} old={!fresh} />
 				</details>
 			)}
 			{problem && (

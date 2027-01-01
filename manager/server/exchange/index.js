@@ -19,15 +19,16 @@ const { hostProblem } = require('../assets');
 const { seedDigest } = require('../backup');
 const { config, publicUniverseServers } = require('../config');
 const { electrumTlsEnv } = require('../electrum-tls');
-const { assetExchangeAvailable, assetsModulesDir } = require('../engine');
+const { assetExchangeAvailable, assetWalletsOnMainnet, assetsModulesDir } = require('../engine');
 const { Registry } = require('../registry');
 const { LEFTOVER_SATS, askChain, endOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
 const { FOLDER, MAKES_ON, NAME, checkDisk, exchangePaths, filesDigest, httpError, makeExchange, remember } = require('./maker');
+const { Named } = require('./named');
 const { NetworkChannel, underWay } = require('./network');
 const { Offer } = require('./offer');
 const { Stock } = require('./stock');
-const { linkOf, over, sentence, twin, warningsOf } = require('./view');
+const { chainFault, linkOf, over, sentence, twin, warningsOf } = require('./view');
 const { Wallets } = require('./wallets');
 
 const INFO = '/x/assets/info';
@@ -68,16 +69,16 @@ const REASONS = {
 	NOT_ANSWERING: 'It does not answer. The app starts it again if that lasts.',
 	MODULE_MISSING: 'It cannot trade: this version of the app lacks a part that it needs. Update the app.',
 	MODULE_REFUSED: 'The part that trades assets cannot run here.',
-	WRONG_NETWORK: 'The wallet engine does not run it on this network.',
+	WRONG_NETWORK: 'This version of the app cannot run it on this network. Update the app soon: until it runs, nobody watches its channels.',
 	CANNOT_START_HERE: 'Its files are not the ones it was made with: they were copied, moved, restored or damaged. It can never start here again.'
 };
 
 // What the engine says when its files are not what they were, and when the network is not.
 const OTHER_FILES = /original wallet device|Original opening signer files have changed/;
-const OTHER_NETWORK = /Final wallet requires \w+, encrypted local SQLite|the enrolled \w+ final wallet identity|This final wallet generation requires|Final wallet binding does not match/;
+const OTHER_NETWORK = /Final wallet requires .*encrypted local SQLite|the enrolled \w+ final wallet identity|This final wallet generation requires|Final wallet binding does not match/;
 // What the module says of itself, within the engine's words for it, and when that will not pass (loader.js puts the code there).
 const MODULE_SAYS = /Extension "\w+" failed: (?:\w+: )?([^]*)$/;
-const MODULE_NEVER = /\b(?:ENGINE_UNSUPPORTED|NETWORK_UNSUPPORTED|OLDER_RECORDS): ([^]*)$/;
+const MODULE_NEVER = /\b(?:ENGINE_UNSUPPORTED|NETWORK_UNSUPPORTED|WALLET_UNSUPPORTED|OLDER_RECORDS): ([^]*)$/;
 
 class AssetExchange {
 	constructor(manager) {
@@ -90,9 +91,11 @@ class AssetExchange {
 		this.waiting = null;
 		this.ending = false;
 		this.fits = assetExchangeAvailable();
+		this.onMainnet = assetWalletsOnMainnet();
 		this.channel = new NetworkChannel(this);
 		this.stock = new Stock(this);
 		this.offer = new Offer(this);
+		this.named = new Named(this);
 		this.wallets = new Wallets(this);
 	}
 
@@ -175,7 +178,7 @@ class AssetExchange {
 
 	/** The networks on which this app can make one. */
 	networks() {
-		return this._module().problem ? [] : Object.keys(MAKES_ON);
+		return this._module().problem ? [] : Object.keys(MAKES_ON).filter((network) => network !== 'mainnet' || this.onMainnet);
 	}
 
 	overview() {
@@ -194,10 +197,10 @@ class AssetExchange {
 		return { id, name, network, electrum, phrasePending, createdAt, wanted, running: answers, ready, reason };
 	}
 
-	/** Its state, and once its words are confirmed also what it offers, its link, the wallets behind it, what it holds and what it is short of. */
+	/** Its state, and once its words are confirmed also what it offers, its link, what the network limits, the wallets behind it, what it holds and what it is short of. */
 	async look(id) {
 		const rec = this._record(id);
-		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, wallets: null, warnings: null, stock: null, channel: null };
+		const unsaid = { trading: null, offer: null, form: null, price: null, today: null, link: null, linkProblem: null, limits: null, named: null, wallets: null, warnings: null, stock: null, channel: null };
 		if (rec.phrasePending) return { ...this.state(id), ...unsaid };
 		const twins = this._twins(id);
 		// How it is stopped stands there also while nobody answers.
@@ -205,10 +208,13 @@ class AssetExchange {
 		const [info, peers, channels, primary, balance] = await Promise.all(['/info', '/peers', '/channels', PRIMARY, '/balance'].map((route) => this._read(rec, route)));
 		const stock = this.stock.view(id, primary, channels, balance);
 		const channel = this.channel.view(this._record(id), channels);
-		const offer = this.offer.view(id, primary);
+		// What its module lets be at stake, or null where it limits nothing.
+		const { limits = null, failing } = this._live(id).info ?? {};
+		const offer = this.offer.view(id, primary, !!limits && !!chainFault(failing));
 		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
-		return { ...this.state(id), ...offer, ...linkOf(info), wallets: this.wallets.view(id, peers, channels, primary),
-			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise })], stock, channel };
+		const named = this.named.view(this._record(id), primary, limits);
+		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { limits, named }),
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named, failing, channels })], stock, channel };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */
@@ -328,7 +334,8 @@ class AssetExchange {
 		const open = rows.filter((row) => !over(row));
 		const network = this.channel.of(rec, rows);
 		if (open.length > network.length)
-			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. Close it first, on this page, in the row of that wallet.`);
+			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. Close it first, on this page, in the row of that wallet.${
+				open.some(({ localDataLoss }) => localDataLoss) ? ' Of one it has an older copy, and only its wallet can close that.' : ''}`);
 		const { state, wallet, runs } = this.channel.view(rec, rows);
 		if (network.length)
 			throw httpError(409, 'NETWORK_CHANNEL_OPEN', `${cannot} while its channel to the network is there. ${state === 'open' ? 'Close that one first, on this page.' : 'That one has to be closed first. Its row on this page says how it stands.'}`);
@@ -350,17 +357,18 @@ class AssetExchange {
 	async _refuseIfMoney(rec) {
 		// Until its first sync a wallet says that it holds nothing. This one waits for a sync, or fails.
 		const answers = [];
-		for (const [method, route] of [['POST', '/wallet/refresh'], ['GET', '/balance'], ['GET', PRIMARY]]) {
+		// The bitcoin that closed channels still bring comes first: what comes in meanwhile is in the balance after that.
+		for (const [method, route] of [['POST', '/wallet/refresh'], ['GET', '/info'], ['GET', '/balance'], ['GET', PRIMARY]]) {
 			answers.push(await this.call(rec, method, route, 120000).catch(() => null));
 		}
-		const [, balance, primary] = answers.map((answer) => (answer?.ok ? answer.result : null));
-		// Every figure of the balance but the sum of two of them, and the one entry that is no figure.
-		const { total, conflictedIncludesSplice, ...figures } = balance ?? {};
-		const sats = Object.values(figures);
+		const [, info, balance, primary] = answers.map((answer) => (answer?.ok ? answer.result : null));
+		// Every figure of the balance but the sum of two of them, the one entry that is no figure, and the channels whose balance the engine does not know.
+		const { total, conflictedIncludesSplice, unknownBalanceChannels = 0, ...figures } = balance ?? {};
+		const sats = [info?.pendingCloseBalanceSats, ...Object.values(figures)];
 		// A switch that is signed and has no block yet holds units that stand nowhere else.
 		const units = (Array.isArray(primary?.assets) ? primary.assets : [{}]).flatMap((asset) => [
 			...['inChannels', 'coming', 'onChain'].map((where) => asset.units?.[where]), ...['out', 'in'].map((side) => asset.underWay?.[side]?.units)]);
-		const read = answers.every((answer) => answer?.ok) && Number.isFinite(figures.onchain) && sats.every(Number.isFinite) &&
+		const read = answers.every((answer) => answer?.ok) && Number.isFinite(figures.onchain) && sats.every(Number.isFinite) && unknownBalanceChannels === 0 &&
 			units.every((held) => /^\d+$/.test(held)) && warningsOf(primary).every(({ code }) => !['UNREAD', 'RECORDS_UNREADABLE'].includes(code));
 		if (!read) throw httpError(409, 'HOLDINGS_UNKNOWN', 'The asset exchange cannot be removed now: what it holds cannot be read. Try again in a minute.');
 		if (sats.reduce((sum, figure) => sum + figure, 0) >= LEFTOVER_SATS || units.some((held) => held !== '0'))

@@ -38,6 +38,7 @@ const { restFor, parseCourier } = require('./config');
 const { refusal, isFenced, isNotYet, isOvertaken, isCourierTrouble, isProofMissing, isProofInvalid, plainMessage, codeOf } = require('./errors');
 const views = require('./views');
 const formats = require('./formats');
+const { refusedFor, notTaken, notDone, takenBack } = require('./refused');
 const backup = require('./backup');
 
 // lightning.js needs ops.js, which needs this file: it is asked for when it
@@ -92,6 +93,7 @@ function serverReason(err) {
 /** What a row says while a step keeps failing and is tried again. */
 function stepFailure(err, kind) {
 	const code = codeOf(err);
+	if (refusedFor(err)) return notTaken(refusedFor(err), kind);
 	if (code === 'ERR_COURIER_ENDPOINT' || code === 'ERR_COURIER_UNSUPPORTED') {
 		return { code: 'UNKNOWN_COURIER', message: 'The proof server this names is not one this wallet knows how to reach', retrying: true };
 	}
@@ -688,6 +690,7 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		rows.put(key, { ...rows.get(key), gaveUp: why });
 		await host.tap.freighter.cancel(id);
 	}
+	host.giveUp = giveUp;
 
 	/** A transfer the library follows is out: one that is not later on is counted from then. */
 	function foundOut(id) {
@@ -861,10 +864,14 @@ function createHost({ cfg, storage, wallet, lib, net, emit, logger, tap = null, 
 		// One that no wallet accepts has nothing that is still tried: a proof
 		// server that takes only the current format never takes its proof.
 		let failure = row.state === 'complete' || row.notice ? null : mem.failures.get(rowId) || null;
+		// The library keeps this state until it has sent, so nobody has this one yet, whatever keeps it from going out on this pass.
+		if (failure?.code === 'RETRYING' && parcel.state === S.Broadcast) failure = { ...failure, code: 'BROADCAST_FAILED' };
 		if (row.state === 'failed') {
 			const { gaveUp } = rows.get(`committed/${id}`) || {};
 			if (gaveUp === 'oldFormat') failure = formats.notSent();
 			else if (gaveUp === 'overtaken') failure = formats.overtaken(kind);
+			else if (gaveUp === 'FEE_TOO_LOW' || gaveUp === 'INPUT_GONE') failure = notDone(gaveUp, kind);
+			else if (gaveUp === 'takenBack') failure = takenBack(kind);
 			else failure = { code: 'CANCELLED', message: parcel.error ? plainMessage({ message: parcel.error }) : 'This was cancelled before it was sent', retrying: false };
 		}
 		settle(row, failure);

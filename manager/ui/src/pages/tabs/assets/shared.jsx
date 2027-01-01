@@ -5,12 +5,14 @@ import { Badge, ConfirmationMeter, CopyText, DetailRow, ExplorerLink, Modal, Tim
 import { usePoll } from '../../../hooks/usePoll.js';
 import { LIMITS } from '../../../lib/assets.js';
 import {
+	canTakeBack,
 	handedOver,
 	headline,
 	kindWord,
 	namesOf,
 	notAccepted,
 	noticeOf,
+	notTaken,
 	proofUnpublished,
 	railOf,
 	refusedReceipt,
@@ -185,6 +187,7 @@ export function AssetTransferDetail({ row, network, host, origin, onClose, child
 				{stepsOf(row, { network, host }).length > 0 && (
 					<div className="asset-transfer-steps">
 						<RowTimeline row={row} network={network} host={host} testId="asset-transfer-timeline" />
+						<TakeBackButton row={row} />
 					</div>
 				)}
 				<div className="detail">
@@ -249,6 +252,32 @@ export function AssetTransferDetail({ row, network, host, origin, onClose, child
  * anywhere in it can offer them without each view passing them down.
  */
 export const ProofFiles = createContext(null);
+
+/** Taking back what the network does not take: the tab provides { take(row), busy } here, as it does for proof files. */
+export const TakeBack = createContext(null);
+
+/** For a send or a burn that the network does not take now, beside what its line says. */
+export function TakeBackButton({ row }) {
+	const back = useContext(TakeBack);
+	if (!back || !canTakeBack(row)) return null;
+	const busy = back.busy === row.id;
+	return (
+		<button type="button" className="btn sm take-back" disabled={busy} data-testid="asset-take-back" onClick={() => back.take(row)}>
+			{busy ? 'Taking it back…' : 'Take it back'}
+		</button>
+	);
+}
+
+/** In a list, whose lines show only the names of their steps: why the network does not take it, and what ends that. */
+export function NotTakenNote({ row }) {
+	if (!notTaken(row)) return null;
+	return (
+		<div className="info-note note-with-action" role="status" data-testid="asset-not-taken">
+			<span>{row.failure.message}</span>
+			<TakeBackButton row={row} />
+		</div>
+	);
+}
 
 /** The sender's word that the recipient was given the file: the send then reads as done. */
 function MarkHandedOver({ row }) {
