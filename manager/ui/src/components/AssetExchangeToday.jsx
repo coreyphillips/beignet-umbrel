@@ -3,7 +3,7 @@ import { manager } from '../api.js';
 import { useAsked } from './AssetExchangeStock.jsx';
 import { Button, DetailRow, ErrorNote, Skeleton } from './ui.jsx';
 import { assetName } from '../lib/asset-exchange.js';
-import { STOP_ALL, STOP_SELLING, closeLines, offerLines, pressLabel, priceLine, raiseLine, said, todayLines, tradingLine, walletLine, when } from '../lib/asset-offer.js';
+import { STOP_ALL, STOP_SELLING, closeLines, offerLines, pressLabel, priceLine, raiseLine, roomLine, said, todayLines, tradingLine, walletLine, when } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const WHOLE = { style: { flexBasis: '100%' } };
@@ -132,7 +132,7 @@ export function TradeRows({ state: { offer, price, today }, warnings, ...acts })
 }
 
 /** Who is behind it, with what, and what a channel means for the owner. That stands there before the first wallet comes. */
-export function Wallets({ wallets, busy, onView }) {
+export function Wallets({ wallets, limits, busy, onView }) {
 	return (
 		<>
 			{!wallets && <div {...WHOLE}>The wallets behind it cannot be read now.</div>}
@@ -150,6 +150,7 @@ export function Wallets({ wallets, busy, onView }) {
 					{channels.map((one) => (
 						<div key={one.channelId}>
 							<div>{walletLine(one)}</div>
+							{named && roomLine(one, limits) && <div>{roomLine(one, limits)}</div>}
 							<Button className="sm" disabled={!!busy} onClick={() => onView('wallet', one.channelId)}>
 								{one.closing ? 'What it waits for' : 'Close this channel'}
 							</Button>

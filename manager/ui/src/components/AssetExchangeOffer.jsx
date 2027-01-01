@@ -3,7 +3,7 @@ import { manager } from '../api.js';
 import { useAsked } from './AssetExchangeStock.jsx';
 import { Button, DetailRow, ErrorNote, Field } from './ui.jsx';
 import { assetName } from '../lib/asset-exchange.js';
-import { compareLine, isAtEdge, meansLines, mostHint, numbersLines, oneAssetLine, priceLine, riskLine, sourceLines, worthHint } from '../lib/asset-offer.js';
+import { compareLine, isAtEdge, limitLines, meansLines, mostHint, numbersLines, oneAssetLine, priceLine, riskLine, sourceLines, worthHint } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const PAUSE_MS = 300;
@@ -95,6 +95,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 			<Field label="Most a day, in sats" hint={mostHint(today?.endsAt)}>
 				<input value={form.most} inputMode="numeric" data-testid="offer-most" onChange={write('most')} />
 			</Field>
+			<Notes lines={limitLines(limits)} />
 			{wantsPrice && (
 				<Field label="What one bitcoin costs, in dollars" hint="It counts for 24 hours, and nothing checks it.">
 					<input value={typed} inputMode="decimal" data-testid="offer-price" onChange={(e) => setTyped(e.target.value)} />
@@ -105,7 +106,7 @@ export function Offer({ id, state, busy, error, act, onBack }) {
 			{numbers && (
 				<details className="field" open={edge} data-testid="offer-means">
 					<summary>What these numbers mean for your wallets</summary>
-					<Notes lines={meansLines(numbers, asked, today?.endsAt)} old={!fresh} />
+					<Notes lines={meansLines(numbers, { ...asked, limits }, today?.endsAt)} old={!fresh} />
 				</details>
 			)}
 			{problem && (

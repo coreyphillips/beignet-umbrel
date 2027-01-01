@@ -1,6 +1,7 @@
 'use strict';
 
 /** What the owner is told of an asset exchange that runs, from what its engine and its module answer. */
+const { byDayAlone } = require('./amounts');
 
 const OVER = new Set(['CLOSED', 'FORCE_CLOSED']);
 /** Whether the engine counts a channel as ended. That says nothing about when its money is home. */
@@ -48,7 +49,8 @@ const WARNINGS = {
 	SPARE_COINS_LOW: ({ has, needs }) => `It has ${sats(has)} of the ${sats(needs)} small bitcoin coins that it keeps ready for fees, so payments in an asset can be refused.`,
 	RECORDS_UNREADABLE: () => 'Some of its records cannot be read, so not everything is shown.',
 	BITCOIN_SHORT: ({ has, needs }) => `If every wallet changed back now, it would be ${sats(needs - has)} sats short.`,
-	ROUTING_TERMS_LOW: () => 'It asks less for routing than its module allows, so it trades nothing.'
+	ROUTING_TERMS_LOW: () => 'It asks less for routing than its module allows, so it trades nothing.',
+	PRIMARY_FULL: ({ has, needs }) => `The wallets behind it hold ${sats(has)} sats' worth of assets together, and ${sats(needs)} is the most. One that would go above that cannot change until another has changed back. They can all still pay, be paid and change back.`
 };
 
 /** That a wallet of the app has its words. */
@@ -72,6 +74,17 @@ const isEarly = (keep, offer) => !offer?.counts && (keep === null || keep?.enoug
 
 /** A moment in a sentence. The page writes it as the time of its own browser. */
 const at = (ms) => `{{${ms}}}`;
+
+/** What its module lacks to check the chain, by the code of that. Where the network limits it, nothing that needs a new block goes on without. */
+const CHAIN = {
+	CHAIN_NO_ANSWER: ({ since }) => `Since ${at(since)} its Electrum server has not answered, or has given too little to check a block. Until that ends`,
+	CHAIN_SILENT: () => 'The newest block from its Electrum server is more than a day old. Until a new one comes'
+};
+const chainFault = (failing) => (Array.isArray(failing) ? failing : []).filter(({ code }) => Object.hasOwn(CHAIN, code)).sort((a, b) => a.since - b.since)[0];
+function ofChain(failing) {
+	const fault = chainFault(failing);
+	return fault && { code: fault.code, message: `${CHAIN[fault.code](fault)} no wallet can change to an asset, and a change or a close that is under way waits. If it lasts an hour, use another server.`, press: 'server' };
+}
 const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
 /** A price as a text of digits, to the cent. */
 const dollarsOf = (price) => Number(price).toLocaleString('en-US', { minimumFractionDigits: /\./.test(price) ? 2 : 0, maximumFractionDigits: 2 });
@@ -97,7 +110,7 @@ const sellable = (limits) => `an asset that ${limits?.mintedSince?.time ? `was i
 
 /** What keeps the wallets behind it from coming back comes first, then what keeps them from paying, then what keeps others from changing. */
 const ORDER = ['WORDS_IN_USE', 'OFFER_OLD', 'OFFER_NOT_TAKEN', 'OFFER_MISSING', 'PRICE_MISSING', 'PRICE_STALE', 'COUNT_UNREAD', 'UNREAD', 'RECORDS_UNREADABLE',
-	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'ASSET_NOT_TAKEN', 'ONE_ASSET_ONLY', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
+	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', 'CHAIN_NO_ANSWER', 'CHAIN_SILENT', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'ASSET_NOT_TAKEN', 'ONE_ASSET_ONLY', 'PRIMARY_FULL', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
 	'LIMIT_LOW out', 'UNITS_SHORT', 'HISTORY_LONG', 'NO_UNITS', 'FEW_PIECES', 'BITCOIN_MISSING'];
 const rankOf = ({ code, side }) => {
 	const [own, unknown] = [ORDER.indexOf(side ? `${code} ${side}` : code), ORDER.indexOf(null)];
@@ -110,7 +123,7 @@ const isFirst = (one) => rankOf(one) < ORDER.indexOf('SPARE_COINS_LOW');
 const fullestOf = (wallets) => wallets.reduce((most, { units }) => (BigInt(units) > most ? BigInt(units) : most), 0n);
 
 /** What the limits of one side keep wallets from, and the raise that ends it. */
-function ofLimits({ code, direction: side, has, needs }, { offer, today, raise }, asset, name) {
+function ofLimits({ code, direction: side, has, needs }, { offer, today, raise, limits }, asset, name) {
 	const until = at(today.endsAt);
 	// A limit that is too low for anybody says nothing of how much of it is left.
 	const left = code === 'CAP_NEAR' ? has : today[side].left;
@@ -120,12 +133,16 @@ function ofLimits({ code, direction: side, has, needs }, { offer, today, raise }
 	if (side === 'out') {
 		// One that is too large changes on no day, and the day goes on for the others.
 		const tooLarge = code === 'LIMIT_LOW';
-		const most = tooLarge ? today.largest : needs;
-		const is = nears(most);
+		// Where a raise lets that one in, it is offered for both, so that the first press ends both.
+		const byDay = tooLarge && byDayAlone(offer, limits);
+		const is = nears(tooLarge ? today.largest : needs);
+		const most = tooLarge && !byDay ? today.largest : needs;
+		const wide = `A wallet behind it has a channel that is too large to change to ${name}`;
 		return [
 			left === '0' ? tell('CAP_SHORT', `Today's limit for selling is used up: no wallet can change to ${name} or be paid in it until ${until}.`, most)
 				: is && tell(is, `Near today's limit for selling. At the limit no wallet can change to ${name} or be paid in it until ${until}.`, most),
-			tooLarge && { code, side, message: `A wallet behind it has a channel that is too large to change to ${name}: the largest wallet is ${sats(offer.largestSats)} sats.`, press: 'offer' }
+			tooLarge && (byDay ? tell(code, `${wide} while the most a day is ${sats(offer.mostSats)} sats.`, needs)
+				: { code, side, message: `${wide}: the largest wallet is ${sats(offer.largestSats)} sats.`, press: 'offer' })
 		];
 	}
 	// The module reckons with a bitcoin channel that could change as well, also with one that is too large for this offer. Nobody in that has anything to change back.
@@ -175,13 +192,15 @@ function ofOffer(warning, about, primary) {
 
 /** What the module warns of, in words, and what the app itself sees of the offer, the stock and the way to the network. The worst comes first. */
 function warningsOf(primary, about = {}) {
-	const { trading, offer, stock, channel, named } = about;
+	const { trading, offer, stock, channel, limits, named, failing } = about;
 	const said = new Map();
 	const tell = (one) => said.set(one.message, one);
 	if (trading?.state === 'old')
 		tell({ code: 'OFFER_OLD', message: `Nothing is traded until you have looked at the offer again: this version of the app finds the price in another way than the one before. Wallets that hold ${called(offer)} can neither pay, be paid nor change back until then.`, press: 'offer' });
 	if (trading?.state === 'untaken')
 		tell({ code: 'OFFER_NOT_TAKEN', message: `The exchange has not taken the offer, so nothing is traded.${trading.why ? ` The reason: ${sentence(trading.why)}` : ''} The app tries again.`, press: 'offer' });
+	const chain = limits && ofChain(failing);
+	if (chain) tell(chain);
 	if (named?.length === 0) tell({ code: 'WALLET_NOT_NAMED', message: 'None yet, so no wallet can change to an asset.', press: 'named' });
 	if (!Array.isArray(primary?.warnings)) tell({ code: 'UNREAD', message: 'What it is short of cannot be read now.' });
 	else {
@@ -253,4 +272,4 @@ function shortOf(stock, channel, offer = null) {
 	return found;
 }
 
-module.exports = { amountOf, called, dayOf, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sellable, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };
+module.exports = { amountOf, called, chainFault, dayOf, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sellable, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };

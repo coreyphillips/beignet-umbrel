@@ -28,7 +28,7 @@ const { Named } = require('./named');
 const { NetworkChannel, underWay } = require('./network');
 const { Offer } = require('./offer');
 const { Stock } = require('./stock');
-const { linkOf, over, sentence, twin, warningsOf } = require('./view');
+const { chainFault, linkOf, over, sentence, twin, warningsOf } = require('./view');
 const { Wallets } = require('./wallets');
 
 const INFO = '/x/assets/info';
@@ -208,13 +208,13 @@ class AssetExchange {
 		const [info, peers, channels, primary, balance] = await Promise.all(['/info', '/peers', '/channels', PRIMARY, '/balance'].map((route) => this._read(rec, route)));
 		const stock = this.stock.view(id, primary, channels, balance);
 		const channel = this.channel.view(this._record(id), channels);
-		const offer = this.offer.view(id, primary);
-		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
 		// What its module lets be at stake, or null where it limits nothing.
-		const limits = this._live(id).info?.limits ?? null;
+		const { limits = null, failing } = this._live(id).info ?? {};
+		const offer = this.offer.view(id, primary, !!limits && !!chainFault(failing));
+		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
 		const named = this.named.view(this._record(id), primary, limits);
-		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { named }),
-			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named })], stock, channel };
+		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { limits, named }),
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named, failing })], stock, channel };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */

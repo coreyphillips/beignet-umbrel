@@ -40,6 +40,7 @@ export const said = (message, now = Date.now()) => message.replace(/\{\{(\d+)\}\
 const nextCount = (now = Date.now()) => new Date(now).setUTCHours(24, 0, 0, 0);
 
 const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+const number = (amount) => amount.toLocaleString('en-US');
 /** A number that came as text, with commas and all its places. */
 const grouped = (text) => text.replace(/^\d+/, (digits) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
 /** Dollars that came as text, to the cent. */
@@ -125,15 +126,16 @@ export function riskLine({ wrongSats, hardSats, worthSats, twiceSats, tenfoldSat
 	return `If bitcoin's price is wrong by 10% for a day, that costs you up to ${sats(wrongSats)}. However wrong it gets, the first day costs at most ${sats(hardSats)} on each side.`;
 }
 
-/** What the numbers mean for the wallets behind it. */
-export function meansLines({ there, back, spareSats, fallPercent, name, decimals }, { largest, worth }, endsAt = nextCount(), now = Date.now()) {
+/** What the numbers mean for the wallets behind it. With the largest wallet that the network lets in, only the most a day bounds how many change at once (amounts.js of the server). */
+export function meansLines({ there, back, spareSats, fallPercent, name, decimals }, { largest, worth, limits }, endsAt = nextCount(), now = Date.now()) {
 	const asset = assetName({ name, decimals });
 	const until = moment(endsAt, now);
 	const pays = spareSats > 0 ? `What wallets pay counts too: after ${sats(spareSats)}' worth a full wallet has to wait until ${until}.` : `What wallets pay counts too, so a full wallet can have to wait until ${until}.`;
 	const wallets = `${there.toLocaleString('en-US')} such ${there === 1 ? 'wallet' : 'wallets'}`;
+	const inTurn = !limits || readWhole(largest) < limits.mostSats;
 	return [
 		`${worth.kind === 'sats' ? `In a day ${wallets}` : `At this price ${wallets} a day`} can change to ${asset}, and ${back.toLocaleString('en-US')} can change back. ${pays}`,
-		`Two wallets of ${sats(readWhole(largest))} cannot change at the same time. The second one waits until the price of the first is over: two minutes as a rule, ten at most.`,
+		...(inTurn ? [`Two wallets of ${sats(readWhole(largest))} cannot change at the same time. The second one waits until the price of the first is over: two minutes as a rule, ten at most.`] : []),
 		...(worth.kind === 'sats' ? [] : [`If bitcoin falls by more than ${fallPercent}%, a full wallet cannot change back until you raise the most a day. This page tells you when.`])
 	];
 }
@@ -150,6 +152,34 @@ export function oneAssetLine(limits) {
 	if (!limits) return null;
 	const { time } = limits.mintedSince;
 	return `It can sell one asset here: one that ${time ? `was issued since ${dayOf(time)} and ` : ''}cannot be re-issued.`;
+}
+
+/** How much can change, and who agrees to what. None where nothing is limited. */
+export function limitLines(limits) {
+	if (!limits) return [];
+	const [least, most, all] = [limits.leastSats, sats(limits.mostSats), sats(limits.walletsSats)];
+	return [
+		`A wallet changes at once all that it has, but for a small part that stays in its channel: at least ${number(least)} and at most ${most}. With less it has to be paid first, with more it has to pay some out first.`,
+		'Before a wallet changes, all of its channel has to fit into what is left of the most a day, also the part that does not change.',
+		`All wallets together can hold ${all}' worth. After that none can change until another has changed back.`,
+		'Where the network fee is more than a tenth of what a wallet changes, its owner has to agree to it first.'
+	];
+}
+
+// Of what is on its side a wallet keeps a hundredth of the channel, some bitcoin for its payments in the
+// asset, and up to a tenth for the fee of changing back. This is a little more than that.
+const KEPT_FOR_PAYMENTS = 10000;
+
+/** That a wallet with bitcoin in its channel has too little or too much on its side to change, or may have. Only its own app knows that to the sat. */
+export function roomLine({ sats: size, closing, asset, theirSats }, limits) {
+	if (!limits || asset || closing || !Number.isFinite(theirSats)) return null;
+	const { leastSats, mostSats } = limits;
+	const has = `It has ${sats(theirSats)} on its side`;
+	const part = 'and a part of that stays in the channel.';
+	const least = `A change to an asset takes at least ${number(leastSats)}, so it`;
+	if (theirSats < leastSats) return `${has}. ${least} has to be paid first.`;
+	if (theirSats - size / 100 - theirSats / 10 - KEPT_FOR_PAYMENTS < leastSats) return `${has}, ${part} ${least} may have to be paid first.`;
+	return theirSats > mostSats ? `${has}, ${part} One change takes at most ${number(mostSats)}, so it may have to pay some out first.` : null;
 }
 
 // ── The offer, its price and its day ──
@@ -208,7 +238,7 @@ export function raiseLine(raise) {
 	return [what, riskLine(raise, price ? typed && 'typed' : 'sats'), far].filter(Boolean).join(' ');
 }
 
-const PRESSES = { offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out', named: 'Name a wallet' };
+const PRESSES = { offer: 'Look at the offer', price: 'Type a price', units: 'Add units', bitcoin: 'Add bitcoin', channel: 'Open one', even: 'Even it out', named: 'Name a wallet', server: 'Use another server' };
 
 /** What stands on the press of a warning, or null where there is none. */
 export function pressLabel({ press, raise }) {

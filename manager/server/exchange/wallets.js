@@ -24,6 +24,10 @@ const CANNOT = {
 	CLOSE_FEE_SHORT: 'The side that opened the channel has too little bitcoin in it for the network fee.',
 	CHANNEL_HELD: 'The channel is held because of a switch, and only a close by force ends it.',
 	CHANNEL_FAILED: 'The channel has failed, and only a close by force ends it.',
+	CHAIN_NO_ANSWER: 'Its Electrum server does not answer, or gives too little to check a block.',
+	CHAIN_SILENT: 'The newest block from its Electrum server is more than a day old.',
+	EXIT_COIN_SHORT: 'It waits for bitcoin to pay its fee. Add some to the exchange.',
+	EXIT_FEES_HIGH: 'Blocks cost much now, and it waits until they cost less.',
 	RECORDS_UNREADABLE: 'Its records cannot be read.'
 };
 
@@ -38,8 +42,8 @@ class Wallets {
 		return Object.keys(seen ?? {}).length > 0;
 	}
 
-	/** Everybody behind it with what is in their channels, by what the engine and the module say now. Where wallets are named, whether each is one of them. Null when that cannot be read. */
-	view(id, peers, channels, primary, { named = null } = {}) {
+	/** Everybody behind it with what is in their channels, by what the engine and the module say now. Where wallets are named, whether each is one of them, and where the network limits a change, what one that could make it has for that. Null when that cannot be read. */
+	view(id, peers, channels, primary, { limits = null, named = null } = {}) {
 		const rec = this.exchange.registry.get(id);
 		const own = this.exchange.channel.nodes(rec);
 		const rows = walletsOf(peers, channels, own);
@@ -47,7 +51,7 @@ class Wallets {
 		const seen = this._note(id, rows);
 		const of = (nodeId) => ({ name: rec.names?.[nodeId] ?? null, named: named.some((one) => one.nodeId === nodeId) });
 		return rows.map((row) => ({ ...row, seenAt: seen.get(row.nodeId) ?? null, ...(named && of(row.nodeId)),
-			channels: channels.filter((one) => one.peerPubkey === row.nodeId && behind(one, own)).map((one) => ({ channelId: one.channelId, sats: one.capacitySats, closing: isClosing(one), ...assetIn(one, primary) })) }));
+			channels: channels.filter((one) => one.peerPubkey === row.nodeId && behind(one, own)).map((one) => ({ channelId: one.channelId, sats: one.capacitySats, closing: isClosing(one), ...assetIn(one, primary), ...(limits && !one.auxiliary && { theirSats: one.remoteBalanceSats }) })) }));
 	}
 
 	/** Notes who is there. It is written down when one goes away, and now and then, so that after a restart it is at most an hour too old, and never too new. */
