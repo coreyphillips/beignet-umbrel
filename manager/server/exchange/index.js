@@ -214,7 +214,7 @@ class AssetExchange {
 		const limits = this._live(id).info?.limits ?? null;
 		const named = this.named.view(this._record(id), primary, limits);
 		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { named }),
-			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, named })], stock, channel };
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named })], stock, channel };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */

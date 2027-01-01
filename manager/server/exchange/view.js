@@ -91,9 +91,13 @@ function whyNoPrice({ why, waits, last, waitsUntil, sources, fault }) {
 	return fault ? `the app cannot hand it over: ${fault === 'ENOSPC' ? 'the disk is full' : fault}` : 'it is on its way';
 }
 
+const dayOf = (ms) => new Date(ms).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' });
+/** What an exchange may sell where the network limits it, to stand after "only". */
+const sellable = (limits) => `an asset that ${limits?.mintedSince?.time ? `was issued since ${dayOf(limits.mintedSince.time)} and ` : ''}cannot be re-issued`;
+
 /** What keeps the wallets behind it from coming back comes first, then what keeps them from paying, then what keeps others from changing. */
 const ORDER = ['WORDS_IN_USE', 'OFFER_OLD', 'OFFER_NOT_TAKEN', 'OFFER_MISSING', 'PRICE_MISSING', 'PRICE_STALE', 'COUNT_UNREAD', 'UNREAD', 'RECORDS_UNREADABLE',
-	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
+	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'ASSET_NOT_TAKEN', 'ONE_ASSET_ONLY', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
 	'LIMIT_LOW out', 'UNITS_SHORT', 'HISTORY_LONG', 'NO_UNITS', 'FEW_PIECES', 'BITCOIN_MISSING'];
 const rankOf = ({ code, side }) => {
 	const [own, unknown] = [ORDER.indexOf(side ? `${code} ${side}` : code), ORDER.indexOf(null)];
@@ -136,7 +140,7 @@ function ofLimits({ code, direction: side, has, needs }, { offer, today, raise }
 
 /** What the module says of an offer, its price and its limits, each with what ends it. Undefined where it is of something else. */
 function ofOffer(warning, about, primary) {
-	const { trading, price, today, stock } = about;
+	const { trading, price, today, stock, limits } = about;
 	const { code, assetId, since } = warning;
 	const asset = primary.assets?.find((one) => one.assetId === assetId);
 	const name = called({ assetId: assetId ?? '', name: asset?.unit?.ticker ?? asset?.unit?.name });
@@ -148,13 +152,17 @@ function ofOffer(warning, about, primary) {
 			return { code, message: `Nothing is offered for ${name}, and wallets hold it: ${stuck}.`, press: 'offer' };
 		case 'PRICE_MISSING':
 		case 'PRICE_STALE':
-			// Nobody misses a price while nothing is traded anyway.
-			if (['stopped', 'stopping', 'old', 'untaken'].includes(trading?.state) || !price) return null;
+			// Nobody misses a price while nothing is traded anyway, nor that of an asset that is not offered.
+			if (['stopped', 'stopping', 'old', 'untaken'].includes(trading?.state) || !price || !since) return null;
 			return { code, message: `No price since ${at(since)}: ${sentence(whyNoPrice(price))} No wallet can trade, pay or change back.`, press: price.market ? 'price' : undefined };
 		case 'LIMIT_LOW':
 		case 'CAP_NEAR':
 			// Where nothing is traded by an offer, its limits are nobody's worry.
 			return today ? ofLimits(warning, about, asset, name) : null;
+		case 'ASSET_NOT_TAKEN':
+			return { code, message: `${name} is not sold: this exchange can sell only ${sellable(limits)}. Press "Stop selling", so that it goes on buying it back.` };
+		case 'ONE_ASSET_ONLY':
+			return { code, message: 'It can sell only one asset here, and more than one is on offer, so it sells none. Offer the one that it is to sell.', press: 'offer' };
 		case 'HISTORY_LONG':
 			return { code, message: `What it has of ${name} went through too many hands for a switch. Add a new piece.`, press: 'units' };
 		case 'UNITS_SHORT':
@@ -245,4 +253,4 @@ function shortOf(stock, channel, offer = null) {
 	return found;
 }
 
-module.exports = { amountOf, called, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };
+module.exports = { amountOf, called, dayOf, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sellable, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };

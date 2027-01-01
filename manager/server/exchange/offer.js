@@ -23,7 +23,7 @@ const { NOTHING, bidOf, dayAfter, dayAnew, numbersOf, raiseTo, readDollars, risk
 const { boundsOf, percent, readForm, refusal, refuseOffer, refuseOther, takesFor } = require('./form');
 const { FAR_HUNDREDTHS, OFFER_FORM, POST_AGAIN_HUNDREDTHS, QUOTES_OUT_MS, SHOWN_HUNDREDTHS, STOP_TAKES_MS, SUGGESTED } = require('./limits');
 const { exchangePaths, httpError } = require('./maker');
-const { amountOf, called, lacksCoin, sats, sentence } = require('./view');
+const { amountOf, called, lacksCoin, sats, sellable, sentence } = require('./view');
 
 const PRIMARY = '/x/assets/primary';
 const DAY_MS = 86400000;
@@ -184,7 +184,7 @@ class Offer {
 	async _tell(id, route, body = {}, timeoutMs = this.exchange.times.answer) {
 		const said = await this.exchange.call(this.exchange.registry.get(id), 'POST', PRIMARY + route, timeoutMs, body).catch(() => null);
 		if (!said) throw silent();
-		if (!said.ok) throw new Error(sentence(said.error?.message));
+		if (!said.ok) throw Object.assign(new Error(sentence(said.error?.message)), { refusal: said.error?.code });
 		return said.result;
 	}
 
@@ -296,26 +296,43 @@ class Offer {
 			this.exchange.ready(id);
 			const worked = await work();
 			own.pressing = true;
+			let before;
 			try {
 				const primary = await this._forget(id);
-				const now = this.exchange.registry.get(id).offer;
-				const offer = { ...now, ...make(worked, primary, now), revision: (now?.revision ?? 0) + 1 };
-				this.exchange._save({ id }, { offer });
-				// At once, before a round of the old worth comes to its end.
-				if (!own.feed) this.follow(id);
-				else {
-					if (!isDeepStrictEqual(assetOf(offer), own.feed.asset)) own.feed.change(assetOf(offer));
-					if (!isDeepStrictEqual(offer.typed, own.feed.typed)) void own.feed.choose(offer.typed);
-				}
+				before = this.exchange.registry.get(id).offer;
+				this._write(id, { ...before, ...make(worked, primary, before), revision: (before?.revision ?? 0) + 1 });
 			} finally {
 				own.pressing = false;
 			}
 			// What does not reach it now is told again (beat), and until then it gets no price.
-			await this._post(id).catch(() => {});
+			const refusal = await this._post(id).then(() => null, (err) => err.refusal);
+			if (refusal === 'ASSET_NOT_TAKEN') await this._giveBack(id, before);
 		}, async () => {
 			await this._own(id).feed?.again();
 			return this.exchange.look(id);
 		});
+	}
+
+	/** Writes an offer down, and has the price follow it at once, before a round of the old worth comes to its end. */
+	_write(id, offer) {
+		const { feed } = this._own(id);
+		this.exchange._save({ id }, { offer });
+		if (!feed || !counts(offer)) return this.follow(id);
+		if (!isDeepStrictEqual(assetOf(offer), feed.asset)) feed.change(assetOf(offer));
+		if (!isDeepStrictEqual(offer.typed, feed.typed)) void feed.choose(offer.typed);
+	}
+
+	/**
+	 * The module will never take the offer that was just pressed, and has kept the
+	 * one `before` it. So does the record, or wallets that hold what was on offer
+	 * could not change back. A stop that was pressed meanwhile stays one.
+	 */
+	async _giveBack(id, before) {
+		const { selling, ...refused } = this._now(id).offer;
+		this._write(id, before && { ...before, selling });
+		await this._post(id).catch(() => {});
+		await this._own(id).feed?.again();
+		throw httpError(409, 'ASSET_NOT_TAKEN', `This exchange cannot sell ${called(refused)}: only ${sellable(this.exchange._live(id).info?.limits)}. ${before ? 'The offer was not changed.' : 'Nothing is offered.'}`);
 	}
 
 	async _work(id, given) {
@@ -579,11 +596,13 @@ function tradingOf({ offer, stoppedAt, refused, soldUntil }, primary) {
 	const offered = offer.selling && here.offer.maxUnitsOut !== '0';
 	// It sells to the wallets on its list, and where the network limits it to nobody while there is no list.
 	const unnamed = offered && (primary.named ? !primary.named.length : primary.mostWalletsSats != null);
-	const sells = offered && !unnamed && today.out.left !== '0';
+	// What the module may not sell it still buys back. Why stands in the warnings.
+	const barred = offered && !!primary.warnings?.some(({ code, assetId }) => code === 'ONE_ASSET_ONLY' || (code === 'ASSET_NOT_TAKEN' && assetId === offer.assetId));
+	const sells = offered && !unnamed && !barred && today.out.left !== '0';
 	const buys = today.in.left !== '0';
 	if (!sells && !buys) return { state: 'used-up', until };
 	if (lacksCoin(primary)) return { state: 'no-coin' };
-	if (!sells) return { state: 'buys', ...(unnamed ? { why: 'unnamed' } : offered && { until }) };
+	if (!sells) return { state: 'buys', ...(!barred && (unnamed ? { why: 'unnamed' } : offered && { until })) };
 	if (units?.switchable === '0') return { state: 'no-units', ...(!buys && { until }) };
 	return buys ? { state: 'trades' } : { state: 'sells', until };
 }

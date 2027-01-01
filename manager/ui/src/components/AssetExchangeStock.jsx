@@ -3,7 +3,7 @@ import { manager } from '../api.js';
 import AssetAmountField from './AssetAmountField.jsx';
 import { Button, CopyText, DetailRow, ErrorNote, Field, QR, Skeleton } from './ui.jsx';
 import { STAYS, assetAmount, assetName, bitcoinLines, channelLines, isEmpty, sats, unitLines } from '../lib/asset-exchange.js';
-import { readWhole } from '../lib/asset-offer.js';
+import { oneAssetLine, readWhole } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const LEAST_SATS = 100000;
@@ -149,7 +149,7 @@ const OTHER = 'other';
 
 /** Addresses for units, one for each piece. */
 export function Units({ id, state, busy, error, act, onBack }) {
-	const { stock } = state;
+	const { stock, limits } = state;
 	const { answer, error: none } = useAsked(() => manager.assetExchangeAssets(id), [id]);
 	const [chosen, setChosen] = useState(null);
 	const [typed, setTyped] = useState('');
@@ -160,13 +160,15 @@ export function Units({ id, state, busy, error, act, onBack }) {
 	const own = answer?.assets ?? [];
 	// Those that were asked for here come first, and an asset that a wallet here holds says how much of it there is.
 	const known = [...units.filter(({ asked }) => asked), ...own.filter(({ assetId }) => !units.some((one) => one.asked && one.assetId === assetId))];
-	const pick = chosen ?? known[0]?.assetId ?? OTHER;
+	const problemOf = (one) => own.find((held) => held.assetId === one.assetId)?.problem ?? null;
+	const pick = chosen ?? (known.find((one) => !problemOf(one)) ?? known[0])?.assetId ?? OTHER;
 	const assetId = pick === OTHER ? typed.trim().toLowerCase() : pick;
 	const asset = known.find((one) => one.assetId === assetId) ?? { assetId, name: null, decimals: null };
 	// One for each wallet and one to spare, without those that are there or on their way.
 	const lacking = (stock.bitcoin.keep?.wallets ?? 1) + 1 - (asset.pieces?.length ?? 0) - waiting.filter((one) => one.assetId === assetId).length;
 	const pieces = count === null ? Math.max(1, lacking) : readWhole(count);
 	const inWallets = own.find((one) => one.assetId === assetId);
+	const problem = problemOf(asset);
 	return (
 		<>
 			<div className="error-note">Units leave this exchange only when a wallet buys them, and they are gone with this Umbrel's disk.</div>
@@ -188,6 +190,7 @@ export function Units({ id, state, busy, error, act, onBack }) {
 					))}
 				</div>
 			)}
+			{limits && <div className="info-note">{oneAssetLine(limits)} Units of any other would stay in it.</div>}
 			<Field label="Asset">
 				<select value={pick} data-testid="exchange-asset" onChange={(e) => setChosen(e.target.value)}>
 					{known.map((one) => (
@@ -203,6 +206,7 @@ export function Units({ id, state, busy, error, act, onBack }) {
 					There are {assetAmount(inWallets.units, inWallets)} in {inWallets.wallets.join(', ')}.
 				</div>
 			)}
+			{problem && <div className="error-note">{problem}</div>}
 			{pick === OTHER && (
 				<Field label="The whole ID of the asset">
 					<input className="mono" value={typed} autoComplete="off" spellCheck={false} data-testid="exchange-asset-id" onChange={(e) => setTyped(e.target.value)} />
@@ -224,7 +228,7 @@ export function Units({ id, state, busy, error, act, onBack }) {
 				<Button
 					variant="primary"
 					busy={busy === 'units'}
-					disabled={!ID.test(assetId) || !amount.units || amount.units === '0' || !(pieces >= 1)}
+					disabled={!ID.test(assetId) || !amount.units || amount.units === '0' || !(pieces >= 1) || !!problem}
 					onClick={() => act('units', () => manager.assetExchangeUnitAddresses(id, { assetId, units: amount.units, pieces }))}
 				>
 					Show the addresses

@@ -141,6 +141,17 @@ export function meansLines({ there, back, spareSats, fallPercent, name, decimals
 /** Whether one of those is so close that it should be read: one full wallet a day, or under a tenth of room for a fall. */
 export const isAtEdge = (numbers) => !!numbers && (numbers.back <= 1 || numbers.fallPercent < 10);
 
+// ── What the network limits ──
+
+const dayOf = (ms) => new Date(ms).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' });
+
+/** Which asset it can sell, for before one is chosen. Null where it can sell any. */
+export function oneAssetLine(limits) {
+	if (!limits) return null;
+	const { time } = limits.mintedSince;
+	return `It can sell one asset here: one that ${time ? `was issued since ${dayOf(time)} and ` : ''}cannot be re-issued.`;
+}
+
 // ── The offer, its price and its day ──
 
 export function offerLines(offer) {
