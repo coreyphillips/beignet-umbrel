@@ -64,7 +64,7 @@ test('the asset exchange', { concurrency: 8 }, async (t) => {
 		const saved = (await ask('POST', `/${id}/phrase-saved`)).body.result;
 		const after = await look();
 		assert.equal(after.phrasePending, false);
-		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'trading', 'offer', 'form', 'price', 'today', 'link', 'linkProblem', 'limits', 'named', 'wallets', 'warnings', 'stock', 'channel']);
+		assert.deepEqual(Object.keys(after), [...Object.keys(running), 'trading', 'offer', 'form', 'price', 'today', 'link', 'linkProblem', 'limits', 'named', 'wallets', 'warnings', 'stock', 'channel', 'sending']);
 		assert.deepEqual([after.limits, after.named], [null, null], 'where nothing is limited, it sells to everybody');
 		assert.deepEqual(saved, after, 'the page shows what an act answers as it shows a look');
 		assert.deepEqual((await own.make()).body.result, { exchange: after, made: false });

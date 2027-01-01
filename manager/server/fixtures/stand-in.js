@@ -11,8 +11,9 @@
  * its answers while it runs. box() puts an app over them.
  *
  * An answer is a result, a refusal ({ status, error }), 'silence' or 'exit'.
- * { after: 'silence' } or { after: 'exit' } does first what was asked. Between
- * daemons that share a world (stand-in-lightning.js) that is Lightning.
+ * { after: 'silence' } or { after: 'exit' } does first what was asked. { once }
+ * is an answer for the first time alone. Between daemons that share a world
+ * (stand-in-lightning.js) that is Lightning.
  */
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -157,16 +158,22 @@ function cli({ root, real }) {
 		fs.appendFileSync(path.join(own, 'asked'), req.method + ' ' + req.url + '\n');
 		let body = '';
 		for await (const chunk of req) body += chunk;
-		const said = says()[route];
+		let said = says()[route];
+		if (said?.once !== undefined) {
+			const { [route]: first, ...rest } = json(path.join(own, SAYS), {});
+			fs.writeFileSync(path.join(own, SAYS), JSON.stringify(rest));
+			said = first.once;
+		}
 		const asked = JSON.parse(body || '{}');
 		const done = said === undefined || said.after ? await (node[route]?.(asked, searchParams) ?? usual(held, asked, trades)[route]?.(asked)) : undefined;
 		if (req.method !== 'GET') trades?.keep();
 		const answer = said?.after ?? said ?? done ?? (req.method === 'GET' ? [] : {});
 		if (answer === 'silence' || says().silent) return;
 		if (answer === 'exit') process.exit(1);
-		const { status = 200, error } = answer;
-		res.writeHead(error ? status : 200, { 'Content-Type': 'application/json' });
-		res.end(JSON.stringify(error ? { ok: false, error } : { ok: true, result: answer }));
+		// A sweep that nobody took has an `error` too, and is a result.
+		const refused = !!answer.error && typeof answer.error === 'object';
+		res.writeHead(refused ? answer.status ?? 200 : 200, { 'Content-Type': 'application/json' });
+		res.end(JSON.stringify(refused ? { ok: false, error: answer.error } : { ok: true, result: answer }));
 	}).listen(Number(process.env.BEIGNET_DAEMON_PORT), process.env.BEIGNET_DAEMON_HOST, () =>
 		print({ ok: true, result: { message: 'Node started' } }));
 }

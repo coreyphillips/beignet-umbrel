@@ -94,9 +94,13 @@ function stock(own, world) {
 			const { height = 0, splits = {}, coins: all = {} } = read(world) ?? {};
 			const last = splits[wallet];
 			const isIts = ({ txid }) => txid === last?.txid;
-			const amounts = (which) => (all[wallet] ?? []).filter(which).map(({ valueSats }) => valueSats);
-			const [free, made, others] = [(one) => one.height > 0, (one) => !one.height && isIts(one), (one) => !one.height && !isIts(one)].map(amounts);
-			const at = (all[wallet] ?? []).find(isIts)?.height;
+			const has = all[wallet] ?? [];
+			const amounts = (which) => has.filter(which).map(({ valueSats }) => valueSats);
+			// Each coin counts once. One of a test carries units where it says so: `units`.
+			const loose = (which) => (one) => !one.units && !one.frozen && which(one);
+			const [free, made, others] = [(one) => one.height > 0, (one) => !one.height && isIts(one), (one) => !one.height && !isIts(one)].map((which) => amounts(loose(which)));
+			const [withUnits, kept] = [({ units }) => units, ({ units, frozen }) => !units && frozen].map(amounts);
+			const at = has.find(isIts)?.height;
 			const confirmations = at ? height - at + 1 : 0;
 			const split = last && confirmations < DEEP ? { ...last, confirmations, needed: DEEP } : null;
 			const sum = (sats) => ({ count: sats.length, sats: total(sats) });
@@ -104,7 +108,7 @@ function stock(own, world) {
 			const largest = Math.max(0, ...free);
 			const warn = (code, has, needs) => ({ code, assetId: null, direction: null, has, needs });
 			return {
-				coins: { free: sum(free), kept: sum([]), unconfirmed: sum([...made, ...others]), withUnits: sum([]), forSwitch: { count: free.filter((sats) => sats >= FOR_SWITCH).length, leastSats: FOR_SWITCH },
+				coins: { free: sum(free), kept: sum(kept), unconfirmed: sum([...made, ...others]), withUnits: sum(withUnits), forSwitch: { count: free.filter((sats) => sats >= FOR_SWITCH).length, leastSats: FOR_SWITCH },
 					spare: { ready, needed: 0, coinSats: CLAIM }, reason: null,
 					keep: keepOf(read(file), { free, made, unconfirmed: others, split, lastDay: { splits: last ? 1 : 0, feeSats: last?.feeSats ?? 0 } }) },
 				warnings: [...(largest < FOR_SWITCH ? [warn('NO_FREE_COIN', largest, FOR_SWITCH)] : []), ...(ready < SPARE ? [warn('SPARE_COINS_LOW', ready, SPARE)] : [])]

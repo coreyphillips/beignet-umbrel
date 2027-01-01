@@ -14,6 +14,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { sweeps } = require('./stand-in-sweep');
 
 const LEAST_CHANGE = 546;
 const DEPTH = 3;
@@ -143,6 +144,8 @@ function join(file, { nodeId: me, wallet, listen, says }) {
 	const paymentOf = ({ channel, from, ...said }) => said;
 
 	return {
+		...sweeps({ act, wallet, says }),
+		'POST /address/validate': ({ address }) => ({ address, valid: /^bcrt1/.test(address) }),
 		'GET /peers': () => act((world) => world.links.filter((link) => me in link).map((link) => {
 			const pubkey = Object.keys(link).find((id) => id !== me);
 			return { pubkey, host: '127.0.0.1', port: world.nodes[pubkey].listen, state: 'ready' };

@@ -122,7 +122,6 @@ test('for how many wallets comes first, then the address, which is another one a
 	const page = await open(t);
 	await page.press('Add bitcoin');
 	assert.deepEqual(page.asked('address'), [], 'no address before that');
-	page.silent('cannot send bitcoin out again');
 	assert.equal(page.field('exchange-wallets').value, '2');
 	for (const wrong of ['0', '11', '', '1.5', 'x']) {
 		await page.write('exchange-wallets', wrong);
@@ -137,7 +136,7 @@ test('for how many wallets comes first, then the address, which is another one a
 	assert.deepEqual(page.asked('wallets'), [['one', { wallets: 3, sats: 250000 }]]);
 	page.says("Add 311,234 sats in one payment, at today's fees.");
 	page.says('bcrt1qfirst');
-	page.says('This version of the app cannot send bitcoin out again. Only the words can.');
+	page.silent('cannot send bitcoin out');
 	page.app.addresses = ['bcrt1qsecond'];
 	page.app.state = { ...page.app.state, stock: stock({ comingSats: 311234, keep: KEEP }), warnings: [] };
 	await settle(3200);
@@ -229,7 +228,7 @@ test('the press that opens the channel says who pays what, what it keeps, what m
 	assert.equal(page.field('exchange-channel-wallet').value, 'hub', 'the one that serves others');
 	assert.equal(page.field('exchange-channel-cost').textContent, 'Hub opens a channel of 800,000 sats with this exchange from its own bitcoin, and pays a network fee of 875 sats (5 sat/vB). Once it is open, half of it, 400,000 sats, moves to the exchange, so that payments can go both ways. That costs nothing. Everybody can see on the network that these two nodes belong together.');
 	page.says('Hub keeps 1,249,125 sats free. It also opens channels for the wallets behind it out of them.');
-	page.says('What has moved belongs to the exchange from then on. Only "Even it out" can bring some of it back. When the channel is closed, it stays in the exchange, which cannot send bitcoin out yet.');
+	page.says('What has moved belongs to the exchange from then on. Only "Even it out" can bring some of it back. When the channel is closed, it stays in the exchange until you send it out.');
 	page.says('Small cannot. It has 500 sats free. That is too little for a channel.');
 	await page.choose('exchange-channel-wallet', 'big');
 	page.says('Big keeps 5 sats free.');
@@ -308,7 +307,7 @@ test('evening it out says how much goes where, and moves that', async (t) => {
 test('closing the channel says what it costs, who pays it and what goes where', async (t) => {
 	const page = await open(t, { channel: OPEN });
 	await page.press('Close it');
-	page.says('Closing it costs a network fee of about 760 sats, which Hub pays. Hub gets about 399,240 sats back.400,000 sats go to the exchange, which cannot send bitcoin out yet.');
+	page.says('Closing it costs a network fee of about 760 sats, which Hub pays. Hub gets about 399,240 sats back.400,000 sats go to the exchange. Without this channel the wallets behind it can pay only each other.');
 	page.app.next = { channel: { ...NONE, note: 'CLOSED' } };
 	await page.press('Close the channel');
 	assert.deepEqual(page.asked('close'), [['one', { channelId: 'c1', feeSats: 760, paidBy: 'wallet' }]]);
