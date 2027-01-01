@@ -41,11 +41,11 @@ releaseNotes: >-
   Never downgrade while an asset channel is closing.
 
 
-  New in 0.51.0: an asset exchange. Under Asset exchange in Settings you
-  can make a node that sells one asset to wallets that you name and buys
-  it back, at the price of bitcoin of the moment and with a share for
-  you on each trade. The asset wallet of Chicory for Umbrel 0.2.0 is
-  made for it.
+  New in 0.51.0, with beignet 0.47.15: an asset exchange. Under Asset
+  exchange in Settings you can make a node that sells one asset to
+  wallets that you name and buys it back, at the price of bitcoin of the
+  moment and with a share for you on each trade. The asset wallet of
+  Chicory for Umbrel 0.2.0 is made for it.
 
 
   It is new and has not been used with real money yet, so put in only
