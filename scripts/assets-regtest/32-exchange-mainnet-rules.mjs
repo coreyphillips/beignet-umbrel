@@ -3,9 +3,10 @@
 // how much a wallet can change at once and all of them can hold together, a
 // change while the app is stopped and one while the Electrum server gives no
 // headers, a payment each way, and the way back of a wallet that was taken off
-// the list. Then four channels end, two of them by force, while blocks cost
-// much and the exchange has no coin to pay for that. At the end every sat and
-// every unit has to be somewhere.
+// the list. After each change it is looked at what of its bitcoin could go out.
+// Then four channels end, two of them by force, while blocks cost much and the
+// exchange has sent its bitcoin out, so that it has no coin to pay for that. At
+// the end every sat and every unit has to be somewhere.
 import { execFileSync } from 'node:child_process';
 import { api, btc, check, deposits, done, healthy, height, idem, inMempool, log, mine, mintAndConfirm, newWallet, post, refusal, sleep, txConfirmations, w, waitFor, written, x } from './lib.mjs';
 import { CONTAINER, byMainnetsRules, connect, daemon, exchange, linkOf, make, ready, refused } from './exchange-lib.mjs';
@@ -128,6 +129,31 @@ async function appOr(which, link, { depositSats, sizeSats }) {
 	nodes.push(node);
 	return node;
 }
+/** All that the app can send out of the exchange now, signed and not sent: every free coin, but for some that can pay for the end of each channel. */
+async function goes(when, address) {
+	const free = daemon(id, 'GET', '/utxos').filter((coin) => coin.height > 0 && !coin.frozen);
+	const channels = daemon(id, 'GET', '/channels').filter(({ state: now }) => !['CLOSED', 'FORCE_CLOSED'].includes(now)).length;
+	const [pay, others] = [true, false].map((can) => free.filter((coin) => coin.address.startsWith('bcrt1q') === can).map(({ valueSats }) => valueSats).sort((a, b) => b - a));
+	let may = pay.reduce((sum, sats) => sum + sats, 0) - 25_000 * channels;
+	const all = [...others, ...pay.filter((sats) => sats <= may && ((may -= sats), true))];
+	const { sending } = await exchange(`/${id}/sending`, 'POST', { address });
+	const said = sending.amountSats + sending.feeSats;
+	check(`${when}: of its free bitcoin all can go that its ${channels} channels do not need`, said === all.reduce((sum, sats) => sum + sats, 0),
+		`${written(said)} of ${pay.map(written).join(', ') || 'none'} that can pay for an end and ${others.map(written).join(', ') || 'none'} that cannot. ${sending.stays.join(' ')}`);
+	return sending;
+}
+/** The same, and it is taken back. */
+async function couldGo(when) {
+	const coins = () => daemon(id, 'GET', '/utxos').map(({ txid, vout, valueSats, height: at, frozen }) => `${txid.slice(0, 8)}:${vout} ${valueSats} ${at} ${frozen ? 'held' : 'free'}`);
+	daemon(id, 'POST', '/wallet/refresh', {});
+	await waitFor('it splits nothing', async () => !(await look()).stock.bitcoin.keep?.split);
+	const before = coins();
+	const { requestId } = await goes(when, (await w(spending, '/address/new', { method: 'POST', body: {} })).address);
+	await exchange(`/${id}/sending/cancel`, 'POST', { requestId });
+	const after = coins();
+	const other = [...before.filter((one) => !after.includes(one)).map((one) => `gone: ${one}`), ...after.filter((one) => !before.includes(one)).map((one) => `new: ${one}`)];
+	check(`${when}: a look that is taken back leaves every coin as it was`, !other.length, other.join(', ') || `${after.length} coins`);
+}
 /** Somebody pays it, or it pays somebody, in bitcoin, until about so much is on its side. */
 async function bring(node, target) {
 	const { remoteBalanceSats: has } = channelOf(node);
@@ -165,6 +191,7 @@ try {
 	const { gives } = switched(changed, 'the first');
 	check('that is nearly the most that there can be', gives.sats <= mostSats && gives.sats > mostSats * 0.96, `${written(gives.sats)} of the ${written(hundredth.remoteBalanceSats)} sats on its side`);
 	await count('after the first change');
+	await couldGo('after the first change');
 	await own.see('changed', { node: one });
 
 	step('it is paid, and pays');
@@ -227,6 +254,7 @@ try {
 	switched(over, 'the second');
 	await waitFor('and the page says no more of it', async () => !(await look()).warnings.some(({ code }) => code === 'CHAIN_NO_ANSWER'));
 	await count('after the second change');
+	await couldGo('after the second change');
 
 	step('bitcoin falls, and they hold more than all of them may');
 	await own.price(String(LOW));
@@ -260,6 +288,7 @@ try {
 	log(`     ${written(back.gets.sats)} sats for ${written(back.gives.units)} units, and ${written(gives.sats)} sats were given for the first of them`);
 	await refusedWith('once more to the asset', ['WALLET_NOT_NAMED'], asks(one, assetId));
 	await count('after the way back');
+	await couldGo('after the way back');
 
 	step('one with bitcoin alone and one with units close their channels together with the exchange');
 	const closes = [];
@@ -270,6 +299,16 @@ try {
 		await waitFor('it is over for the wallet', async () => (mine(1), (await state(node)).close?.phase === 'done' || !(await state(node)).channel), { timeoutMs: 300000, everyMs: 2000 });
 	}
 
+	step('its bitcoin goes out, but for what its channels may need');
+	mine(1);
+	const { address } = await w(spending, '/address/new', { method: 'POST', body: {} });
+	const out = await goes('beside three channels', address);
+	check('the press sends it', (await exchange(`/${id}/sending/confirm`, 'POST', { requestId: out.requestId })).sending.status === 'sent' && inMempool(out.txid));
+	mine(1);
+	await waitFor('its block', async () => (await look()).sending.status === 'confirmed');
+	check('it arrives as it was looked at', (await w(spending, '/utxos')).find(({ txid }) => txid === out.txid)?.valueSats === out.amountSats);
+	await count('after that');
+
 	step('the other two are gone, blocks cost much, and the exchange has no coin');
 	const [ofThree, ofFour] = [await has(three), await has(four)];
 	for (const node of [three, four]) node.stop();
@@ -279,8 +318,7 @@ try {
 	await own.server({ host: 'host.docker.internal', port: server.port, tls: false });
 	await ready(id);
 	await waitFor('it knows what blocks cost', () => daemon(id, 'GET', '/fees/estimates').normal === DEAR, { timeoutMs: 300000 });
-	// Its owner has no way to send any of it away, so its own daemon is asked to, until nothing is left: some coins come free only later.
-	const { address } = await w(spending, '/address/new', { method: 'POST', body: {} });
+	// The app keeps what its channels may need, so its own daemon is asked to send that too, until nothing is left: some coins come free only later.
 	await waitFor('it has none', async () => {
 		mine(1);
 		if (daemon(id, 'GET', '/balance').onchain === 0) return (await look()).stock.bitcoin.freeSats === 0;

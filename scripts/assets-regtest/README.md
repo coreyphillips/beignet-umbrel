@@ -168,7 +168,7 @@ takes its own share home.
 ```sh
 node 30-exchange.mjs          # made, reached by a wallet's node through its link, stopped, started, refused, removed, and what its words bring back
 node 31-exchange-offer.mjs    # its offer: wallets change, are paid, pay and change back while the price servers agree, lie and fall silent, over power cuts, both stops and an update, up to the most a day, to the last channel closed
-node 32-exchange-mainnet-rules.mjs  # by the rules of mainnet: what it can sell and to whom, how much can change, over a stop of the app and a silent Electrum server, and two closes by force that need a coin
+node 32-exchange-mainnet-rules.mjs  # by the rules of mainnet: what it can sell and to whom, how much can change, over a stop of the app and a silent Electrum server, its bitcoin sent out, and two closes by force that need a coin
 ```
 
 It starts the node of an asset wallet from the engine that `BEIGNET_BIN`
