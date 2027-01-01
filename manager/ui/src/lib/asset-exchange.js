@@ -3,7 +3,7 @@ import { fmtUnits, unitOf } from './asset-amount.js';
 import { shortId } from './format.js';
 
 export const WARNING =
-	"Everything here lives on this Umbrel's disk alone. If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, your units and all money in channels are gone. The words bring back only bitcoin on the chain. The wallets behind it then have to close the slow way. Put in only what you can lose.";
+	'Its channels and its units live on this one disk. If the disk is lost, or you uninstall the app, move it or restore Umbrel from a backup, they are gone, and the wallets behind it have to close the slow way. The words bring back only bitcoin on the chain. Do not leave this Umbrel or the exchange off for more than a few hours, and never while a payment is under way. Never put an older copy of the disk back while a channel is open. Put in only what you can lose.';
 
 /** Its state in one line. */
 export function stateLine({ phrasePending, ready, reason }) {

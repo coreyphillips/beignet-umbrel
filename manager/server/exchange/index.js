@@ -19,7 +19,7 @@ const { hostProblem } = require('../assets');
 const { seedDigest } = require('../backup');
 const { config, publicUniverseServers } = require('../config');
 const { electrumTlsEnv } = require('../electrum-tls');
-const { assetExchangeAvailable, assetsModulesDir } = require('../engine');
+const { assetExchangeAvailable, assetWalletsOnMainnet, assetsModulesDir } = require('../engine');
 const { Registry } = require('../registry');
 const { LEFTOVER_SATS, askChain, endOf } = require('./end');
 const { LOADER, libraryThere } = require('./loader');
@@ -68,16 +68,16 @@ const REASONS = {
 	NOT_ANSWERING: 'It does not answer. The app starts it again if that lasts.',
 	MODULE_MISSING: 'It cannot trade: this version of the app lacks a part that it needs. Update the app.',
 	MODULE_REFUSED: 'The part that trades assets cannot run here.',
-	WRONG_NETWORK: 'The wallet engine does not run it on this network.',
+	WRONG_NETWORK: 'This version of the app cannot run it on this network. Update the app soon: until it runs, nobody watches its channels.',
 	CANNOT_START_HERE: 'Its files are not the ones it was made with: they were copied, moved, restored or damaged. It can never start here again.'
 };
 
 // What the engine says when its files are not what they were, and when the network is not.
 const OTHER_FILES = /original wallet device|Original opening signer files have changed/;
-const OTHER_NETWORK = /Final wallet requires \w+, encrypted local SQLite|the enrolled \w+ final wallet identity|This final wallet generation requires|Final wallet binding does not match/;
+const OTHER_NETWORK = /Final wallet requires .*encrypted local SQLite|the enrolled \w+ final wallet identity|This final wallet generation requires|Final wallet binding does not match/;
 // What the module says of itself, within the engine's words for it, and when that will not pass (loader.js puts the code there).
 const MODULE_SAYS = /Extension "\w+" failed: (?:\w+: )?([^]*)$/;
-const MODULE_NEVER = /\b(?:ENGINE_UNSUPPORTED|NETWORK_UNSUPPORTED|OLDER_RECORDS): ([^]*)$/;
+const MODULE_NEVER = /\b(?:ENGINE_UNSUPPORTED|NETWORK_UNSUPPORTED|WALLET_UNSUPPORTED|OLDER_RECORDS): ([^]*)$/;
 
 class AssetExchange {
 	constructor(manager) {
@@ -90,6 +90,7 @@ class AssetExchange {
 		this.waiting = null;
 		this.ending = false;
 		this.fits = assetExchangeAvailable();
+		this.onMainnet = assetWalletsOnMainnet();
 		this.channel = new NetworkChannel(this);
 		this.stock = new Stock(this);
 		this.offer = new Offer(this);
@@ -175,7 +176,7 @@ class AssetExchange {
 
 	/** The networks on which this app can make one. */
 	networks() {
-		return this._module().problem ? [] : Object.keys(MAKES_ON);
+		return this._module().problem ? [] : Object.keys(MAKES_ON).filter((network) => network !== 'mainnet' || this.onMainnet);
 	}
 
 	overview() {
@@ -354,13 +355,13 @@ class AssetExchange {
 			answers.push(await this.call(rec, method, route, 120000).catch(() => null));
 		}
 		const [, balance, primary] = answers.map((answer) => (answer?.ok ? answer.result : null));
-		// Every figure of the balance but the sum of two of them, and the one entry that is no figure.
-		const { total, conflictedIncludesSplice, ...figures } = balance ?? {};
+		// Every figure of the balance but the sum of two of them, the one entry that is no figure, and the channels whose balance the engine does not know.
+		const { total, conflictedIncludesSplice, unknownBalanceChannels = 0, ...figures } = balance ?? {};
 		const sats = Object.values(figures);
 		// A switch that is signed and has no block yet holds units that stand nowhere else.
 		const units = (Array.isArray(primary?.assets) ? primary.assets : [{}]).flatMap((asset) => [
 			...['inChannels', 'coming', 'onChain'].map((where) => asset.units?.[where]), ...['out', 'in'].map((side) => asset.underWay?.[side]?.units)]);
-		const read = answers.every((answer) => answer?.ok) && Number.isFinite(figures.onchain) && sats.every(Number.isFinite) &&
+		const read = answers.every((answer) => answer?.ok) && Number.isFinite(figures.onchain) && sats.every(Number.isFinite) && unknownBalanceChannels === 0 &&
 			units.every((held) => /^\d+$/.test(held)) && warningsOf(primary).every(({ code }) => !['UNREAD', 'RECORDS_UNREADABLE'].includes(code));
 		if (!read) throw httpError(409, 'HOLDINGS_UNKNOWN', 'The asset exchange cannot be removed now: what it holds cannot be read. Try again in a minute.');
 		if (sats.reduce((sum, figure) => sum + figure, 0) >= LEFTOVER_SATS || units.some((held) => held !== '0'))
