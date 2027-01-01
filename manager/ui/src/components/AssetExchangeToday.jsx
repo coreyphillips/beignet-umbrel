@@ -174,11 +174,12 @@ export function Wallets({ wallets, limits, busy, onView }) {
 	);
 }
 
-/** The end of one wallet's channel: together with it, or by force on a view of its own, with a box to tick before the press. */
+/** The end of one wallet's channel: together with it, or by force on a view of its own, with a box to tick before the press. What the exchange cannot do is not offered. */
 export function CloseWallet({ id, given: channelId, busy, error, act, onBack }) {
-	const [byForce, setByForce] = useState(false);
+	const [forced, setForced] = useState(false);
 	const [sure, setSure] = useState(false);
 	const { answer, error: none } = useAsked(() => manager.assetExchangeWalletClosing(id, channelId), [id, channelId, error], true);
+	const byForce = forced && answer?.force.can !== false;
 	const lines = answer && closeLines(answer);
 	const close = (by) => {
 		const { holdsSats, units, feeSats } = answer[by];
@@ -210,8 +211,8 @@ export function CloseWallet({ id, given: channelId, busy, error, act, onBack }) 
 						Close it together
 					</Button>
 				)}
-				{answer && !byForce && (
-					<Button disabled={!!busy} onClick={() => setByForce(true)}>
+				{answer && !byForce && answer.force.can && (
+					<Button disabled={!!busy} onClick={() => setForced(true)}>
 						By force instead
 					</Button>
 				)}

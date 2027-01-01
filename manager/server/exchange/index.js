@@ -214,7 +214,7 @@ class AssetExchange {
 		const raise = (side, needs) => this.offer.raiseFor(id, side, needs, primary);
 		const named = this.named.view(this._record(id), primary, limits);
 		return { ...this.state(id), ...offer, ...linkOf(info), limits, named, wallets: this.wallets.view(id, peers, channels, primary, { limits, named }),
-			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named, failing })], stock, channel };
+			warnings: [...twins, ...warningsOf(primary, { ...offer, stock, channel, raise, limits, named, failing, channels })], stock, channel };
 	}
 
 	/** The record of one that can take money: its words are confirmed, and it runs. */
@@ -334,7 +334,8 @@ class AssetExchange {
 		const open = rows.filter((row) => !over(row));
 		const network = this.channel.of(rec, rows);
 		if (open.length > network.length)
-			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. Close it first, on this page, in the row of that wallet.`);
+			throw httpError(409, 'EXCHANGE_HAS_CHANNELS', `${cannot} while a wallet has a channel with it. Close it first, on this page, in the row of that wallet.${
+				open.some(({ localDataLoss }) => localDataLoss) ? ' Of one it has an older copy, and only its wallet can close that.' : ''}`);
 		const { state, wallet, runs } = this.channel.view(rec, rows);
 		if (network.length)
 			throw httpError(409, 'NETWORK_CHANNEL_OPEN', `${cannot} while its channel to the network is there. ${state === 'open' ? 'Close that one first, on this page.' : 'That one has to be closed first. Its row on this page says how it stands.'}`);
@@ -356,13 +357,14 @@ class AssetExchange {
 	async _refuseIfMoney(rec) {
 		// Until its first sync a wallet says that it holds nothing. This one waits for a sync, or fails.
 		const answers = [];
-		for (const [method, route] of [['POST', '/wallet/refresh'], ['GET', '/balance'], ['GET', PRIMARY]]) {
+		// The bitcoin that closed channels still bring comes first: what comes in meanwhile is in the balance after that.
+		for (const [method, route] of [['POST', '/wallet/refresh'], ['GET', '/info'], ['GET', '/balance'], ['GET', PRIMARY]]) {
 			answers.push(await this.call(rec, method, route, 120000).catch(() => null));
 		}
-		const [, balance, primary] = answers.map((answer) => (answer?.ok ? answer.result : null));
+		const [, info, balance, primary] = answers.map((answer) => (answer?.ok ? answer.result : null));
 		// Every figure of the balance but the sum of two of them, the one entry that is no figure, and the channels whose balance the engine does not know.
 		const { total, conflictedIncludesSplice, unknownBalanceChannels = 0, ...figures } = balance ?? {};
-		const sats = Object.values(figures);
+		const sats = [info?.pendingCloseBalanceSats, ...Object.values(figures)];
 		// A switch that is signed and has no block yet holds units that stand nowhere else.
 		const units = (Array.isArray(primary?.assets) ? primary.assets : [{}]).flatMap((asset) => [
 			...['inChannels', 'coming', 'onChain'].map((where) => asset.units?.[where]), ...['out', 'in'].map((side) => asset.underWay?.[side]?.units)]);

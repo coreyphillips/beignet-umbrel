@@ -9,7 +9,7 @@
 const { askChain, endOf } = require('./end');
 const { boundsOf } = require('./form');
 const { httpError } = require('./maker');
-const { called, dayOf, isClosing, sats: written, sentence, waitOf } = require('./view');
+const { called, dayOf, isClosing, sats: written, sentence, waitOf, waitingFor } = require('./view');
 
 const PRIMARY = '/x/assets/primary';
 // What the module takes (POST /primary/coins).
@@ -142,14 +142,16 @@ class Stock {
 				/* the next look does it */
 			}
 		}
-		return { bitcoin: { ...bitcoinOf(primary), closingSats: this._closing(rec, channels, balance) }, units: unitsOf(primary, rec.assets ?? []), waiting };
+		// By the rules of mainnet a close by force waits for blocks that cost less, where its fee is more than it may be.
+		const waits = this.exchange._live(id).info?.limits && waitingFor(channels, 'fee', 'package').length > 0;
+		return { bitcoin: { ...bitcoinOf(primary), closingSats: this._closing(rec, channels, balance), ...(waits && { closingWaits: true }) }, units: unitsOf(primary, rec.assets ?? []), waiting };
 	}
 
 	/**
 	 * The bitcoin that comes back from closes, until the wallet has it. Of channels with
-	 * units the engine says how much that is. Its sum for the others goes on counting one
-	 * that can switch once it was closed by force, also when its bitcoin is back, so of
-	 * those the chain says whether that is so.
+	 * units the engine says how much that is. Its sum for the others went on counting one
+	 * that can switch once it was closed by force, also when its bitcoin was back, up to
+	 * 0.47.14, so of those the chain says whether that is so.
 	 */
 	_closing(rec, channels, balance) {
 		if (!Array.isArray(channels) || !balance) return null;

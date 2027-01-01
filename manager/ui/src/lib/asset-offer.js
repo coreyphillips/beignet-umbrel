@@ -277,13 +277,14 @@ export function closeLines({ connected, closing, asset, together, force }) {
 	const byForce = force && parts(force);
 	return {
 		together: together.can ? [`${back(together)} The wallet gets its own on the chain.`, together.feeSats === null ? UNTOLD : together.feeSats ? `It costs you ${together.atMost ? 'at most ' : ''}about ${sats(together.feeSats)}.` : 'It costs you nothing.'] : [together.why],
-		force: force ? [
+		force: !force ? [] : !force.can ? [force.why] : [
 			...(closing ? ['The two are closing it together already, which costs less. Give that a day first.']
 				: connected ? [`This wallet is connected now. ${asset ? 'Ask its owner to change back to bitcoin first, or close together: both cost less.' : 'Close together instead: that costs less.'}`] : []),
 			'Only for a wallet that is gone for good, or that cannot close together with you. It cannot be undone.',
 			`${back(force, ', in about a day')}${!byForce.some(Boolean) ? '' : force.feeSats === null ? ` ${UNTOLD}` : ` It costs you about ${sats(force.feeSats)} at today's fees.`}`,
+			...(force.mostMoreSats && byForce.some(Boolean) ? [`If blocks cost more by then, the exchange adds up to ${sats(force.mostMoreSats)} of its own bitcoin to get into one.`] : []),
 			...(byForce.every(Boolean) ? ['These sats lie under these units then, and can be used again once a wallet takes the units.'] : []),
 			...(asset ? ['The units of the wallet reach the chain too, but its app has no button yet to send them on.'] : [])
-		] : []
+		]
 	};
 }

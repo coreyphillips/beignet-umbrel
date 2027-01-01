@@ -2,6 +2,7 @@
 
 /** What the owner is told of an asset exchange that runs, from what its engine and its module answer. */
 const { byDayAlone } = require('./amounts');
+const { RAISE_COIN } = require('./limits');
 
 const OVER = new Set(['CLOSED', 'FORCE_CLOSED']);
 /** Whether the engine counts a channel as ended. That says nothing about when its money is home. */
@@ -11,6 +12,9 @@ const CLOSING = new Set(['SHUTTING_DOWN', 'NEGOTIATING_CLOSING']);
 /** The state that a channel has, or that it goes back to when its two nodes meet again. */
 const stateOf = ({ state, preReestablishState }) => (state === 'AWAITING_REESTABLISH' ? preReestablishState ?? state : state);
 const isClosing = (row) => CLOSING.has(stateOf(row));
+
+/** Those closed by force that wait for one of these, in the engine's words: for its way out until a block has that, then for what it paid out. */
+const waitingFor = (channels, ...words) => (Array.isArray(channels) ? channels : []).filter(({ exit, closeStatus }) => [exit, ...(closeStatus?.outputs ?? [])].some((one) => words.includes(one?.waitsFor)));
 
 /** What somebody else said, as a sentence of its own. */
 const sentence = (said) => String(said).trim().replace(/[.\s]+$/, '') + '.';
@@ -108,9 +112,19 @@ const dayOf = (ms) => new Date(ms).toLocaleDateString('en-US', { timeZone: 'UTC'
 /** What an exchange may sell where the network limits it, to stand after "only". */
 const sellable = (limits) => `an asset that ${limits?.mintedSince?.time ? `was issued since ${dayOf(limits.mintedSince.time)} and ` : ''}cannot be re-issued`;
 
+/** That a close by force cannot go on without a coin that pays for it, and how much is enough by the estimate of now. */
+function ofExits(channels, keep) {
+	const waiting = waitingFor(channels, 'coin');
+	if (!waiting.length) return null;
+	const rate = Math.max(RAISE_COIN.leastRate, keep?.satPerVbyte ?? 0);
+	const needs = waiting.reduce((sum, { htlcCount }) => sum + (RAISE_COIN.sats + RAISE_COIN.payment * (htlcCount ?? 0)) * rate, 0);
+	const which = waiting.length === 1 ? 'A channel that was closed by force waits for bitcoin to pay its fee.' : `${waiting.length} channels that were closed by force wait for bitcoin to pay their fees.`;
+	return { code: 'EXIT_COIN_SHORT', message: `${which} Add about ${sats(Math.ceil(needs / 1000) * 1000)} sats.`, press: 'bitcoin' };
+}
+
 /** What keeps the wallets behind it from coming back comes first, then what keeps them from paying, then what keeps others from changing. */
 const ORDER = ['WORDS_IN_USE', 'OFFER_OLD', 'OFFER_NOT_TAKEN', 'OFFER_MISSING', 'PRICE_MISSING', 'PRICE_STALE', 'COUNT_UNREAD', 'UNREAD', 'RECORDS_UNREADABLE',
-	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', 'CHAIN_NO_ANSWER', 'CHAIN_SILENT', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'ASSET_NOT_TAKEN', 'ONE_ASSET_ONLY', 'PRIMARY_FULL', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
+	'LIMIT_LOW in', 'CAP_SHORT in', 'CAP_NEAR in', 'EXIT_COIN_SHORT', 'BITCOIN_SHORT', 'NO_FREE_COIN', 'ROUTING_TERMS_LOW', 'CHAIN_NO_ANSWER', 'CHAIN_SILENT', null, 'SPARE_COINS_LOW', 'WALLET_NOT_NAMED', 'ASSET_NOT_TAKEN', 'ONE_ASSET_ONLY', 'PRIMARY_FULL', 'NO_NETWORK_CHANNEL', 'LOW_HERE', 'LOW_THERE', 'CAP_SHORT out', 'CAP_NEAR out',
 	'LIMIT_LOW out', 'UNITS_SHORT', 'HISTORY_LONG', 'NO_UNITS', 'FEW_PIECES', 'BITCOIN_MISSING'];
 const rankOf = ({ code, side }) => {
 	const [own, unknown] = [ORDER.indexOf(side ? `${code} ${side}` : code), ORDER.indexOf(null)];
@@ -192,15 +206,14 @@ function ofOffer(warning, about, primary) {
 
 /** What the module warns of, in words, and what the app itself sees of the offer, the stock and the way to the network. The worst comes first. */
 function warningsOf(primary, about = {}) {
-	const { trading, offer, stock, channel, limits, named, failing } = about;
+	const { trading, offer, stock, channel, limits, named, failing, channels } = about;
 	const said = new Map();
 	const tell = (one) => said.set(one.message, one);
 	if (trading?.state === 'old')
 		tell({ code: 'OFFER_OLD', message: `Nothing is traded until you have looked at the offer again: this version of the app finds the price in another way than the one before. Wallets that hold ${called(offer)} can neither pay, be paid nor change back until then.`, press: 'offer' });
 	if (trading?.state === 'untaken')
 		tell({ code: 'OFFER_NOT_TAKEN', message: `The exchange has not taken the offer, so nothing is traded.${trading.why ? ` The reason: ${sentence(trading.why)}` : ''} The app tries again.`, press: 'offer' });
-	const chain = limits && ofChain(failing);
-	if (chain) tell(chain);
+	for (const one of limits ? [ofChain(failing), ofExits(channels, primary?.coins?.keep)] : []) if (one) tell(one);
 	if (named?.length === 0) tell({ code: 'WALLET_NOT_NAMED', message: 'None yet, so no wallet can change to an asset.', press: 'named' });
 	if (!Array.isArray(primary?.warnings)) tell({ code: 'UNREAD', message: 'What it is short of cannot be read now.' });
 	else {
@@ -272,4 +285,4 @@ function shortOf(stock, channel, offer = null) {
 	return found;
 }
 
-module.exports = { amountOf, called, chainFault, dayOf, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sellable, sentence, shortOf, stateOf, twin, waitOf, walletsOf, warningsOf };
+module.exports = { amountOf, called, chainFault, dayOf, dollarsOf, fullestOf, isClosing, lacksCoin, linkOf, over, sats, sellable, sentence, shortOf, stateOf, twin, waitOf, waitingFor, walletsOf, warningsOf };

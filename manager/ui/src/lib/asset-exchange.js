@@ -60,7 +60,7 @@ export function isEmpty({ stock, channel }) {
 const UNDER_A_PIECE = 1000;
 
 /** Its bitcoin. What is missing stands in the exchange's warnings. */
-export function bitcoinLines({ freeSats, comingSats, closingSats, underUnits, keeps, keep }) {
+export function bitcoinLines({ freeSats, comingSats, closingSats, closingWaits, underUnits, keeps, keep }) {
 	const lines = [];
 	if (keep && !(keep.missingSats > 0)) {
 		const all = `${many(keep.wallets, 'wallet', 'wallets')} of ${sats(keep.sats)}`;
@@ -72,6 +72,7 @@ export function bitcoinLines({ freeSats, comingSats, closingSats, underUnits, ke
 	if (comingSats > 0) lines.push(`${sats(comingSats)} more wait for their block.`);
 	if (underUnits?.sats > underUnits?.count * UNDER_A_PIECE) lines.push(`${sats(underUnits.sats)} more lie under its units. They can be used again once a wallet takes those.`);
 	if (closingSats > 0) lines.push(`${sats(closingSats)} more are on their way back from channels that are closing. After a close by force that takes about a day.`);
+	if (closingWaits) lines.push('Blocks cost much now, so what comes back from a close by force waits until they cost less.');
 	// What it takes is said for one payment, so a sum of several says nothing.
 	if (keep?.missingSats > 0 && keep.needsSats && freeSats + comingSats >= keep.needsSats) lines.push('That would be enough in one coin. It lies in smaller ones, and they are never joined.');
 	if (keep?.missingSats === 0 && keep.enoughFor !== null && keep.enoughFor < keep.wallets && !keep.split && !keep.waits) lines.push('They are split into coins of the right size next.');

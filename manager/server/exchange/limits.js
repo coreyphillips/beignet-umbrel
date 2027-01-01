@@ -63,6 +63,22 @@ module.exports = Object.freeze({
 	CLAIM_VBYTES: Object.freeze({ asset: 147, bitcoin: 126 }),
 	CLAIM_RATE_TENTHS: 15,
 	LEAST_CLAIM_RATE: 10,
+	// By the rules of mainnet the engine claims at its estimate alone, and what it signs
+	// only once, as the claim of units, at so much more. If blocks do not take the closing
+	// transaction at the fee that it was signed with, the engine adds bitcoin of its own:
+	// with units one sum for all of it, more for each payment that is open, and without
+	// units so large a part of what is the exchange's (beignet, docs/CLOSING-ON-CHAIN.md).
+	SIGNED_ONCE_RATE: 1,
+	RAISE_SATS: Object.freeze({ asset: 25000, payment: 15000, most: 265000 }),
+	RAISE_PART: 10,
+	// Where the estimate is so many tenths of the fee that it was signed with, or more, the
+	// engine adds at once what brings the two to the estimate. In vB, as the engine reckons
+	// them: the closing transaction, more for each payment that is open, and the addition.
+	RAISE_FROM_TENTHS: 15,
+	RAISE_VBYTES: Object.freeze({ closing: 242, payment: 43, added: 167 }),
+	// What is enough for the first such addition, in sats for each sat/vB of the estimate,
+	// which counts as so many at the least. By the same page.
+	RAISE_COIN: Object.freeze({ sats: 660, payment: 65, leastRate: 7 }),
 	// What the exchange pays at the most when the two close a channel together that can
 	// switch: a closing transaction of its own, at the engine's estimate for six blocks.
 	// So many vB is what the engine reckons for one that pays the exchange to an address
