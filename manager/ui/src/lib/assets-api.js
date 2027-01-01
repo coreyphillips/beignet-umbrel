@@ -48,7 +48,7 @@
  *
  *   Preview { previewId, expiresAt, asset, amount, change,
  *             fee: { sats, vbytes, feeRate },
- *             btc: { anchorSats, totalSats, spendableSats },
+ *             btc: { anchorSats, ownSats, totalSats, spendableSats },
  *             courier: { uri, host, reachable }, warnings: [code] }
  */
 

@@ -745,6 +745,28 @@ function insufficientAsset(needed, held) {
 }
 
 /**
+ * What a transfer that is ready takes of the wallet's own bitcoin: its fee and
+ * what it puts on units, less what lay on the units that it spends. Below 0
+ * where that is more, and null where it cannot be read.
+ */
+async function ownSatsOf(host, parcel, feeSats) {
+	try {
+		const { made, spent } = host.lib.unitSats(parcel);
+		let values = host.mem.anchorValues;
+		// Those of the last pass do not know units that have moved since.
+		if (!values || !spent.every((outPoint) => values.has(outPoint))) {
+			values = new Map();
+			for (const [outPoint, sats] of await host.tap.tapAnchorValues()) values.set(String(outPoint), Number(sats));
+		}
+		const own = spent.reduce((sum, outPoint) => sum - values.get(outPoint), feeSats + made);
+		return Number.isFinite(own) ? own : null;
+	} catch (err) {
+		if (isFenced(err)) throw err;
+		return null;
+	}
+}
+
+/**
  * Fund and sign a transfer without sending it, and keep it as the wallet's
  * one open preview. The caller holds the lock and has dropped the last one.
  */
@@ -764,6 +786,7 @@ async function buildPreview(host, { kind, route, key, body, queue, asset, amount
 				maxFeeSats: cfg.limits.maxFeeSats
 			});
 		}
+		const ownSats = await ownSatsOf(host, ready, fee.sats);
 		const expiresAt = host.now() + cfg.previewTtlMs;
 		const answer = {
 			previewId: crypto.randomBytes(12).toString('hex'),
@@ -772,7 +795,7 @@ async function buildPreview(host, { kind, route, key, body, queue, asset, amount
 			amount: amount.toString(),
 			change: (onchain > amount ? onchain - amount : 0n).toString(),
 			fee: { sats: fee.sats, vbytes: fee.vbytes, feeRate },
-			btc: { anchorSats, totalSats: fee.sats + anchorSats, spendableSats },
+			btc: { anchorSats, ownSats, totalSats: ownSats === null ? fee.sats + anchorSats : Math.max(0, ownSats), spendableSats },
 			courier: courier || null,
 			warnings: courier && courier.reachable === false ? ['COURIER_UNREACHABLE'] : []
 		};

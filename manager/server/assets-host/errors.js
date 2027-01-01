@@ -501,12 +501,18 @@ function mapError(err, context = {}) {
 		if (!short) return refusal('WALLET_ERROR', `${plainMessage(err, 'The wallet could not build the transaction')}.`.replace(/\.\.$/, '.'), 502);
 		const details = {};
 		if (context.needed != null) details.needed = context.needed;
-		// A wallet can hold what the transaction costs (`needed`) and still be
-		// short of what it takes to build it: `onHandSats` says about how much
-		// that is. Left out when the wallet holds that much too, because then
-		// the working amount is not what stopped it.
+		// Of a send and a burn the library says how much is missing, to the sat,
+		// and how much the wallet holds that it has set aside. Of a mint and a
+		// channel it does not: a wallet can hold what the transaction costs
+		// (`needed`) and still be short of what it takes to build it, and
+		// `onHandSats` says about how much that is. Left out when the wallet
+		// holds that much too, because then the working amount is not what
+		// stopped it.
+		const missing = Number(detailOf(err, 'missingSatoshis'));
+		const kept = Number(detailOf(err, 'keptSatoshis'));
 		const working = workingSats(context.feeRate, context.feeSats);
-		if (details.needed != null && working > details.needed && !(context.spendable >= working)) details.onHandSats = working;
+		if (missing > 0) Object.assign(details, { missingSats: missing }, kept > 0 && { keptSats: kept });
+		else if (details.needed != null && working > details.needed && !(context.spendable >= working)) details.onHandSats = working;
 		if (context.spendable != null) details.spendable = context.spendable;
 		if (context.anchorSats != null) details.anchorSats = context.anchorSats;
 		if (context.feeSats != null) details.feeSats = context.feeSats;

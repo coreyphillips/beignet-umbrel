@@ -5,7 +5,7 @@ import { Button, FeeField, Field, Modal } from '../../../components/ui.jsx';
 import { useAssetPreview } from '../../../hooks/useAssetPreview.js';
 import { useAssetsApi } from '../../../hooks/useAssets.js';
 import { cmpUnits, decimalsOf, fmtAsset, isZero, unitsToInput } from '../../../lib/asset-amount.js';
-import { fullName, HELD_BACK, movableOf, onHandShortage, sentence } from '../../../lib/assets.js';
+import { fullName, HELD_BACK, missingLine, movableOf, onHandShortage, ownSatsLine, sentence } from '../../../lib/assets.js';
 import { idempotencyKey } from '../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../lib/fees.js';
 import { fmtSats } from '../../../lib/format.js';
@@ -136,14 +136,15 @@ export default function BurnModal({ api, asset, fees, origin, onClose, onBurned 
 					{preview && (
 						<div className="wallet-meta" style={{ marginBottom: 12 }}>
 							Miner fee: {fmtSats(preview.fee.sats)} at {preview.fee.feeRate} sat/vB over {preview.fee.vbytes} vB. This
-							is what the transaction pays, not an estimate of it.
+							is what the transaction pays, not an estimate of it. {ownSatsLine(preview)}
 						</div>
 					)}
 				</div>
 				{error && ready && (
 					<div className="error-note" role="alert" data-code={error.code}>
 						{error.code === 'INSUFFICIENT_BTC' && error.details
-							? onHandShortage(error.details, 'Burning') ||
+							? missingLine(error.details, 'Burning') ||
+								onHandShortage(error.details, 'Burning') ||
 								`Burning needs ${fmtSats(error.details.needed)} in bitcoin for the miner fee, and this wallet has ${fmtSats(error.details.spendable)} on-chain. Deposit bitcoin on the Receive tab first.`
 							: sentence(error.message || 'The wallet could not prepare this burn')}
 					</div>

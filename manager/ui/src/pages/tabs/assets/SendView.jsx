@@ -7,7 +7,7 @@ import { useAssetPreview } from '../../../hooks/useAssetPreview.js';
 import { useAssetsApi } from '../../../hooks/useAssets.js';
 import { REFUSAL_HOLD_MS, useSettledRefusal } from '../../../hooks/useSettledRefusal.js';
 import { fmtAsset, fmtUnits, isZero } from '../../../lib/asset-amount.js';
-import { isRefusal, proofServerWait, sendRefusal, sentence, submitOnce, tapPrefix } from '../../../lib/assets.js';
+import { isRefusal, ownSatsLine, proofServerWait, sendRefusal, sentence, submitOnce, tapPrefix } from '../../../lib/assets.js';
 import { idempotencyKey } from '../../../lib/assets-api.js';
 import { FEE_CAP_MULTIPLE } from '../../../lib/fees.js';
 import { fmtSats, shortId } from '../../../lib/format.js';
@@ -335,6 +335,7 @@ export default function SendView({ api, state, patch, holdings, rows, network, f
 										Travels with the asset: {fmtSats(preview.btc.anchorSats)}, locked in the recipient&apos;s output.
 									</div>
 								)}
+								{ownSatsLine(preview) && <div className="wallet-meta">{ownSatsLine(preview)}</div>}
 								{held && !isZero(preview.change) && (
 									<div className="wallet-meta">
 										Change: {fmtAsset(preview.change, held)} comes back to this wallet in the same transaction.
