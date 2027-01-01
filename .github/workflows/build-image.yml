@@ -975,10 +975,13 @@ env:
   # transactions that can spend it. For that the wallet's file keeps their IDs
   # in a table of its own, which 0.47.14 leaves alone (#2491 there). And a
   # penalty for several outputs that the server keeps refusing is split, so
-  # that one output holds up no other. The rest concerns final wallets, which
-  # this app does not make. No schema change: it stays 21. The routes and the
-  # runtime dependencies are unchanged since 0.47.14, so each wallet opens on
-  # 0.47.14 again, and the vendored adapter's range takes it.
+  # that one output holds up no other. The rest concerns final wallets.
+  # An asset exchange is one, and with this engine one can be made on mainnet:
+  # the app asks it for that first. No schema change: it stays 21. The routes
+  # and the runtime dependencies are unchanged since 0.47.14, so each ordinary
+  # wallet opens on 0.47.14 again. An exchange on mainnet does not: 0.47.14
+  # refuses it, and nobody watches its channels meanwhile. The vendored adapter
+  # (doberge 0.2.0) accepts Beignet from 0.47.15 up to, but excluding, 0.48.0.
   BEIGNET_VERSION: "0.47.15"
 
 jobs:
