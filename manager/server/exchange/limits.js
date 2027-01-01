@@ -26,8 +26,9 @@ module.exports = Object.freeze({
 	// keeps (POST /primary/coins). Its own limit may be lower (boundsOf in form.js).
 	LEAST_WALLET_SATS: 100000,
 	MOST_WALLET_SATS: 1000000000,
-	// What the form begins with. "Most a day" is so many times the largest wallet.
-	SUGGESTED: Object.freeze({ earn: '1', walletSats: 200000, days: 2 }),
+	// What the form begins with: the largest wallet that there can be where the network
+	// limits it. "Most a day" is so many times that.
+	SUGGESTED: Object.freeze({ earn: '1', walletSats: 1000000, days: 2 }),
 
 	// What a full wallet holds for each unit that it changed to, in tenths: the
 	// exchange brings half as much of its own, so that it can be paid at once.

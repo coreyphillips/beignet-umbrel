@@ -7,6 +7,9 @@ import { oneAssetLine, readWhole } from '../lib/asset-offer.js';
 import { shortId } from '../lib/format.js';
 
 const LEAST_SATS = 100000;
+// What the forms begin with: the largest wallet that there can be where the network limits it (limits.js of the server), and a channel for two of them.
+const WALLET_SATS = 1000000;
+const CHANNEL_SATS = 4000000;
 const MOST_WALLETS = 10;
 const PRICE_MS = 30000;
 const ID = /^[0-9a-f]{64}$/;
@@ -31,7 +34,7 @@ export function Row({ label, lines, short, empty, children }) {
 }
 
 /** What it holds and what it is short of: bitcoin, units, and its way to the network. `children` stand before the last one. */
-export function StockRows({ state: { stock, channel, warnings }, busy, onView, children }) {
+export function StockRows({ state: { stock, channel, warnings, limits }, busy, onView, children }) {
 	// Those that keep a wallet from coming back stand above everything else.
 	const short = (...presses) => (warnings ?? []).filter(({ press, first }) => !first && presses.includes(press));
 	const press = (view, label, primary) => (
@@ -48,7 +51,7 @@ export function StockRows({ state: { stock, channel, warnings }, busy, onView, c
 			<Row label="Bitcoin" lines={stock ? bitcoinLines(stock.bitcoin) : unread} short={short('bitcoin')} empty={empty}>
 				{stock && press('bitcoin', 'Add bitcoin', empty || short('bitcoin').length > 0 || (stock.bitcoin.keeps && !stock.bitcoin.keep))}
 			</Row>
-			<Row label="Units" lines={stock ? unitLines(stock) : unread} short={short('units')} empty={empty}>
+			<Row label="Units" lines={stock ? unitLines(stock, !!limits) : unread} short={short('units')} empty={empty}>
 				{stock && press('units', 'Add units', !empty && short('units').length > 0)}
 			</Row>
 			{children}
@@ -88,7 +91,7 @@ export function Bitcoin({ id, state, busy, error, act, onBack }) {
 	const { stock, warnings } = state;
 	const { keep, keeps, freeSats, comingSats } = stock?.bitcoin ?? {};
 	const [wallets, setWallets] = useState(String(keep?.wallets ?? 2));
-	const [size, setSize] = useState(String(keep?.sats ?? 200000));
+	const [size, setSize] = useState(String(keep?.sats ?? WALLET_SATS));
 	const asks = !!keep || keeps === false;
 	// After each payment the address is another one.
 	const { answer, error: none } = useAsked(asks ? () => manager.assetExchangeBitcoinAddress(id) : null, [id, asks, freeSats, comingSats]);
@@ -242,7 +245,7 @@ export function Units({ id, state, busy, error, act, onBack }) {
 /** Which wallet opens the channel to the network, how large it is, and what that costs. */
 export function OpenChannel({ id, state, busy, error, act, onBack }) {
 	const keep = state.stock?.bitcoin.keep;
-	const [typed, setTyped] = useState(String(keep ? 2 * keep.wallets * keep.sats : 800000));
+	const [typed, setTyped] = useState(String(keep ? 2 * keep.wallets * keep.sats : CHANNEL_SATS));
 	const [chosen, setChosen] = useState(null);
 	const size = readWhole(typed);
 	const right = size >= LEAST_SATS;

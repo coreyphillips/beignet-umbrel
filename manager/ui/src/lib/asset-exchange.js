@@ -87,8 +87,8 @@ export function bitcoinLines({ freeSats, comingSats, closingSats, closingWaits, 
 	return lines;
 }
 
-/** Its units, and what still waits for some. */
-export function unitLines({ units, waiting }) {
+/** Its units, and what still waits for some. `limited`: by the rules of mainnet, where units count once they are as deep as a proof of them has to be. */
+export function unitLines({ units, waiting }, limited = false) {
 	const lines = [];
 	for (const one of units) {
 		const { pieces, worn, coming, inChannels, onChain, asked } = one;
@@ -107,7 +107,7 @@ export function unitLines({ units, waiting }) {
 		}
 		if (worn) lines.push(`${many(worn, 'more piece', 'more pieces')} of ${called} went through too many hands for a switch.`);
 		if (inChannels && inChannels !== '0') lines.push(`${assetAmount(inChannels, one)} are in channels with wallets.`);
-		if (coming && coming !== '0') lines.push(`${assetAmount(coming, one)} are on their way back to it.`);
+		if (coming && coming !== '0') lines.push(`${assetAmount(coming, one)} are on their way to it.${limited ? ' They count once they have six blocks, in about an hour.' : ''}`);
 	}
 	if (waiting.length) lines.push(waiting.length === 1 ? 'One address waits for units.' : `${number(waiting.length)} addresses wait for units.`);
 	return lines;
